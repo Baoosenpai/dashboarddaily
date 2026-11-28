@@ -102,3 +102,76 @@ export const PcPricePayloadSchema = z.object({
   extractionMethod: z.enum(['shop-adapter', 'json-ld', 'meta-tag']),
 });
 export type PcPricePayload = z.infer<typeof PcPricePayloadSchema>;
+
+// --- 4. Gold API (/api/gold) ---
+export const GoldBrandIdSchema = z.enum(['btmh', 'btmc', 'sjc']);
+export type GoldBrandId = z.infer<typeof GoldBrandIdSchema>;
+
+export const GoldPriceRowSchema = z.object({
+  name: z.string().min(1),
+  buyPrice: z.number().nonnegative().nullable(),
+  sellPrice: z.number().nonnegative().nullable(),
+  unit: z.string().default('VNĐ/lượng'),
+});
+export type GoldPriceRow = z.infer<typeof GoldPriceRowSchema>;
+
+export const GoldBrandPricesSchema = z.object({
+  brandId: GoldBrandIdSchema,
+  brandName: z.string(),
+  sourceUrl: z.string(),
+  unit: z.string(),
+  updatedLabel: z.string().optional(),
+  stale: z.boolean().optional(),
+  items: z.array(GoldPriceRowSchema).min(1),
+});
+export type GoldBrandPrices = z.infer<typeof GoldBrandPricesSchema>;
+
+export const WorldGoldSchema = z.object({
+  symbol: z.literal('XAU/USD'),
+  priceUsd: z.number().positive(),
+  changeUsd: z.number().nullable(),
+  changePercent: z.number().nullable(),
+  unit: z.literal('USD/oz'),
+  stale: z.boolean().optional(),
+});
+export type WorldGold = z.infer<typeof WorldGoldSchema>;
+
+export const GoldPayloadSchema = z.object({
+  world: WorldGoldSchema,
+  brands: z.array(GoldBrandPricesSchema).length(3),
+});
+export type GoldPayload = z.infer<typeof GoldPayloadSchema>;
+
+// --- 5. Stocks API (/api/stocks?symbols=...) ---
+export const StockSymbolSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9^.=_-]{1,16}$/)
+  .max(16);
+
+export const StocksQuerySchema = z.object({
+  symbols: z.array(StockSymbolSchema).min(1).max(3),
+});
+export type StocksQuery = z.infer<typeof StocksQuerySchema>;
+
+export const StockQuoteItemSchema = z.object({
+  symbol: z.string().min(1),
+  yahooSymbol: z.string().min(1),
+  shortName: z.string(),
+  currency: z.string(),
+  exchangeName: z.string().optional(),
+  price: z.number().nonnegative(),
+  previousClose: z.number().nonnegative(),
+  change: z.number(),
+  changePercent: z.number(),
+  marketTime: z.string().optional(),
+  stale: z.boolean().optional(),
+});
+export type StockQuoteItem = z.infer<typeof StockQuoteItemSchema>;
+
+export const StocksPayloadSchema = z.object({
+  items: z.array(StockQuoteItemSchema).min(1).max(3),
+  unavailableSymbols: z.array(z.string()).optional(),
+});
+export type StocksPayload = z.infer<typeof StocksPayloadSchema>;

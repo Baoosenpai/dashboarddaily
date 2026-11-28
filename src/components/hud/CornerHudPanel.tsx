@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { AccordionWidgetItem } from '@/components/hud/AccordionWidgetItem';
 import { CustomizerTray } from '@/components/hud/CustomizerTray';
+import { OnboardingPanel } from '@/components/hud/OnboardingPanel';
 import { PomodoroBar } from '@/components/hud/PomodoroBar';
 import type { DashboardNotice } from '@/hooks/useDashboard';
 import {
@@ -32,7 +33,9 @@ import type { WidgetType } from '@/lib/schemas/widgets';
 
 const REFRESHABLE_TYPES: ReadonlySet<WidgetType> = new Set([
   'weather',
+  'gold-price',
   'petrolimex',
+  'stock-watchlist',
   'pc-price-tracker',
 ]);
 
@@ -44,7 +47,8 @@ const SETTINGS_TYPES: ReadonlySet<WidgetType> = new Set([
   'pc-price-tracker',
 ]);
 
-function formatVnHeaderDateTime(nowMs: number): string {
+function formatVnHeaderDateTime(nowMs: number | null): string {
+  if (nowMs === null) return '--:--';
   const date = new Date(nowMs);
   return new Intl.DateTimeFormat('vi-VN', {
     timeZone: 'Asia/Ho_Chi_Minh',
@@ -90,6 +94,7 @@ export interface CornerHudPanelProps {
   onAccentChange: (accent: AppearanceAccentColor) => void;
   onMoveWidget: (instanceId: string, direction: 'up' | 'down') => void;
   onToggleVisibility: (instanceId: string) => void;
+  onCompleteOnboarding: (selectedTypes: WidgetType[]) => void;
   onOpenAddWidget: () => void;
   onOpenTemplates: () => void;
   onOpenExportImport: () => void;
@@ -118,19 +123,26 @@ export function CornerHudPanel({
   onAccentChange,
   onMoveWidget,
   onToggleVisibility,
+  onCompleteOnboarding,
   onOpenAddWidget,
   onOpenTemplates,
   onOpenExportImport,
 }: CornerHudPanelProps) {
   const [customizerOpen, setCustomizerOpen] = useState(false);
   const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
-  const [headerNowMs, setHeaderNowMs] = useState<number>(() => Date.now());
+  const [headerNowMs, setHeaderNowMs] = useState<number | null>(null);
 
   useEffect(() => {
+    const initTimer = setTimeout(() => {
+      setHeaderNowMs(Date.now());
+    }, 0);
     const timer = setInterval(() => {
       setHeaderNowMs(Date.now());
     }, 30_000);
-    return () => clearInterval(timer);
+    return () => {
+      clearTimeout(initTimer);
+      clearInterval(timer);
+    };
   }, []);
 
   const visibleWidgets = useMemo<WidgetInstance[]>(() => {
@@ -169,6 +181,9 @@ export function CornerHudPanel({
   };
 
   const totalWidgetCount = document ? Object.keys(document.widgets).length : 0;
+  const isOnboarding = Boolean(
+    document && document.hasCompletedOnboarding === false,
+  );
 
   return (
     <aside
@@ -193,40 +208,44 @@ export function CornerHudPanel({
             data-testid="active-widget-count"
             className="tabular-nums shrink-0 rounded border border-white/15 bg-white/[0.06] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]"
           >
-            {visibleWidgets.length} bật
+            {isOnboarding ? 'Thiết lập' : `${visibleWidgets.length} bật`}
           </span>
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            aria-expanded={customizerOpen}
-            onClick={() => setCustomizerOpen((prev) => !prev)}
-            className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors active:scale-[0.97] ${
-              customizerOpen
-                ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[#fafafa]'
-                : 'border-white/12 bg-white/[0.04] text-[var(--text-secondary)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[#fafafa]'
-            }`}
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} />
-            <span>Tùy biến</span>
-          </button>
+          {!isOnboarding ? (
+            <>
+              <button
+                type="button"
+                aria-expanded={customizerOpen}
+                onClick={() => setCustomizerOpen((prev) => !prev)}
+                className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors active:scale-[0.97] ${
+                  customizerOpen
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[#fafafa]'
+                    : 'border-white/12 bg-white/[0.04] text-[var(--text-secondary)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[#fafafa]'
+                }`}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} />
+                <span>Tùy biến</span>
+              </button>
 
-          <button
-            type="button"
-            disabled={visibleWidgets.length === 0}
-            onClick={handleToggleAll}
-            aria-expanded={allExpanded}
-            aria-label={allExpanded ? 'Thu gọn tất cả thẻ' : 'Mở tất cả thẻ'}
-            title={allExpanded ? 'Thu gọn tất cả thẻ' : 'Mở tất cả thẻ'}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/12 bg-white/[0.04] text-[var(--text-secondary)] transition-colors active:scale-[0.97] disabled:opacity-40 [@media(hover:hover)_and_(pointer:fine)]:hover:text-[#fafafa]"
-          >
-            {allExpanded ? (
-              <ChevronsDownUp className="h-3.5 w-3.5" strokeWidth={1.5} />
-            ) : (
-              <ChevronsUpDown className="h-3.5 w-3.5" strokeWidth={1.5} />
-            )}
-          </button>
+              <button
+                type="button"
+                disabled={visibleWidgets.length === 0}
+                onClick={handleToggleAll}
+                aria-expanded={allExpanded}
+                aria-label={allExpanded ? 'Thu gọn tất cả thẻ' : 'Mở tất cả thẻ'}
+                title={allExpanded ? 'Thu gọn tất cả thẻ' : 'Mở tất cả thẻ'}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/12 bg-white/[0.04] text-[var(--text-secondary)] transition-colors active:scale-[0.97] disabled:opacity-40 [@media(hover:hover)_and_(pointer:fine)]:hover:text-[#fafafa]"
+              >
+                {allExpanded ? (
+                  <ChevronsDownUp className="h-3.5 w-3.5" strokeWidth={1.5} />
+                ) : (
+                  <ChevronsUpDown className="h-3.5 w-3.5" strokeWidth={1.5} />
+                )}
+              </button>
+            </>
+          ) : null}
 
           <button
             type="button"
@@ -287,9 +306,9 @@ export function CornerHudPanel({
         </div>
       ) : null}
 
-      {/* Scrollable Body: Customizer + Accordion Stack */}
+      {/* Scrollable Body: Onboarding OR Customizer + Accordion Stack */}
       <div className="thin-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        {customizerOpen && document ? (
+        {!isOnboarding && customizerOpen && document ? (
           <CustomizerTray
             appearance={appearance}
             widgets={document.widgets}
@@ -324,6 +343,8 @@ export function CornerHudPanel({
               </div>
             ))}
           </div>
+        ) : isOnboarding ? (
+          <OnboardingPanel onCompleteOnboarding={onCompleteOnboarding} />
         ) : visibleWidgets.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2.5 px-6 py-10 text-center">
             <p className="text-xs text-[var(--text-secondary)]">

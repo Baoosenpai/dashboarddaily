@@ -102,7 +102,7 @@ export function AccordionWidgetItem({
           </span>
 
           <span className="flex shrink-0 items-center gap-1.5">
-            <span className="tabular-nums max-w-[140px] truncate text-xs font-semibold text-[var(--accent)]">
+            <span className="tabular-nums max-w-[185px] truncate text-xs font-semibold text-[var(--accent)]">
               {summaryText}
             </span>
             <ChevronDown

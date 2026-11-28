@@ -16,9 +16,11 @@ import {
 import {
   EvnCalculatorConfigSchema,
   ExamCountdownConfigSchema,
+  GoldPriceConfigSchema,
   PcPriceTrackerConfigSchema,
   PersonalMetricsConfigSchema,
   PetrolimexConfigSchema,
+  StockWatchlistConfigSchema,
   WeatherConfigSchema,
   type WidgetType,
 } from '@/lib/schemas/widgets';
@@ -27,10 +29,14 @@ function validateWidgetConfigStrict(type: WidgetType, config: unknown): boolean 
   switch (type) {
     case 'weather':
       return WeatherConfigSchema.safeParse(config).success;
+    case 'gold-price':
+      return GoldPriceConfigSchema.safeParse(config).success;
     case 'exam-countdown':
       return ExamCountdownConfigSchema.safeParse(config).success;
     case 'petrolimex':
       return PetrolimexConfigSchema.safeParse(config).success;
+    case 'stock-watchlist':
+      return StockWatchlistConfigSchema.safeParse(config).success;
     case 'evn-calculator':
       return EvnCalculatorConfigSchema.safeParse(config).success;
     case 'personal-metrics':
@@ -146,6 +152,13 @@ describe('Templates & Export/Import validation', () => {
       validateWidgetConfigStrict,
     );
     expect(badWidgetRes.ok).toBe(false);
+
+    // Rejects stock-watchlist with > 3 symbols
+    expect(
+      validateWidgetConfigStrict('stock-watchlist', {
+        symbols: ['^VNINDEX', 'FPT', 'VCB', 'HPG'],
+      }),
+    ).toBe(false);
   });
 
   it('drops dangling layout entries with a warning', () => {

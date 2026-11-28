@@ -29,22 +29,24 @@ Xây dựng web dashboard dữ liệu đời thực dạng **Glassy Corner HUD (
 ### 1.2 Tiêu chí nghiệm thu (Measurable Acceptance Criteria)
 - **AC-1 (Glassy Corner HUD 432px, Mini Pill & Phím tắt):**
   - Toàn màn hình là nền sạch hỗ trợ 3 chế độ (`wallpaper`, `acrylic`, `midnight`), chỉ giữ duy nhất gợi ý phím tắt nhỏ ở góc dưới trái (`Alt + D đóng/mở nhanh`), không có khối chữ giới thiệu thừa.
-  - Viên thuốc nổi **Mini Pill** luôn neo góc dưới phải, hiển thị 1 dòng dữ liệu sống thu gọn (`Nhiệt độ hiện tại · Số ngày tới kỳ thi gần nhất · Giá xăng RON95 Vùng 1` + `Đồng hồ Focus` chỉ hiện khi timer đang chạy).
-  - Bấm Mini Pill hoặc nhấn `Alt + D` trượt mở/đóng thanh **Corner Panel** (`w-[calc(100vw-24px)] sm:w-[432px]`) mượt mà (`cubic-bezier(0.23, 1, 0.32, 1)`, `220ms`).
-  - Header Corner Panel hiển thị ngày giờ hiện tại (`tabular-nums`), số widget đang bật, nút **Tùy biến**, nút **Mở/Thu gọn tất cả thẻ**, và nút **Thu gọn về Mini Pill (`-`)**.
-- **AC-2 (Khay Tùy biến trực tiếp & Lưu trữ an toàn):**
+  - Viên thuốc nổi **Mini Pill** luôn neo góc dưới phải, hiển thị 1 dòng dữ liệu sống thu gọn (`Nhiệt độ hiện tại · Xăng E10 · Vàng XAU (hoặc Lịch thi gần nhất)` + `Đồng hồ Focus` chỉ hiện khi timer đang chạy).
+  - Bấm Mini Pill hoặc nhấn `Alt + D` trượt mở/đóng thanh **Corner Panel** (`w-[calc(100vw-24px)] sm:w-[432px]`) mượt mà (`cubic-bezier(0.23, 1, 0.32, 1)`, `220ms`). Phím tắt `Alt + D` tự động bỏ qua khi `event.target` là `INPUT`, `TEXTAREA`, `SELECT` hoặc `isContentEditable`.
+  - Header Corner Panel hiển thị ngày giờ hiện tại (`tabular-nums`, khởi tạo `null` -> `--:--` trước khi mount để tránh Hydration Mismatch), số widget đang bật, nút **Tùy biến**, nút **Mở/Thu gọn tất cả thẻ**, và nút **Thu gọn về Mini Pill (`-`)**.
+- **AC-2 (Khay Tùy biến trực tiếp, Onboarding lần đầu & Lưu trữ an toàn):**
+  - **Onboarding lần đầu (`hasCompletedOnboarding`):** Thêm `hasCompletedOnboarding?: boolean` vào `DashboardDocument` (mặc định `false` khi `localStorage` trống, tự coi là `true` nếu đã có dữ liệu cũ trong `localStorage`). Khi `hasCompletedOnboarding === false`, hiển thị màn hình chọn nhanh gọn ngay bên trong thanh 432px: mặc định bật sẵn (không tắt) **Đồng hồ + Thời tiết**, giữ nguyên thanh **Pomodoro Focus** ở đáy, cho phép tích chọn `gold-price`, `petrolimex`, `stock-watchlist`, `exam-countdown`, `evn-calculator`, `personal-metrics`.
+  - **Tạm ẩn `pc-price-tracker`:** Không hiển thị trong Onboarding, ẩn khỏi danh sách mặc định (`it-life` template & `AddWidgetDrawer`), nhưng giữ nguyên mã nguồn & đăng ký trong `WidgetRegistry` để tương thích ngược và kích hoạt ở giai đoạn sau.
   - Khay Tùy biến trượt mở bên trong panel (không che nền): chọn nền (`Hoàng hôn`, `Dark Acrylic`, `Xanh đêm`), nút tải ảnh riêng (`<input type="file" accept="image/*">`), 2 slider trực tiếp (`Độ đặc kính` 45%–92%, `Độ mờ Blur` 8px–36px), 5 chấm chọn màu nhấn (`#38bdf8`, `#34d399`, `#fbbf24`, `#fb7185`, `#f4f4f5`) cập nhật `--accent`, `--accent-soft`, `--accent-border` realtime.
   - Sắp xếp & Ẩn/Hiện Widget: checkbox bật/tắt (`hiddenWidgetIds`) + nút `↑` / `↓` đổi thứ tự dọc (`widgetOrder`), kèm nút **Thêm widget**, **Mẫu nhanh (Templates)** và **Xuất / Nhập JSON**.
   - Lưu `appearance` vào `DashboardDocument` (`schemaVersion: 1`, tương thích ngược với dữ liệu cũ); `customWallpaperDataUrl` giới hạn dung lượng an toàn khi lưu `localStorage` (`<= 350.000` ký tự), nếu ảnh quá lớn chỉ giữ trong state phiên hiện tại kèm thông báo gọn.
 - **AC-3 (Accordion Widgets, Pomodoro Focus & Error Isolation):**
-  - Danh sách 6 widget xếp dọc dạng Accordion cuộn mượt (`.thin-scroll`, `overscroll-behavior: contain`): mỗi thẻ hiển thị 1 dòng tóm tắt sắc nét (`Icon + Tên + 1 chỉ số quan trọng nhất` bằng `tabular-nums`); bấm tiêu đề bung nội dung tương tác đầy đủ của widget và bọc `WidgetErrorBoundary` riêng cho từng thẻ.
+  - Danh sách widget xếp dọc dạng Accordion cuộn mượt (`.thin-scroll`, `overscroll-behavior: contain`): mỗi thẻ hiển thị 1 dòng tóm tắt sắc nét (`Icon + Tên + 1 chỉ số quan trọng nhất` bằng `tabular-nums`); bấm tiêu đề bung nội dung tương tác đầy đủ của widget và bọc `WidgetErrorBoundary` riêng cho từng thẻ.
   - Thanh **Pomodoro Focus** ghim cố định ở đáy panel: nút `-` / `+` chỉnh thời gian (`5–60` phút, bước `5` phút), đồng hồ đếm ngược `MM:SS` (`tabular-nums`), nút **Đặt lại**, và nút **Focus / Tạm dừng**.
-  - Giữ nguyên `WidgetRegistry` (đủ 6 widget) và `DashboardRepository` + `LocalStorageAdapter` + `supabase/schema.sql`.
-- **AC-4 (Backend Proxy, TTL Cache & Stale Fallback — giữ nguyên 100%):**
-  - Toàn bộ route `/api/weather`, `/api/petrolimex`, `/api/pc-price` trả về chuẩn `{ data, updatedAt, source, stale? }` hoặc `{ error: { code, message } }`.
-  - Outbound fetch có `AbortSignal.timeout(8000)`, In-Memory LRU + TTL Cache gắn `globalThis` (`weather`: 15m, `petrolimex`: 30m, `pc-price`: 60m), SSRF guard chặn private/loopback/link-local/metadata IP, Petrolimex seed fallback, PC Price `422 BLOCKED_OR_DYNAMIC`.
-- **AC-5 (6 Widget nghiệp vụ Việt Nam & Export/Import JSON + Templates):**
-  - Giữ nguyên đầy đủ nghiệp vụ của 6 widget (`weather`, `exam-countdown`, `petrolimex`, `evn-calculator` 5 bậc từ `01/11/2026`, `personal-metrics`, `pc-price-tracker`), 2 templates mẫu (`student-study`, `it-life`) và Export/Import JSON (`<= 512 KB`).
+  - Giữ nguyên `WidgetRegistry` (đầy đủ 8 widget, trong đó `pc-price-tracker` gắn cờ ẩn khỏi catalog mặc định) và `DashboardRepository` + `LocalStorageAdapter` + `supabase/schema.sql`.
+- **AC-4 (Backend Proxy, TTL Cache & Stale Fallback):**
+  - Toàn bộ route `/api/weather`, `/api/petrolimex`, `/api/gold`, `/api/stocks`, `/api/pc-price` trả về chuẩn `{ data, updatedAt, source, stale? }` hoặc `{ error: { code, message } }`.
+  - Outbound fetch có `AbortSignal.timeout(8000)`, In-Memory LRU + TTL Cache gắn `globalThis` (`weather`: 15m, `petrolimex`: 30m, `gold`: 15m, `stocks`: 10m, `pc-price`: 60m), SSRF guard chặn private/loopback/link-local/metadata IP, Petrolimex (`webgia.com` + `petrolimex.com.vn`) + seed fallback, Gold (`webgia.com` XAU/USD + Bảo Tín Mạnh Hải + Bảo Tín Minh Châu + SJC, dự phòng `baotinmanhhai.vn`) + stale/seed fallback, Stocks (Yahoo Finance Chart API v8, hỗ trợ `.VN` và quốc tế, tối đa 3 mã) + stale fallback, PC Price `422 BLOCKED_OR_DYNAMIC`.
+- **AC-5 (8 Widget nghiệp vụ Việt Nam & Export/Import JSON + Templates):**
+  - Bao gồm 6 widget ban đầu (`weather`, `exam-countdown`, `petrolimex` ưu tiên tóm tắt `E10 RON95`, `evn-calculator` 5 bậc từ `01/11/2026`, `personal-metrics`, `pc-price-tracker` tạm ẩn mặc định) và 2 widget mới: `gold-price` (tóm tắt XAU/USD + % thay đổi, bung 3 thương hiệu Bảo Tín Mạnh Hải / Bảo Tín Minh Châu / SJC) và `stock-watchlist` (tối đa 3 mã, preset `^VNINDEX`, `FPT`, `VCB`, `HPG`, `VNM`, `MWG`, `TCB`), 2 templates mẫu (`student-study`, `it-life`) và Export/Import JSON (`<= 512 KB`).
 - **AC-6 (Restrained Glass UI & Kiểm thử chất lượng):**
   - Tuân thủ phong cách Restrained Glass / Dark Acrylic (không gradient tím neon, không lồng card trong card, `tabular-nums`, tương phản cao, `prefers-reduced-motion`, `<select option>` rõ nét trên Windows Dark Mode).
   - `npm run typecheck`, `npm run lint`, `npm test`, và `npm run build` chạy pass 100% không lỗi.
@@ -157,16 +159,90 @@ export const PcPricePayloadSchema = z.object({
   extractionMethod: z.enum(['shop-adapter', 'json-ld', 'meta-tag']),
 });
 export type PcPricePayload = z.infer<typeof PcPricePayloadSchema>;
+
+// --- 4. Gold API (/api/gold) ---
+export const GoldBrandIdSchema = z.enum(['btmh', 'btmc', 'sjc']);
+export type GoldBrandId = z.infer<typeof GoldBrandIdSchema>;
+
+export const GoldPriceRowSchema = z.object({
+  name: z.string().min(1),
+  buyPrice: z.number().nonnegative().nullable(),
+  sellPrice: z.number().nonnegative().nullable(),
+  unit: z.string().default('VNĐ/lượng'),
+});
+export type GoldPriceRow = z.infer<typeof GoldPriceRowSchema>;
+
+export const GoldBrandPricesSchema = z.object({
+  brandId: GoldBrandIdSchema,
+  brandName: z.string(),
+  sourceUrl: z.string(),
+  unit: z.string(),
+  updatedLabel: z.string().optional(),
+  stale: z.boolean().optional(),
+  items: z.array(GoldPriceRowSchema).min(1),
+});
+export type GoldBrandPrices = z.infer<typeof GoldBrandPricesSchema>;
+
+export const WorldGoldSchema = z.object({
+  symbol: z.literal('XAU/USD'),
+  priceUsd: z.number().positive(),
+  changeUsd: z.number().nullable(),
+  changePercent: z.number().nullable(),
+  unit: z.literal('USD/oz'),
+  stale: z.boolean().optional(),
+});
+export type WorldGold = z.infer<typeof WorldGoldSchema>;
+
+export const GoldPayloadSchema = z.object({
+  world: WorldGoldSchema,
+  brands: z.array(GoldBrandPricesSchema).length(3),
+});
+export type GoldPayload = z.infer<typeof GoldPayloadSchema>;
+
+// --- 5. Stocks API (/api/stocks?symbols=...) ---
+export const StockSymbolSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9^.=_-]{1,16}$/)
+  .max(16);
+
+export const StocksQuerySchema = z.object({
+  symbols: z.array(StockSymbolSchema).min(1).max(3),
+});
+
+export const StockQuoteItemSchema = z.object({
+  symbol: z.string().min(1),
+  yahooSymbol: z.string().min(1),
+  shortName: z.string(),
+  currency: z.string(),
+  exchangeName: z.string().optional(),
+  price: z.number().nonnegative(),
+  previousClose: z.number().nonnegative(),
+  change: z.number(),
+  changePercent: z.number(),
+  marketTime: z.string().optional(),
+  stale: z.boolean().optional(),
+});
+export type StockQuoteItem = z.infer<typeof StockQuoteItemSchema>;
+
+export const StocksPayloadSchema = z.object({
+  items: z.array(StockQuoteItemSchema).min(1).max(3),
+  unavailableSymbols: z.array(z.string()).optional(),
+});
+export type StocksPayload = z.infer<typeof StocksPayloadSchema>;
 ```
 
-### 2.2 Cấu hình 6 Widget (`src/lib/schemas/widgets.ts`)
+### 2.2 Cấu hình 8 Widget (`src/lib/schemas/widgets.ts`)
 ```ts
 import { z } from 'zod';
 
 export const WidgetTypeSchema = z.enum([
   'weather',
-  'exam-countdown',
+  'gold-price',
   'petrolimex',
+  'stock-watchlist',
+  'exam-countdown',
   'evn-calculator',
   'personal-metrics',
   'pc-price-tracker',
@@ -253,6 +329,29 @@ export const PcPriceTrackerConfigSchema = z.object({
   items: z.array(PcPartItemSchema).max(10),
 });
 export type PcPriceTrackerConfig = z.infer<typeof PcPriceTrackerConfigSchema>;
+
+// 7. Giá vàng (XAU/USD & 3 thương hiệu VN)
+export const GoldPriceConfigSchema = z.object({
+  selectedBrand: z.enum(['all', 'btmh', 'btmc', 'sjc']).default('all'),
+});
+export type GoldPriceConfig = z.infer<typeof GoldPriceConfigSchema>;
+
+// 8. Mã chứng khoán (tối đa 3 mã)
+export const StockWatchlistConfigSchema = z.object({
+  symbols: z
+    .array(
+      z
+        .string()
+        .trim()
+        .toUpperCase()
+        .regex(/^[A-Z0-9^.=_-]{1,16}$/)
+        .max(16),
+    )
+    .min(1)
+    .max(3)
+    .default(['^VNINDEX', 'FPT', 'VCB']),
+});
+export type StockWatchlistConfig = z.infer<typeof StockWatchlistConfigSchema>;
 ```
 
 ### 2.3 Tài liệu Dashboard & Export/Import (`src/lib/schemas/dashboard.ts`)
@@ -312,6 +411,7 @@ export const DashboardDocumentSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1).max(100),
   updatedAt: z.string(), // ISO-8601
+  hasCompletedOnboarding: z.boolean().optional(),
   layouts: ResponsiveLayoutsSchema,
   widgets: z.record(z.string(), WidgetInstanceSchema),
   appearance: DashboardAppearanceSchema.optional(),
@@ -350,7 +450,10 @@ export interface WidgetDefinition<TConfig = unknown> {
     | 'Fuel'
     | 'Zap'
     | 'Activity'
-    | 'Cpu';
+    | 'Cpu'
+    | 'Coins'
+    | 'TrendingUp';
+  hiddenFromCatalog?: boolean;
   defaultSize: { w: number; h: number };
   minSize: { w: number; h: number };
   configSchema: ZodType<TConfig>;
@@ -555,3 +658,25 @@ export interface ImportValidationResult {
 - [x] **Task B7: UI & Integration Component Tests**
   - Files: `tests/ui/corner-hud.test.tsx`, `tests/ui/error-boundary.test.tsx`, `tests/ui/registry.test.ts`, `tests/ui/evn-widget.test.tsx`
   - Yêu cầu: Kiểm thử mở/đóng Mini Pill & `Alt + D`, bật/tắt Khay Tùy biến, Pomodoro Focus, Accordion + `WidgetErrorBoundary`, 6 widget trong `WidgetRegistry`, và EVN 5 bậc `01/11/2026`.
+
+---
+
+## 5. Upgrade Tasks (Nguồn dữ liệu thật, Onboarding & Vá lỗi Hydration/Shortcut)
+
+- [ ] **Task C1: Vá 2 lỗi tồn đọng từ commit `4d318d0`**
+  - Files: `src/components/hud/CornerHudPanel.tsx`, `src/components/hud/CornerHudRoot.tsx`, `src/lib/hud/summaries.ts`
+  - Yêu cầu: Đổi state clock sang `useState<number | null>(null)` + cập nhật sau khi mount (`--:--` trước mount); bỏ qua `Alt + D` khi `event.target` là `INPUT`, `TEXTAREA`, `SELECT` hoặc `isContentEditable`.
+- [ ] **Task C2: Màn hình Onboarding lần đầu & Mặc định mới (`hasCompletedOnboarding`, ẩn `pc-price-tracker`)**
+  - Files: `src/lib/schemas/dashboard.ts`, `src/lib/storage/local-storage-adapter.ts`, `src/lib/domain/templates.ts`, `src/hooks/useDashboard.ts`, `src/components/hud/OnboardingPanel.tsx`, `src/components/hud/CornerHudPanel.tsx`, `src/components/layout/AddWidgetDrawer.tsx`, `src/components/layout/TemplatePickerModal.tsx`
+  - Yêu cầu: `hasCompletedOnboarding?: boolean` (`false` cho người dùng mới, tự coi `true` cho dữ liệu `localStorage` cũ); màn hình Onboarding chọn nhanh trong thanh 432px (Đồng hồ + Thời tiết khóa bật sẵn, Pomodoro ghim ở đáy, tích chọn `gold-price`, `petrolimex`, `stock-watchlist`, `exam-countdown`, `evn-calculator`, `personal-metrics`); ẩn `pc-price-tracker` khỏi Onboarding, template mặc định và catalog (giữ mã nguồn cho giai đoạn sau).
+- [ ] **Task C3: Widget Giá vàng (`gold-price`) + `/api/gold` + Cache 15m**
+  - Files: `src/lib/schemas/api.ts`, `src/lib/cache/ttl-cache.ts`, `src/lib/scrapers/gold.ts`, `src/app/api/gold/route.ts`, `src/widgets/gold-price/GoldPriceWidget.tsx`
+  - Yêu cầu: Parse XAU/USD (`https://webgia.com/gia-vang/the-gioi/`) và 3 thương hiệu (`webgia.com/gia-vang/bao-tin-manh-hai/` fallback `baotinmanhhai.vn/bang-gia-vang`, `webgia.com/gia-vang/bao-tin-minh-chau/`, `webgia.com/gia-vang/sjc/`); fallback `cache (15m)` -> `live` -> `stale-cache` -> `seed-fallback`; tóm tắt XAU/USD + % thay đổi `tabular-nums`, bung xem 3 thương hiệu (Mua vào / Bán ra, đơn vị, badge stale).
+- [ ] **Task C4: Widget Mã chứng khoán (`stock-watchlist`) + `/api/stocks` + Cache 10m**
+  - Files: `src/lib/schemas/api.ts`, `src/lib/schemas/widgets.ts`, `src/lib/cache/ttl-cache.ts`, `src/lib/scrapers/stocks.ts`, `src/app/api/stocks/route.ts`, `src/widgets/stock-watchlist/StockWatchlistWidget.tsx`
+  - Yêu cầu: Proxy Yahoo Finance Chart API v8 (`interval=1d&range=5d`), tự gắn `.VN` cho mã VN (`FPT.VN`, `VCB.VN`, `HPG.VN`, `VNM.VN`, `^VNINDEX.VN`) và giữ mã quốc tế (`AAPL`, `NVDA`); hard limit `max(3)` ở Zod schema, API và UI; preset `^VNINDEX`, `FPT`, `VCB`, `HPG`, `VNM`, `MWG`, `TCB`.
+- [ ] **Task C5: Cập nhật Petrolimex (`webgia.com` + ưu tiên `E10 RON95`) & Mini Pill**
+  - Files: `src/lib/scrapers/petrolimex.ts`, `src/lib/hud/summaries.ts`, `src/components/hud/CornerHudRoot.tsx`, `src/components/hud/AccordionWidgetItem.tsx`
+  - Yêu cầu: Bổ sung `https://webgia.com/gia-xang-dau/petrolimex/` cho Vùng 1 & Vùng 2 (đọc chuẩn `Xăng E10 RON 95-V`, `Xăng E10 RON 95-III`, `Xăng E5 RON 92-II`, `DO 0,001S-V`, `DO 0,05S-II`, `Dầu hỏa 2-K`); dòng tóm tắt ưu tiên `E10 RON95 · ... đ`; Mini Pill hiển thị `Nhiệt độ · Xăng E10 · Vàng XAU (hoặc Lịch thi) · Focus timer`.
+- [ ] **Task C6: Mở rộng Unit & UI Tests và nghiệm thu 4 lệnh kiểm tra**
+  - Files: `tests/unit/scrapers.test.ts`, `tests/unit/storage.test.ts`, `tests/unit/export-import.test.ts`, `tests/ui/registry.test.ts`, `tests/ui/corner-hud.test.tsx`

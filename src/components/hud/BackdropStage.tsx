@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import type { AppearanceBgMode } from '@/lib/schemas/dashboard';
 
 export interface BackdropStageProps {
@@ -7,8 +8,16 @@ export interface BackdropStageProps {
   wallpaperUrl: string | null;
 }
 
+const DEFAULT_WALLPAPER_URL = '/wallpaper-sunset.svg';
+
 export function BackdropStage({ bgMode, wallpaperUrl }: BackdropStageProps) {
-  const resolvedWallpaper = wallpaperUrl ?? '/wallpaper-sunset.svg';
+  const [failedWallpaperUrl, setFailedWallpaperUrl] = useState<string | null>(
+    null,
+  );
+  const resolvedWallpaper =
+    wallpaperUrl && wallpaperUrl !== failedWallpaperUrl
+      ? wallpaperUrl
+      : DEFAULT_WALLPAPER_URL;
 
   return (
     <>
@@ -16,13 +25,23 @@ export function BackdropStage({ bgMode, wallpaperUrl }: BackdropStageProps) {
         aria-hidden="true"
         data-testid="backdrop-stage"
         data-bg-mode={bgMode}
-        className="pointer-events-none fixed inset-0 -z-10 overflow-hidden select-none"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none"
       >
         {bgMode === 'wallpaper' ? (
           <>
-            <div
-              className="absolute inset-0 bg-cover bg-center"
-              style={{ backgroundImage: `url("${resolvedWallpaper}")` }}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              data-testid="backdrop-wallpaper-image"
+              src={resolvedWallpaper}
+              alt=""
+              draggable={false}
+              decoding="async"
+              onError={() => {
+                if (wallpaperUrl && wallpaperUrl === resolvedWallpaper) {
+                  setFailedWallpaperUrl(wallpaperUrl);
+                }
+              }}
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
             />
             <div
               className="absolute inset-0"
@@ -46,8 +65,7 @@ export function BackdropStage({ bgMode, wallpaperUrl }: BackdropStageProps) {
           <div
             className="absolute inset-0"
             style={{
-              background:
-                'linear-gradient(155deg, #050912 0%, #0a1426 55%, #070d19 100%)',
+              backgroundColor: '#050912',
               backgroundImage:
                 'radial-gradient(620px circle at 85% 90%, rgba(56, 189, 248, 0.10), transparent 70%), linear-gradient(155deg, #050912 0%, #0a1426 55%, #070d19 100%)',
             }}

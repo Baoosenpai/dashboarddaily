@@ -20,9 +20,10 @@ const TEMPLATE_WIDGET_LABELS: Record<TemplateId, string[]> = {
   ],
   'it-life': [
     'Thời tiết',
+    'Giá vàng',
     'Giá xăng Petrolimex',
+    'Mã chứng khoán',
     'Tính tiền điện EVN 5 bậc',
-    'Theo dõi giá linh kiện PC',
     'Chỉ số cá nhân',
   ],
 };

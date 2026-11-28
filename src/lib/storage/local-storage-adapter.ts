@@ -6,9 +6,11 @@ import {
 import {
   EvnCalculatorConfigSchema,
   ExamCountdownConfigSchema,
+  GoldPriceConfigSchema,
   PcPriceTrackerConfigSchema,
   PersonalMetricsConfigSchema,
   PetrolimexConfigSchema,
+  StockWatchlistConfigSchema,
   WeatherConfigSchema,
   type WidgetType,
 } from '@/lib/schemas/widgets';
@@ -25,10 +27,14 @@ function isValidWidgetConfigBySchema(type: WidgetType, config: unknown): boolean
   switch (type) {
     case 'weather':
       return WeatherConfigSchema.safeParse(config).success;
+    case 'gold-price':
+      return GoldPriceConfigSchema.safeParse(config).success;
     case 'exam-countdown':
       return ExamCountdownConfigSchema.safeParse(config).success;
     case 'petrolimex':
       return PetrolimexConfigSchema.safeParse(config).success;
+    case 'stock-watchlist':
+      return StockWatchlistConfigSchema.safeParse(config).success;
     case 'evn-calculator':
       return EvnCalculatorConfigSchema.safeParse(config).success;
     case 'personal-metrics':
@@ -86,18 +92,31 @@ export const localDashboardRepository: DashboardRepository = {
   async loadDocument(): Promise<LoadDashboardResult> {
     const storage = getBrowserStorage();
     if (!storage) {
-      return { document: createDashboardFromTemplate('it-life') };
+      return {
+        document: {
+          ...createDashboardFromTemplate('it-life'),
+          hasCompletedOnboarding: false,
+        },
+      };
     }
 
     let raw: string | null = null;
     try {
       raw = storage.getItem(DASHBOARD_STORAGE_KEY);
     } catch {
-      return { document: createDashboardFromTemplate('it-life') };
+      return {
+        document: {
+          ...createDashboardFromTemplate('it-life'),
+          hasCompletedOnboarding: false,
+        },
+      };
     }
 
     if (raw === null || raw.trim() === '') {
-      const initialDoc = createDashboardFromTemplate('it-life');
+      const initialDoc: DashboardDocument = {
+        ...createDashboardFromTemplate('it-life'),
+        hasCompletedOnboarding: false,
+      };
       trySetStorageItem(storage, DASHBOARD_STORAGE_KEY, JSON.stringify(initialDoc));
       return { document: initialDoc };
     }
@@ -105,7 +124,10 @@ export const localDashboardRepository: DashboardRepository = {
     const validDoc = parseStoredDashboard(raw);
     if (!validDoc) {
       trySetStorageItem(storage, DASHBOARD_CORRUPTED_BACKUP_KEY, raw);
-      const fallbackDoc = createDashboardFromTemplate('it-life');
+      const fallbackDoc: DashboardDocument = {
+        ...createDashboardFromTemplate('it-life'),
+        hasCompletedOnboarding: false,
+      };
       trySetStorageItem(storage, DASHBOARD_STORAGE_KEY, JSON.stringify(fallbackDoc));
       return {
         document: fallbackDoc,
@@ -115,7 +137,12 @@ export const localDashboardRepository: DashboardRepository = {
       };
     }
 
-    return { document: validDoc };
+    return {
+      document: {
+        ...validDoc,
+        hasCompletedOnboarding: validDoc.hasCompletedOnboarding ?? true,
+      },
+    };
   },
 
   async saveDocument(doc: DashboardDocument): Promise<void> {

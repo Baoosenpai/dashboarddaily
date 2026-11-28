@@ -83,6 +83,7 @@ export const DashboardDocumentSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1).max(100),
   updatedAt: z.string(), // ISO-8601
+  hasCompletedOnboarding: z.boolean().optional(),
   layouts: ResponsiveLayoutsSchema,
   widgets: z.record(z.string(), WidgetInstanceSchema),
   appearance: DashboardAppearanceSchema.optional(),

@@ -1,0 +1,66 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { goldCache } from '@/lib/cache/ttl-cache';
+import type { ApiSuccessResponse, GoldPayload } from '@/lib/schemas/api';
+import { SEED_GOLD_SNAPSHOT, fetchLiveGold } from '@/lib/scrapers/gold';
+
+export const dynamic = 'force-dynamic';
+
+const GOLD_CACHE_KEY = 'gold:latest';
+
+export async function GET(
+  request: NextRequest,
+): Promise<NextResponse<ApiSuccessResponse<GoldPayload>>> {
+  const forceRefresh = request.nextUrl.searchParams.get('refresh') === '1';
+  const cached = goldCache.getEntry(GOLD_CACHE_KEY);
+
+  if (cached && cached.fresh && !forceRefresh) {
+    return NextResponse.json({
+      data: cached.value,
+      updatedAt: new Date(cached.createdAt).toISOString(),
+      source: 'cache',
+    });
+  }
+
+  try {
+    const liveResult = await fetchLiveGold(cached?.value ?? null);
+    if (liveResult.allFresh) {
+      const entry = goldCache.set(GOLD_CACHE_KEY, liveResult.payload);
+      return NextResponse.json({
+        data: liveResult.payload,
+        updatedAt: new Date(entry.createdAt).toISOString(),
+        source: 'live',
+      });
+    }
+
+    return NextResponse.json({
+      data: liveResult.payload,
+      updatedAt: new Date().toISOString(),
+      source: 'live',
+      stale: true,
+      warning: liveResult.warning,
+    });
+  } catch {
+    if (cached) {
+      return NextResponse.json({
+        data: {
+          world: { ...cached.value.world, stale: true },
+          brands: cached.value.brands.map((brand) => ({ ...brand, stale: true })),
+        },
+        updatedAt: new Date(cached.createdAt).toISOString(),
+        source: 'stale-cache',
+        stale: true,
+        warning:
+          'Không thể cập nhật giá vàng trực tiếp; đang hiển thị dữ liệu đã lưu gần nhất.',
+      });
+    }
+
+    return NextResponse.json({
+      data: SEED_GOLD_SNAPSHOT,
+      updatedAt: new Date().toISOString(),
+      source: 'seed-fallback',
+      stale: true,
+      warning:
+        'Nguồn giá vàng không phản hồi hoặc thay đổi cấu trúc; đang hiển thị bảng giá tham chiếu.',
+    });
+  }
+}

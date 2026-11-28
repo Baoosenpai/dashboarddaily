@@ -11,11 +11,27 @@ describe('localDashboardRepository (localStorage persistence & corruption recove
     window.localStorage.clear();
   });
 
-  it('seeds default template on first load when localStorage is empty', async () => {
+  it('seeds default template with hasCompletedOnboarding=false on first load and excludes pc-price-tracker', async () => {
     const loaded = await localDashboardRepository.loadDocument();
     expect(loaded.recoveredFromCorruption).toBeUndefined();
     expect(loaded.document.id).toBe('tpl-it-life');
+    expect(loaded.document.hasCompletedOnboarding).toBe(false);
+    expect(
+      Object.values(loaded.document.widgets).some(
+        (w) => w.type === 'pc-price-tracker',
+      ),
+    ).toBe(false);
     expect(window.localStorage.getItem(DASHBOARD_STORAGE_KEY)).not.toBeNull();
+  });
+
+  it('treats legacy stored documents without hasCompletedOnboarding as onboarded (true)', async () => {
+    const legacyDoc = createDashboardFromTemplate('student-study');
+    expect(legacyDoc.hasCompletedOnboarding).toBeUndefined();
+    window.localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify(legacyDoc));
+
+    const loaded = await localDashboardRepository.loadDocument();
+    expect(loaded.recoveredFromCorruption).toBeUndefined();
+    expect(loaded.document.hasCompletedOnboarding).toBe(true);
   });
 
   it('saves and loads updated dashboard documents', async () => {

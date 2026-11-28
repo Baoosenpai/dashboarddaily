@@ -13,10 +13,12 @@ import {
   Activity,
   CalendarClock,
   CloudSun,
+  Coins,
   Cpu,
   Fuel,
   RefreshCw,
   SlidersHorizontal,
+  TrendingUp,
   X,
   Zap,
 } from 'lucide-react';
@@ -62,6 +64,10 @@ export function renderWidgetIcon(
       return <Activity {...props} />;
     case 'Cpu':
       return <Cpu {...props} />;
+    case 'Coins':
+      return <Coins {...props} />;
+    case 'TrendingUp':
+      return <TrendingUp {...props} />;
   }
 }
 

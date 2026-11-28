@@ -2,8 +2,10 @@ import { z } from 'zod';
 
 export const WidgetTypeSchema = z.enum([
   'weather',
-  'exam-countdown',
+  'gold-price',
   'petrolimex',
+  'stock-watchlist',
+  'exam-countdown',
   'evn-calculator',
   'personal-metrics',
   'pc-price-tracker',
@@ -94,3 +96,36 @@ export const PcPriceTrackerConfigSchema = z.object({
   items: z.array(PcPartItemSchema).max(10),
 });
 export type PcPriceTrackerConfig = z.infer<typeof PcPriceTrackerConfigSchema>;
+
+// 7. Giá vàng (XAU/USD & 3 thương hiệu VN)
+export const GoldPriceConfigSchema = z.object({
+  selectedBrand: z.enum(['all', 'btmh', 'btmc', 'sjc']).default('all'),
+});
+export type GoldPriceConfig = z.infer<typeof GoldPriceConfigSchema>;
+
+// 8. Mã chứng khoán (tối đa 3 mã)
+export const STOCK_PRESETS: readonly string[] = [
+  '^VNINDEX',
+  'FPT',
+  'VCB',
+  'HPG',
+  'VNM',
+  'MWG',
+  'TCB',
+];
+
+export const StockWatchlistSymbolSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9^.=_-]{1,16}$/)
+  .max(16);
+
+export const StockWatchlistConfigSchema = z.object({
+  symbols: z
+    .array(StockWatchlistSymbolSchema)
+    .min(1)
+    .max(3)
+    .default(['^VNINDEX', 'FPT', 'VCB']),
+});
+export type StockWatchlistConfig = z.infer<typeof StockWatchlistConfigSchema>;

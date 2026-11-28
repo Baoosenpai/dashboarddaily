@@ -14,7 +14,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="vi" className="dark" suppressHydrationWarning>
-      <body className="font-sans antialiased bg-[#09090b] text-[#fafafa]">
+      <body className="font-sans antialiased text-[#fafafa]">
         {children}
       </body>
     </html>

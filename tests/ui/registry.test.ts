@@ -9,14 +9,16 @@ import { WidgetTypeSchema, type WidgetType } from '@/lib/schemas/widgets';
 describe('WIDGET_REGISTRY', () => {
   const expectedTypes: WidgetType[] = [
     'weather',
+    'gold-price',
     'exam-countdown',
     'petrolimex',
+    'stock-watchlist',
     'evn-calculator',
     'personal-metrics',
     'pc-price-tracker',
   ];
 
-  it('đăng ký đủ toàn bộ 6 loại widget khớp với WidgetTypeSchema', () => {
+  it('đăng ký đủ toàn bộ 8 loại widget khớp với WidgetTypeSchema và tạm ẩn pc-price-tracker khỏi catalog', () => {
     expect(Object.keys(WIDGET_REGISTRY).sort()).toEqual([...expectedTypes].sort());
     for (const type of WidgetTypeSchema.options) {
       const def = getWidgetDefinition(type);
@@ -27,6 +29,9 @@ describe('WIDGET_REGISTRY', () => {
       expect(def.defaultSize.w).toBeGreaterThanOrEqual(def.minSize.w);
       expect(def.defaultSize.h).toBeGreaterThanOrEqual(def.minSize.h);
     }
+    expect(getWidgetDefinition('pc-price-tracker').hiddenFromCatalog).toBe(true);
+    expect(getWidgetDefinition('gold-price').hiddenFromCatalog).toBeUndefined();
+    expect(getWidgetDefinition('stock-watchlist').hiddenFromCatalog).toBeUndefined();
   });
 
   it('mỗi widget đều có defaultConfig vượt qua configSchema.safeParse() và validateWidgetConfig()', () => {
@@ -41,6 +46,13 @@ describe('WIDGET_REGISTRY', () => {
 
   it('từ chối cấu hình không hợp lệ qua validateWidgetConfig()', () => {
     expect(validateWidgetConfig('weather', { cityId: '' })).toBe(false);
+    expect(validateWidgetConfig('gold-price', { selectedBrand: 'invalid' })).toBe(false);
+    expect(validateWidgetConfig('stock-watchlist', { symbols: [] })).toBe(false);
+    expect(
+      validateWidgetConfig('stock-watchlist', {
+        symbols: ['^VNINDEX', 'FPT', 'VCB', 'HPG'],
+      }),
+    ).toBe(false);
     expect(validateWidgetConfig('evn-calculator', { kwh: -5, vatRate: 12 })).toBe(false);
     expect(validateWidgetConfig('petrolimex', { region: 3 })).toBe(false);
     expect(validateWidgetConfig('exam-countdown', { exams: 'invalid' })).toBe(false);

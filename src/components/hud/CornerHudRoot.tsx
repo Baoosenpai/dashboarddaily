@@ -15,17 +15,40 @@ import { getCssVarsForAppearance } from '@/lib/hud/appearance';
 import {
   extractRon95Price,
   formatExamCountdownShort,
+  formatGoldWorldSummary,
   type LiveSummaryTelemetry,
 } from '@/lib/hud/summaries';
-import type { PetrolimexPayload, WeatherPayload } from '@/lib/schemas/api';
+import type {
+  GoldPayload,
+  PetrolimexPayload,
+  StocksPayload,
+  WeatherPayload,
+} from '@/lib/schemas/api';
 import {
   ExamCountdownConfigSchema,
   PetrolimexConfigSchema,
+  StockWatchlistConfigSchema,
   WeatherConfigSchema,
 } from '@/lib/schemas/widgets';
 
 export interface CornerHudRootProps {
   defaultOpen?: boolean;
+}
+
+function isEditableShortcutTarget(target: EventTarget | null): boolean {
+  if (!target || !(target instanceof HTMLElement)) {
+    return false;
+  }
+  const tagName = target.tagName.toUpperCase();
+  if (tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT') {
+    return true;
+  }
+  if (target.isContentEditable || target.contentEditable === 'true') {
+    return true;
+  }
+  return Boolean(
+    target.closest('[contenteditable="true"], [contenteditable=""]'),
+  );
 }
 
 export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
@@ -42,6 +65,7 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
     updateWidgetConfig,
     resetWidgetConfig,
     applyTemplate,
+    completeOnboarding,
     importDocument,
     updateAppearance,
     setCustomWallpaperFile,
@@ -54,13 +78,16 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
   const [addDrawerOpen, setAddDrawerOpen] = useState(false);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [exportImportOpen, setExportImportOpen] = useState(false);
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [nowMs, setNowMs] = useState<number | null>(null);
 
   const pomodoro = usePomodoro();
 
-  // Global Alt + D keyboard shortcut
+  // Global Alt + D keyboard shortcut (ignored while typing/editing in form fields)
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (isEditableShortcutTarget(event.target)) {
+        return;
+      }
       if (
         event.altKey &&
         !event.ctrlKey &&
@@ -75,20 +102,36 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Periodic clock for exam countdown summary
+  // Periodic clock for exam countdown summary (hydrated safely post-mount)
   useEffect(() => {
+    const initTimer = setTimeout(() => {
+      setNowMs(Date.now());
+    }, 0);
     const timer = setInterval(() => {
       setNowMs(Date.now());
     }, 60_000);
-    return () => clearInterval(timer);
+    return () => {
+      clearTimeout(initTimer);
+      clearInterval(timer);
+    };
   }, []);
 
-  // Resolve active weather, exam, and petrolimex configs for shared live telemetry + Mini Pill
-  const { weatherUrl, weatherUnit, examsList, petrolimexRegion } = useMemo(() => {
+  // Resolve active widget configs for shared live telemetry + Mini Pill
+  const {
+    weatherUrl,
+    weatherUnit,
+    examsList,
+    petrolimexRegion,
+    hasGoldWidget,
+    hasExamWidget,
+    stocksUrl,
+  } = useMemo(() => {
     const widgets = document ? Object.values(document.widgets) : [];
     const weatherWidget = widgets.find((w) => w.type === 'weather');
     const examWidget = widgets.find((w) => w.type === 'exam-countdown');
     const fuelWidget = widgets.find((w) => w.type === 'petrolimex');
+    const goldWidget = widgets.find((w) => w.type === 'gold-price');
+    const stocksWidget = widgets.find((w) => w.type === 'stock-watchlist');
 
     const wParsed = weatherWidget
       ? WeatherConfigSchema.safeParse(weatherWidget.config)
@@ -114,11 +157,29 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
       : null;
     const region = pParsed?.success ? pParsed.data.region : 1;
 
+    const sParsed = stocksWidget
+      ? StockWatchlistConfigSchema.safeParse(stocksWidget.config)
+      : null;
+    const stockSymbols = sParsed?.success
+      ? sParsed.data.symbols
+      : stocksWidget
+        ? ['^VNINDEX', 'FPT', 'VCB']
+        : [];
+    const nextStocksUrl =
+      stockSymbols.length > 0
+        ? `/api/stocks?${new URLSearchParams({
+            symbols: stockSymbols.join(','),
+          }).toString()}`
+        : null;
+
     return {
       weatherUrl: `/api/weather?${params.toString()}`,
       weatherUnit: unit as 'celsius' | 'fahrenheit',
       examsList: exams,
       petrolimexRegion: region as 1 | 2,
+      hasGoldWidget: Boolean(goldWidget),
+      hasExamWidget: Boolean(examWidget),
+      stocksUrl: nextStocksUrl,
     };
   }, [document]);
 
@@ -132,13 +193,31 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
     enabled: Boolean(document),
   });
 
+  const goldQuery = useWidgetQuery<GoldPayload>({
+    url: '/api/gold',
+    enabled: Boolean(document) && (hasGoldWidget || !hasExamWidget),
+  });
+
+  const stocksQuery = useWidgetQuery<StocksPayload>({
+    url: stocksUrl,
+    enabled: Boolean(document && stocksUrl),
+  });
+
   const telemetry: LiveSummaryTelemetry = useMemo(
     () => ({
       weather: weatherQuery.data,
       petrolimex: petrolimexQuery.data,
+      gold: goldQuery.data,
+      stocks: stocksQuery.data,
       nowMs,
     }),
-    [weatherQuery.data, petrolimexQuery.data, nowMs],
+    [
+      weatherQuery.data,
+      petrolimexQuery.data,
+      goldQuery.data,
+      stocksQuery.data,
+      nowMs,
+    ],
   );
 
   // Mini Pill live 1-line summary
@@ -152,20 +231,22 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
     return `${val}°${weatherUnit === 'fahrenheit' ? 'F' : 'C'}`;
   }, [weatherQuery.data, weatherUnit]);
 
-  const pillExamText = useMemo(
-    () => formatExamCountdownShort(examsList, nowMs),
-    [examsList, nowMs],
-  );
-
   const pillFuelText = useMemo(() => {
     const price = extractRon95Price(
       petrolimexQuery.data,
-      petrolimexRegion === 2 ? 1 : petrolimexRegion, // Mini Pill prioritizes RON95 Vùng 1 per spec
+      petrolimexRegion === 2 ? 1 : petrolimexRegion, // Mini Pill prioritizes E10 RON95 Vùng 1
     );
     return price !== null
-      ? `${new Intl.NumberFormat('vi-VN').format(price)} đ`
-      : '-- đ';
+      ? `E10 ${new Intl.NumberFormat('vi-VN').format(price)} đ`
+      : 'E10 -- đ';
   }, [petrolimexQuery.data, petrolimexRegion]);
+
+  const pillTertiaryText = useMemo(() => {
+    if (hasGoldWidget || (!hasExamWidget && goldQuery.data)) {
+      return formatGoldWorldSummary(goldQuery.data, true);
+    }
+    return formatExamCountdownShort(examsList, nowMs);
+  }, [hasGoldWidget, hasExamWidget, goldQuery.data, examsList, nowMs]);
 
   const cssVars = useMemo(
     () => getCssVarsForAppearance(appearance) as CSSProperties,
@@ -216,6 +297,7 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
         onAccentChange={(accentColor) => updateAppearance({ accentColor }, true)}
         onMoveWidget={moveWidgetOrder}
         onToggleVisibility={toggleWidgetVisibility}
+        onCompleteOnboarding={completeOnboarding}
         onOpenAddWidget={() => setAddDrawerOpen(true)}
         onOpenTemplates={() => setTemplateModalOpen(true)}
         onOpenExportImport={() => setExportImportOpen(true)}
@@ -224,8 +306,8 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
       <MiniPill
         panelOpen={panelOpen}
         temperatureText={pillTempText}
-        examText={pillExamText}
         fuelText={pillFuelText}
+        tertiaryText={pillTertiaryText}
         focusText={pomodoro.isRunning ? pomodoro.formattedTime : null}
         onTogglePanel={() => setPanelOpen((prev) => !prev)}
       />

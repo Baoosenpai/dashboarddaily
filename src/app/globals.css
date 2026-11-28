@@ -28,14 +28,21 @@
   color-scheme: dark;
 }
 
+html {
+  background-color: #09090b;
+}
+
 html,
 body {
-  background-color: #09090b;
   color: var(--text-primary);
   overflow-x: clip;
   min-height: 100dvh;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: transparent;
 }
 
 /* Windows Dark Mode native <select> contrast fix */

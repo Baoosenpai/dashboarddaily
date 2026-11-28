@@ -3,23 +3,29 @@ import type { WidgetDefinition } from '@/lib/registry/types';
 import {
   EvnCalculatorConfigSchema,
   ExamCountdownConfigSchema,
+  GoldPriceConfigSchema,
   PcPriceTrackerConfigSchema,
   PersonalMetricsConfigSchema,
   PetrolimexConfigSchema,
+  StockWatchlistConfigSchema,
   WeatherConfigSchema,
   type EvnCalculatorConfig,
   type ExamCountdownConfig,
+  type GoldPriceConfig,
   type PcPriceTrackerConfig,
   type PersonalMetricsConfig,
   type PetrolimexConfig,
+  type StockWatchlistConfig,
   type WeatherConfig,
   type WidgetType,
 } from '@/lib/schemas/widgets';
 import { EvnCalculatorWidget } from '@/widgets/evn-calculator/EvnCalculatorWidget';
 import { ExamCountdownWidget } from '@/widgets/exam-countdown/ExamCountdownWidget';
+import { GoldPriceWidget } from '@/widgets/gold-price/GoldPriceWidget';
 import { PcPriceTrackerWidget } from '@/widgets/pc-price-tracker/PcPriceTrackerWidget';
 import { PersonalMetricsWidget } from '@/widgets/personal-metrics/PersonalMetricsWidget';
 import { PetrolimexWidget } from '@/widgets/petrolimex/PetrolimexWidget';
+import { StockWatchlistWidget } from '@/widgets/stock-watchlist/StockWatchlistWidget';
 import { WeatherWidget } from '@/widgets/weather/WeatherWidget';
 
 function defineWidget<TConfig>(
@@ -119,6 +125,7 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetDefinition<unknown>> = {
     description:
       'Cập nhật giá linh kiện từ các shop Việt Nam, đặt ngưỡng giá mục tiêu và hỗ trợ nhập tay khi bị chặn.',
     iconName: 'Cpu',
+    hiddenFromCatalog: true,
     defaultSize: { w: 4, h: 5 },
     minSize: { w: 3, h: 3 },
     configSchema: PcPriceTrackerConfigSchema,
@@ -126,6 +133,36 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetDefinition<unknown>> = {
       items: [],
     }),
     Component: PcPriceTrackerWidget,
+  }),
+
+  'gold-price': defineWidget<GoldPriceConfig>({
+    type: 'gold-price',
+    title: 'Giá vàng',
+    description:
+      'Giá vàng thế giới XAU/USD và bảng giá Bảo Tín Mạnh Hải, Bảo Tín Minh Châu, SJC.',
+    iconName: 'Coins',
+    defaultSize: { w: 4, h: 4 },
+    minSize: { w: 3, h: 3 },
+    configSchema: GoldPriceConfigSchema,
+    defaultConfig: () => ({
+      selectedBrand: 'all',
+    }),
+    Component: GoldPriceWidget,
+  }),
+
+  'stock-watchlist': defineWidget<StockWatchlistConfig>({
+    type: 'stock-watchlist',
+    title: 'Mã chứng khoán',
+    description:
+      'Theo dõi tối đa 3 mã chứng khoán Việt Nam (.VN) và quốc tế theo thời gian thực.',
+    iconName: 'TrendingUp',
+    defaultSize: { w: 4, h: 4 },
+    minSize: { w: 3, h: 3 },
+    configSchema: StockWatchlistConfigSchema,
+    defaultConfig: () => ({
+      symbols: ['^VNINDEX', 'FPT', 'VCB'],
+    }),
+    Component: StockWatchlistWidget,
   }),
 };
 

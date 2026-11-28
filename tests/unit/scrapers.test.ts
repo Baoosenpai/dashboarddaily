@@ -11,8 +11,10 @@ vi.mock('node:dns/promises', () => ({
 }));
 
 import {
+  goldCache,
   pcPriceCache,
   petrolimexCache,
+  stockCache,
   weatherCache,
 } from '@/lib/cache/ttl-cache';
 import { computeExamCountdown, VN_EXAM_PRESETS } from '@/lib/domain/exam';
@@ -22,12 +24,23 @@ import {
   describeWmoCodeVi,
 } from '@/lib/domain/weather-presets';
 import {
+  SEED_GOLD_SNAPSHOT,
+  parseGoldBrandHtml,
+  parseWorldGoldHtml,
+} from '@/lib/scrapers/gold';
+import {
   SEED_PETROLIMEX_SNAPSHOT,
   parsePetrolimexHtml,
 } from '@/lib/scrapers/petrolimex';
 import { parsePcPriceHtml } from '@/lib/scrapers/pc-price';
+import {
+  normalizeYahooStockSymbol,
+  parseYahooChartResponse,
+} from '@/lib/scrapers/stocks';
+import { GET as getGold } from '@/app/api/gold/route';
 import { GET as getHealth } from '@/app/api/health/route';
 import { GET as getPetrolimex } from '@/app/api/petrolimex/route';
+import { GET as getStocks } from '@/app/api/stocks/route';
 import { GET as getWeather } from '@/app/api/weather/route';
 import { POST as postPcPrice } from '@/app/api/pc-price/route';
 
@@ -53,11 +66,13 @@ const PETROLIMEX_HTML_FIXTURE = `
 </html>
 `;
 
-describe('Petrolimex, PC Price scrapers, domain helpers, and API routes', () => {
+describe('Petrolimex, Gold, Stocks, PC Price scrapers, domain helpers, and API routes', () => {
   beforeEach(() => {
     weatherCache.clear();
     petrolimexCache.clear();
     pcPriceCache.clear();
+    goldCache.clear();
+    stockCache.clear();
     mockLookup.mockReset();
     mockLookup.mockResolvedValue([{ address: '104.26.10.228', family: 4 }]);
   });
@@ -112,13 +127,15 @@ describe('Petrolimex, PC Price scrapers, domain helpers, and API routes', () => 
     expect(cacheBody.source).toBe('cache');
     expect(fetchSpy).toHaveBeenCalledTimes(1);
 
-    // 3. Stale cache fallback when TTL expired and upstream fails
+    // 3. Stale cache fallback when TTL expired and both upstream sources fail
     petrolimexCache.set('petrolimex:latest', liveBody.data, {
       ttlMs: 0,
       staleWindowMs: 60_000,
       now: Date.now() - 1000,
     });
-    fetchSpy.mockRejectedValueOnce(new Error('Network down'));
+    fetchSpy
+      .mockRejectedValueOnce(new Error('Webgia down'))
+      .mockRejectedValueOnce(new Error('Petrolimex down'));
 
     const staleRes = await getPetrolimex(
       new NextRequest('http://localhost/api/petrolimex'),
@@ -129,9 +146,11 @@ describe('Petrolimex, PC Price scrapers, domain helpers, and API routes', () => 
     expect(staleBody.stale).toBe(true);
     expect(staleBody.warning).toBeTruthy();
 
-    // 4. Seed fallback when cache completely cleared and upstream fails
+    // 4. Seed fallback when cache completely cleared and both upstream sources fail
     petrolimexCache.clear();
-    fetchSpy.mockResolvedValueOnce(new Response('<html>broken</html>', { status: 500 }));
+    fetchSpy
+      .mockResolvedValueOnce(new Response('<html>broken</html>', { status: 500 }))
+      .mockResolvedValueOnce(new Response('<html>broken</html>', { status: 500 }));
 
     const seedRes = await getPetrolimex(
       new NextRequest('http://localhost/api/petrolimex'),
@@ -141,6 +160,272 @@ describe('Petrolimex, PC Price scrapers, domain helpers, and API routes', () => 
     expect(seedBody.source).toBe('seed-fallback');
     expect(seedBody.stale).toBe(true);
     expect(seedBody.data.items).toHaveLength(SEED_PETROLIMEX_SNAPSHOT.items.length);
+  });
+
+  it('parses webgia.com Petrolimex HTML table skipping +/- delta column', () => {
+    const webgiaFuelHtml = `
+      <html><body>
+        <h2>Bảng giá xăng dầu Petrolimex ngày 26/11/2026</h2>
+        <table>
+          <thead>
+            <tr><th>Sản phẩm</th><th>Tăng/Giảm (+/-)</th><th>Giá Vùng 1</th><th>Giá Vùng 2</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Xăng E10 RON 95-V</td><td>+450</td><td>21.250</td><td>21.670</td></tr>
+            <tr><td>Xăng E10 RON 95-III</td><td>+320</td><td>20.580</td><td>20.990</td></tr>
+            <tr><td>Xăng E5 RON 92-II</td><td>-120</td><td>19.840</td><td>20.230</td></tr>
+            <tr><td>DO 0,001S-V</td><td>+200</td><td>19.320</td><td>19.700</td></tr>
+            <tr><td>DO 0,05S-II</td><td>+150</td><td>18.760</td><td>19.130</td></tr>
+            <tr><td>Dầu hỏa 2-K</td><td>+100</td><td>19.120</td><td>19.500</td></tr>
+          </tbody>
+        </table>
+      </body></html>
+    `;
+    const parsed = parsePetrolimexHtml(webgiaFuelHtml);
+    expect(parsed.items).toHaveLength(6);
+    expect(parsed.items.map((i) => i.code)).toEqual([
+      'RON95_V',
+      'RON95_III',
+      'E5_RON92',
+      'DO_0001S',
+      'DO_005S',
+      'KEROSENE',
+    ]);
+    expect(parsed.items[0]).toMatchObject({
+      zone1Price: 21250,
+      zone2Price: 21670,
+    });
+  });
+
+  it('parses World Gold (XAU/USD) and 3 VN brands (BTMH, BTMC, SJC) and serves /api/gold cache chain', async () => {
+    const worldHtml = `
+      <html><body>
+        <table>
+          <tbody>
+            <tr>
+              <td>Vàng thế giới (XAU/USD)</td>
+              <td>3,653.98</td>
+              <td>+85.34 (+2.39%)</td>
+            </tr>
+          </tbody>
+        </table>
+      </body></html>
+    `;
+    const world = parseWorldGoldHtml(worldHtml);
+    expect(world).toMatchObject({
+      symbol: 'XAU/USD',
+      priceUsd: 3653.98,
+      changeUsd: 85.34,
+      changePercent: 2.39,
+      unit: 'USD/oz',
+    });
+
+    const btmhHtml = `
+      <html><body>
+        <p>Đơn vị: nghìn đồng/chỉ</p>
+        <table>
+          <thead><tr><th>Loại vàng</th><th>Mua vào</th><th>Bán ra</th></tr></thead>
+          <tbody>
+            <tr><td>Nhẫn ép vỉ Kim Gia Bảo 999.9</td><td>8,420</td><td>8,530</td></tr>
+            <tr><td>Vàng miếng SJC</td><td>8,400</td><td>8,650</td></tr>
+          </tbody>
+        </table>
+      </body></html>
+    `;
+    const btmcHtml = `
+      <html><body>
+        <table>
+          <thead><tr><th>Loại vàng</th><th>Mua vào (VNĐ/lượng)</th><th>Bán ra (VNĐ/lượng)</th></tr></thead>
+          <tbody>
+            <tr><td>Nhẫn tròn trơn Vàng Rồng Thăng Long</td><td>84,280,000</td><td>85,380,000</td></tr>
+            <tr><td>Vàng miếng SJC</td><td>84,000,000</td><td>86,500,000</td></tr>
+          </tbody>
+        </table>
+      </body></html>
+    `;
+    const sjcHtml = `
+      <html><body>
+        <table>
+          <thead><tr><th>Loại vàng SJC</th><th>Mua vào</th><th>Bán ra</th></tr></thead>
+          <tbody>
+            <tr><td>SJC 1L - 10L</td><td>84,000,000</td><td>86,500,000</td></tr>
+            <tr><td>Nhẫn tròn trơn SJC 9999</td><td>83,800,000</td><td>85,100,000</td></tr>
+          </tbody>
+        </table>
+      </body></html>
+    `;
+
+    const btmh = parseGoldBrandHtml(btmhHtml, 'btmh');
+    expect(btmh.items[0]).toMatchObject({
+      name: 'Nhẫn ép vỉ Kim Gia Bảo 999.9',
+      buyPrice: 84200000,
+      sellPrice: 85300000,
+      unit: 'VNĐ/lượng',
+    });
+
+    const btmc = parseGoldBrandHtml(btmcHtml, 'btmc');
+    expect(btmc.items[0]?.buyPrice).toBe(84280000);
+
+    const sjc = parseGoldBrandHtml(sjcHtml, 'sjc');
+    expect(sjc.items[0]?.sellPrice).toBe(86500000);
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (input) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (url.includes('/the-gioi/')) return new Response(worldHtml, { status: 200 });
+        if (url.includes('bao-tin-manh-hai')) return new Response(btmhHtml, { status: 200 });
+        if (url.includes('bao-tin-minh-chau')) return new Response(btmcHtml, { status: 200 });
+        if (url.includes('/sjc/')) return new Response(sjcHtml, { status: 200 });
+        return new Response('', { status: 404 });
+      });
+
+    // 1. Live
+    const liveRes = await getGold(new NextRequest('http://localhost/api/gold'));
+    const liveBody = await liveRes.json();
+    expect(liveRes.status).toBe(200);
+    expect(liveBody.source).toBe('live');
+    expect(liveBody.data.world.priceUsd).toBe(3653.98);
+    expect(liveBody.data.brands).toHaveLength(3);
+
+    // 2. Cache hit
+    const cacheRes = await getGold(new NextRequest('http://localhost/api/gold'));
+    const cacheBody = await cacheRes.json();
+    expect(cacheBody.source).toBe('cache');
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
+
+    // 3. Stale cache fallback
+    goldCache.set('gold:latest', liveBody.data, {
+      ttlMs: 0,
+      staleWindowMs: 60_000,
+      now: Date.now() - 1000,
+    });
+    fetchSpy.mockRejectedValue(new Error('All gold sources down'));
+    const staleRes = await getGold(new NextRequest('http://localhost/api/gold'));
+    const staleBody = await staleRes.json();
+    expect(staleBody.source).toBe('stale-cache');
+    expect(staleBody.stale).toBe(true);
+
+    // 4. Seed fallback
+    goldCache.clear();
+    const seedRes = await getGold(new NextRequest('http://localhost/api/gold'));
+    const seedBody = await seedRes.json();
+    expect(seedBody.source).toBe('seed-fallback');
+    expect(seedBody.stale).toBe(true);
+    expect(seedBody.data.brands).toHaveLength(SEED_GOLD_SNAPSHOT.brands.length);
+  });
+
+  it('normalizes VN/US stock symbols, parses Yahoo v8 chart JSON, and enforces max(3) on /api/stocks', async () => {
+    expect(normalizeYahooStockSymbol('^vnindex')).toEqual({
+      displaySymbol: '^VNINDEX',
+      yahooSymbol: '^VNINDEX.VN',
+    });
+    expect(normalizeYahooStockSymbol('fpt')).toEqual({
+      displaySymbol: 'FPT',
+      yahooSymbol: 'FPT.VN',
+    });
+    expect(normalizeYahooStockSymbol('VCB.VN')).toEqual({
+      displaySymbol: 'VCB',
+      yahooSymbol: 'VCB.VN',
+    });
+    expect(normalizeYahooStockSymbol('AAPL')).toEqual({
+      displaySymbol: 'AAPL',
+      yahooSymbol: 'AAPL',
+    });
+    expect(normalizeYahooStockSymbol('NVDA')).toEqual({
+      displaySymbol: 'NVDA',
+      yahooSymbol: 'NVDA',
+    });
+
+    const mockYahooJson = (sym: string, price: number, prev: number, currency = 'VND') => ({
+      chart: {
+        result: [
+          {
+            meta: {
+              symbol: sym,
+              currency,
+              exchangeName: currency === 'VND' ? 'HOSE' : 'NMS',
+              shortName: `${sym} Corp`,
+              regularMarketPrice: price,
+              chartPreviousClose: prev,
+              regularMarketTime: 1764316800,
+            },
+          },
+        ],
+        error: null,
+      },
+    });
+
+    const parsed = parseYahooChartResponse(
+      mockYahooJson('FPT.VN', 138500, 136000, 'VND'),
+      'FPT',
+      'FPT.VN',
+    );
+    expect(parsed).toMatchObject({
+      symbol: 'FPT',
+      yahooSymbol: 'FPT.VN',
+      price: 138500,
+      previousClose: 136000,
+      change: 2500,
+      changePercent: 1.84,
+    });
+
+    // Rejects > 3 symbols with 400 VALIDATION_ERROR
+    const tooManyRes = await getStocks(
+      new NextRequest('http://localhost/api/stocks?symbols=^VNINDEX,FPT,VCB,HPG'),
+    );
+    expect(tooManyRes.status).toBe(400);
+    const tooManyBody = await tooManyRes.json();
+    expect(tooManyBody.error.code).toBe('VALIDATION_ERROR');
+
+    // Live -> Cache -> Stale-cache chain for 3 symbols
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (input) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (url.includes('FPT.VN')) {
+          return new Response(JSON.stringify(mockYahooJson('FPT.VN', 138500, 136000)), { status: 200 });
+        }
+        if (url.includes('AAPL')) {
+          return new Response(JSON.stringify(mockYahooJson('AAPL', 185.92, 182.52, 'USD')), { status: 200 });
+        }
+        return new Response(JSON.stringify(mockYahooJson('^VNINDEX.VN', 1250.5, 1245.0)), { status: 200 });
+      });
+
+    const liveRes = await getStocks(
+      new NextRequest('http://localhost/api/stocks?symbols=^VNINDEX,FPT,AAPL'),
+    );
+    const liveBody = await liveRes.json();
+    expect(liveRes.status).toBe(200);
+    expect(liveBody.source).toBe('live');
+    expect(liveBody.data.items.map((i: { symbol: string }) => i.symbol)).toEqual([
+      '^VNINDEX',
+      'FPT',
+      'AAPL',
+    ]);
+
+    const cacheRes = await getStocks(
+      new NextRequest('http://localhost/api/stocks?symbols=^VNINDEX,FPT,AAPL'),
+    );
+    const cacheBody = await cacheRes.json();
+    expect(cacheBody.source).toBe('cache');
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+
+    // Stale fallback when TTL expires and Yahoo fails
+    const cachedFpt = stockCache.get('FPT.VN')!;
+    stockCache.set('FPT.VN', cachedFpt, {
+      ttlMs: 0,
+      staleWindowMs: 60_000,
+      now: Date.now() - 1000,
+    });
+    fetchSpy.mockRejectedValueOnce(new Error('Yahoo timeout'));
+    const staleRes = await getStocks(
+      new NextRequest('http://localhost/api/stocks?symbols=FPT'),
+    );
+    const staleBody = await staleRes.json();
+    expect(staleRes.status).toBe(200);
+    expect(staleBody.source).toBe('stale-cache');
+    expect(staleBody.stale).toBe(true);
   });
 
   it('extracts PC price via shop adapter, JSON-LD, and meta tags', () => {

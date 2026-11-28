@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createDashboardFromTemplate } from '@/lib/domain/templates';
 import { resolveDashboardAppearance } from '@/lib/hud/appearance';
 import { getWidgetDefinition } from '@/lib/registry/widget-registry';
 import {
@@ -10,6 +11,7 @@ import {
   type DashboardDocument,
   type GridLayoutItem,
   type ResponsiveLayouts,
+  type WidgetInstance,
 } from '@/lib/schemas/dashboard';
 import type { WidgetType } from '@/lib/schemas/widgets';
 import { localDashboardRepository } from '@/lib/storage/local-storage-adapter';
@@ -476,6 +478,7 @@ export function useDashboard() {
 
       const mergedDoc: DashboardDocument = {
         ...freshDoc,
+        hasCompletedOnboarding: true,
         appearance: {
           ...prevAppearance,
           widgetOrder: Object.keys(freshDoc.widgets),
@@ -495,6 +498,97 @@ export function useDashboard() {
     [],
   );
 
+  const completeOnboarding = useCallback(
+    (selectedTypes: readonly WidgetType[]) => {
+      const current = docRef.current;
+      const baseItDoc = createDashboardFromTemplate('it-life');
+      const baseStudentDoc = createDashboardFromTemplate('student-study');
+
+      const templatePool: WidgetInstance[] = [
+        ...Object.values(baseItDoc.widgets),
+        ...Object.values(baseStudentDoc.widgets),
+      ];
+
+      const orderedTypes: WidgetType[] = ['weather'];
+      for (const type of selectedTypes) {
+        if (
+          type !== 'weather' &&
+          type !== 'pc-price-tracker' &&
+          !orderedTypes.includes(type)
+        ) {
+          orderedTypes.push(type);
+        }
+      }
+
+      const nextWidgets: Record<string, WidgetInstance> = {};
+      const nextLayouts: ResponsiveLayouts = {
+        lg: [],
+        md: [],
+        sm: [],
+        xs: [],
+        xxs: [],
+      };
+      const widgetOrder: string[] = [];
+
+      for (const type of orderedTypes) {
+        const existingFromCurrent = current
+          ? Object.values(current.widgets).find((w) => w.type === type)
+          : undefined;
+        const fromTemplate = templatePool.find((w) => w.type === type);
+        const def = getWidgetDefinition(type);
+
+        const instance: WidgetInstance = existingFromCurrent
+          ? existingFromCurrent
+          : fromTemplate
+            ? { ...fromTemplate }
+            : {
+                instanceId: createInstanceId(type),
+                type,
+                title: def.title,
+                config: def.defaultConfig() as Record<string, unknown>,
+              };
+
+        nextWidgets[instance.instanceId] = instance;
+        widgetOrder.push(instance.instanceId);
+
+        for (const bp of BREAKPOINTS) {
+          const cols = BREAKPOINT_COLS[bp];
+          const currentItems = nextLayouts[bp];
+          nextLayouts[bp].push({
+            i: instance.instanceId,
+            x: 0,
+            y: getLayoutBottom(currentItems),
+            w: Math.min(def.defaultSize.w, cols),
+            h: def.defaultSize.h,
+            minW: Math.min(def.minSize.w, cols),
+            minH: def.minSize.h,
+          });
+        }
+      }
+
+      const resolved = resolveDashboardAppearance(current);
+      const nextDoc: DashboardDocument = {
+        ...(current ?? baseItDoc),
+        updatedAt: new Date().toISOString(),
+        hasCompletedOnboarding: true,
+        layouts: nextLayouts,
+        widgets: nextWidgets,
+        appearance: {
+          ...resolved,
+          widgetOrder,
+          hiddenWidgetIds: [],
+        },
+      };
+
+      commitDocument(nextDoc, true);
+      setNotice({
+        message: 'Đã hoàn tất thiết lập nhanh HUD.',
+        tone: 'info',
+      });
+    },
+    [commitDocument],
+  );
+
   const importDocument = useCallback(
     (nextDoc: DashboardDocument) => {
       const current = docRef.current;
@@ -505,6 +599,7 @@ export function useDashboard() {
       commitDocument(
         {
           ...nextDoc,
+          hasCompletedOnboarding: nextDoc.hasCompletedOnboarding ?? true,
           updatedAt: new Date().toISOString(),
         },
         true,
@@ -548,6 +643,7 @@ export function useDashboard() {
     updateWidgetConfig,
     resetWidgetConfig,
     applyTemplate,
+    completeOnboarding,
     importDocument,
     updateAppearance,
     setCustomWallpaperFile,

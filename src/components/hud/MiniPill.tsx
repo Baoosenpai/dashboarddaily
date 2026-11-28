@@ -5,8 +5,8 @@ import { ChevronUp } from 'lucide-react';
 export interface MiniPillProps {
   panelOpen: boolean;
   temperatureText: string;
-  examText: string;
   fuelText: string;
+  tertiaryText: string;
   focusText: string | null;
   onTogglePanel: () => void;
 }
@@ -14,8 +14,8 @@ export interface MiniPillProps {
 export function MiniPill({
   panelOpen,
   temperatureText,
-  examText,
   fuelText,
+  tertiaryText,
   focusText,
   onTogglePanel,
 }: MiniPillProps) {
@@ -33,11 +33,11 @@ export function MiniPill({
         <span className="mx-1.5 text-white/35" aria-hidden="true">
           ·
         </span>
-        {examText}
+        {fuelText}
         <span className="mx-1.5 text-white/35" aria-hidden="true">
           ·
         </span>
-        {fuelText}
+        {tertiaryText}
       </span>
 
       {focusText ? (

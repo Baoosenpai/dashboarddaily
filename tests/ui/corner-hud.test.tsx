@@ -80,11 +80,117 @@ function mockApiFetch() {
       );
     }
 
+    if (url.startsWith('/api/gold')) {
+      return new Response(
+        JSON.stringify({
+          data: {
+            world: {
+              symbol: 'XAU/USD',
+              priceUsd: 2648.5,
+              changeUsd: 12.4,
+              changePercent: 0.47,
+              unit: 'USD/oz',
+            },
+            brands: [
+              {
+                brandId: 'btmh',
+                brandName: 'Bảo Tín Mạnh Hải',
+                sourceUrl: 'https://webgia.com/gia-vang/bao-tin-manh-hai/',
+                unit: 'VNĐ/lượng',
+                items: [
+                  {
+                    name: 'Nhẫn ép vỉ Kim Gia Bảo 999.9',
+                    buyPrice: 84200000,
+                    sellPrice: 85300000,
+                    unit: 'VNĐ/lượng',
+                  },
+                ],
+              },
+              {
+                brandId: 'btmc',
+                brandName: 'Bảo Tín Minh Châu',
+                sourceUrl: 'https://webgia.com/gia-vang/bao-tin-minh-chau/',
+                unit: 'VNĐ/lượng',
+                items: [
+                  {
+                    name: 'Nhẫn tròn trơn Vàng Rồng Thăng Long',
+                    buyPrice: 84280000,
+                    sellPrice: 85380000,
+                    unit: 'VNĐ/lượng',
+                  },
+                ],
+              },
+              {
+                brandId: 'sjc',
+                brandName: 'SJC',
+                sourceUrl: 'https://webgia.com/gia-vang/sjc/',
+                unit: 'VNĐ/lượng',
+                items: [
+                  {
+                    name: 'Vàng miếng SJC 1L - 10L',
+                    buyPrice: 84000000,
+                    sellPrice: 86500000,
+                    unit: 'VNĐ/lượng',
+                  },
+                ],
+              },
+            ],
+          },
+          updatedAt: '2026-11-28T09:00:00.000Z',
+          source: 'live',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+
+    if (url.startsWith('/api/stocks')) {
+      return new Response(
+        JSON.stringify({
+          data: {
+            items: [
+              {
+                symbol: '^VNINDEX',
+                yahooSymbol: '^VNINDEX.VN',
+                shortName: 'VN-Index',
+                currency: 'VND',
+                price: 1250.45,
+                previousClose: 1244.0,
+                change: 6.45,
+                changePercent: 0.52,
+              },
+              {
+                symbol: 'FPT',
+                yahooSymbol: 'FPT.VN',
+                shortName: 'FPT Corp',
+                currency: 'VND',
+                price: 138500,
+                previousClose: 136000,
+                change: 2500,
+                changePercent: 1.84,
+              },
+            ],
+          },
+          updatedAt: '2026-11-28T09:00:00.000Z',
+          source: 'live',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+
     return new Response(
       JSON.stringify({ error: { code: 'UPSTREAM_ERROR', message: 'Not mocked' } }),
       { status: 404 },
     );
   });
+}
+
+function seedOnboardedItLife() {
+  const doc = {
+    ...createDashboardFromTemplate('it-life'),
+    hasCompletedOnboarding: true,
+  };
+  window.localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify(doc));
+  return doc;
 }
 
 describe('Glassy Corner HUD (432px)', () => {
@@ -113,7 +219,8 @@ describe('Glassy Corner HUD (432px)', () => {
 
     await waitFor(() => {
       expect(miniPill).toHaveTextContent('25°C');
-      expect(miniPill).toHaveTextContent('21.050 đ');
+      expect(miniPill).toHaveTextContent('E10 21.050 đ');
+      expect(miniPill).toHaveTextContent('XAU $2,649');
     });
 
     // Thu gọn về Mini Pill bằng nút -
@@ -131,13 +238,96 @@ describe('Glassy Corner HUD (432px)', () => {
     // Đóng lại bằng Alt + D
     fireEvent.keyDown(window, { key: 'D', altKey: true });
     expect(panel).toHaveAttribute('aria-hidden', 'true');
+
+    // Bỏ qua Alt + D khi focus đang nằm trong INPUT, TEXTAREA, SELECT hoặc contentEditable
+    const inputEl = document.createElement('input');
+    const textareaEl = document.createElement('textarea');
+    const selectEl = document.createElement('select');
+    const editableDiv = document.createElement('div');
+    editableDiv.contentEditable = 'true';
+    document.body.append(inputEl, textareaEl, selectEl, editableDiv);
+
+    fireEvent.keyDown(inputEl, { key: 'd', altKey: true });
+    fireEvent.keyDown(textareaEl, { key: 'd', altKey: true });
+    fireEvent.keyDown(selectEl, { key: 'd', altKey: true });
+    fireEvent.keyDown(editableDiv, { key: 'd', altKey: true });
+    expect(panel).toHaveAttribute('aria-hidden', 'true');
+
+    inputEl.remove();
+    textareaEl.remove();
+    selectEl.remove();
+    editableDiv.remove();
   });
 
-  it('bật/tắt Khay Tùy biến, đổi nền/sliders/màu nhấn và sắp xếp + ẩn/hiện widget', async () => {
+  it('hiển thị màn hình Onboarding khi localStorage trống, khóa Thời tiết mặc định, ẩn Linh kiện PC và lưu lựa chọn', async () => {
     render(<CornerHudRoot />);
 
     await waitFor(() => {
-      expect(screen.getByTestId('active-widget-count')).toHaveTextContent('5 bật');
+      expect(screen.getByTestId('onboarding-panel')).toBeInTheDocument();
+    });
+
+    // Đồng hồ & Thời tiết mặc định bật sẵn và không tắt được; Pomodoro bar giữ ở đáy
+    const defaultWeatherCheckbox = screen.getByRole('checkbox', {
+      name: /Đồng hồ & Thời tiết/i,
+    });
+    expect(defaultWeatherCheckbox).toBeChecked();
+    expect(defaultWeatherCheckbox).toBeDisabled();
+    expect(screen.getByTestId('pomodoro-bar')).toBeInTheDocument();
+
+    // Tạm ẩn widget Linh kiện PC khỏi Onboarding
+    expect(screen.queryByText(/Linh kiện PC/i)).not.toBeInTheDocument();
+
+    // Tích chọn thêm Đếm ngược lịch thi và hoàn tất Onboarding
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Đếm ngược lịch thi' }));
+    fireEvent.click(screen.getByTestId('complete-onboarding-btn'));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('onboarding-panel')).not.toBeInTheDocument();
+      expect(screen.getByTestId('active-widget-count')).toHaveTextContent('6 bật');
+    });
+
+    // Tóm tắt bên ngoài: Giá vàng XAU, Xăng E10 RON95 và Chứng khoán
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('accordion-widget-w-gold-1'),
+      ).toHaveTextContent(/XAU \$2,649/i);
+      expect(
+        screen.getByTestId('accordion-widget-w-petrolimex-1'),
+      ).toHaveTextContent('E10 RON95 · 21.050 đ');
+      expect(
+        screen.getByTestId('accordion-widget-w-stocks-1'),
+      ).toHaveTextContent('^VNINDEX +0.52%');
+    });
+
+    const saved = JSON.parse(window.localStorage.getItem(DASHBOARD_STORAGE_KEY)!);
+    expect(saved.hasCompletedOnboarding).toBe(true);
+
+    // Bung widget Giá vàng -> xem 3 thương hiệu BTMH, BTMC, SJC
+    fireEvent.click(screen.getByRole('button', { name: /Giá vàng/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Bảo Tín Mạnh Hải' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { name: 'Bảo Tín Minh Châu' }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'SJC' })).toBeInTheDocument();
+    });
+
+    // Bung widget Mã chứng khoán -> đang đủ 3/3 mã, preset thứ 4 (HPG) bị khóa không cho thêm quá 3
+    fireEvent.click(screen.getByRole('button', { name: /Mã chứng khoán/i }));
+    await waitFor(() => {
+      expect(screen.getByText('3/3 mã')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'HPG' })).toBeDisabled();
+    });
+  });
+
+  it('bật/tắt Khay Tùy biến, đổi nền/sliders/màu nhấn và sắp xếp + ẩn/hiện widget', async () => {
+    seedOnboardedItLife();
+    render(<CornerHudRoot />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('active-widget-count')).toHaveTextContent('6 bật');
     });
 
     // Bật khay Tùy biến
@@ -147,10 +337,50 @@ describe('Glassy Corner HUD (432px)', () => {
     // Đổi chế độ nền sang Dark Acrylic & Xanh đêm
     const stage = screen.getByTestId('backdrop-stage');
     expect(stage).toHaveAttribute('data-bg-mode', 'wallpaper');
+    expect(stage).toHaveClass('z-0');
+    expect(stage).not.toHaveClass('-z-10');
+    expect(screen.getByTestId('backdrop-wallpaper-image')).toHaveAttribute(
+      'src',
+      '/wallpaper-sunset.svg',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Dark Acrylic' }));
     expect(stage).toHaveAttribute('data-bg-mode', 'acrylic');
     fireEvent.click(screen.getByRole('button', { name: 'Xanh đêm' }));
     expect(stage).toHaveAttribute('data-bg-mode', 'midnight');
+
+    // Tải ảnh nền hợp lệ (<= MAX_WALLPAPER_STORAGE_CHARS) -> tự chuyển sang chế độ wallpaper và hiển thị ngay
+    const smallDataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const originalFileReader = globalThis.FileReader;
+    class SmallMockFileReader {
+      result: string | null = null;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      readAsDataURL() {
+        this.result = smallDataUrl;
+        this.onload?.();
+      }
+    }
+    vi.stubGlobal('FileReader', SmallMockFileReader as unknown as typeof FileReader);
+    const smallFile = new File(['png'], 'custom.png', { type: 'image/png' });
+    fireEvent.change(screen.getByLabelText('Tải ảnh nền riêng'), {
+      target: { files: [smallFile] },
+    });
+
+    await waitFor(() => {
+      expect(stage).toHaveAttribute('data-bg-mode', 'wallpaper');
+      expect(screen.getByTestId('backdrop-wallpaper-image')).toHaveAttribute(
+        'src',
+        smallDataUrl,
+      );
+    });
+
+    // Xóa ảnh nền riêng -> quay về nền mặc định
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa ảnh nền riêng' }));
+    expect(screen.getByTestId('backdrop-wallpaper-image')).toHaveAttribute(
+      'src',
+      '/wallpaper-sunset.svg',
+    );
+    vi.stubGlobal('FileReader', originalFileReader);
 
     // Chỉnh slider Độ đặc kính & Độ mờ Blur + chọn màu nhấn Xanh ngọc
     fireEvent.change(screen.getByLabelText('Độ đặc kính'), {
@@ -169,14 +399,14 @@ describe('Glassy Corner HUD (432px)', () => {
     // Ẩn widget đầu tiên qua checkbox
     const weatherCheckbox = screen.getByRole('checkbox', { name: 'Thời tiết' });
     fireEvent.click(weatherCheckbox);
-    expect(screen.getByTestId('active-widget-count')).toHaveTextContent('4 bật');
+    expect(screen.getByTestId('active-widget-count')).toHaveTextContent('5 bật');
     expect(
       screen.queryByTestId('accordion-widget-w-weather-1'),
     ).not.toBeInTheDocument();
 
     // Bật lại widget
     fireEvent.click(weatherCheckbox);
-    expect(screen.getByTestId('active-widget-count')).toHaveTextContent('5 bật');
+    expect(screen.getByTestId('active-widget-count')).toHaveTextContent('6 bật');
     expect(screen.getByTestId('accordion-widget-w-weather-1')).toBeInTheDocument();
 
     // Đổi thứ tự dọc widget Thời tiết xuống vị trí thứ 2
@@ -190,6 +420,7 @@ describe('Glassy Corner HUD (432px)', () => {
   });
 
   it('hoạt động Accordion 1 dòng tóm tắt, mở/thu gọn tất cả và giữ Pomodoro Focus trên Mini Pill', async () => {
+    seedOnboardedItLife();
     render(<CornerHudRoot />);
 
     await waitFor(() => {
@@ -286,6 +517,10 @@ describe('Glassy Corner HUD (432px)', () => {
         /chỉ áp dụng trong phiên hiện tại/i,
       );
     });
+    expect(screen.getByTestId('backdrop-wallpaper-image')).toHaveAttribute(
+      'src',
+      hugeDataUrl,
+    );
 
     const storedAfter = JSON.parse(
       window.localStorage.getItem(DASHBOARD_STORAGE_KEY)!,

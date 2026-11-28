@@ -1,6 +1,8 @@
 import type {
+  GoldPayload,
   PcPricePayload,
   PetrolimexPayload,
+  StockQuoteItem,
   WeatherPayload,
 } from '@/lib/schemas/api';
 
@@ -176,6 +178,8 @@ const globalForDashboardCache = globalThis as typeof globalThis & {
   __weatherCache?: MemoryTtlCache<WeatherPayload>;
   __petrolimexCache?: MemoryTtlCache<PetrolimexPayload>;
   __pcPriceCache?: MemoryTtlCache<PcPricePayload>;
+  __goldCache?: MemoryTtlCache<GoldPayload>;
+  __stockCache?: MemoryTtlCache<StockQuoteItem>;
 };
 
 export const weatherCache: MemoryTtlCache<WeatherPayload> =
@@ -202,8 +206,26 @@ export const pcPriceCache: MemoryTtlCache<PcPricePayload> =
     staleWindowMs: DAY_MS,
   });
 
+export const goldCache: MemoryTtlCache<GoldPayload> =
+  globalForDashboardCache.__goldCache ??
+  new MemoryTtlCache<GoldPayload>({
+    maxEntries: 10,
+    ttlMs: 15 * MINUTE_MS,
+    staleWindowMs: 7 * DAY_MS,
+  });
+
+export const stockCache: MemoryTtlCache<StockQuoteItem> =
+  globalForDashboardCache.__stockCache ??
+  new MemoryTtlCache<StockQuoteItem>({
+    maxEntries: 100,
+    ttlMs: 10 * MINUTE_MS,
+    staleWindowMs: 7 * DAY_MS,
+  });
+
 if (process.env.NODE_ENV !== 'production') {
   globalForDashboardCache.__weatherCache = weatherCache;
   globalForDashboardCache.__petrolimexCache = petrolimexCache;
   globalForDashboardCache.__pcPriceCache = pcPriceCache;
+  globalForDashboardCache.__goldCache = goldCache;
+  globalForDashboardCache.__stockCache = stockCache;
 }

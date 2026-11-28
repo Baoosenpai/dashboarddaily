@@ -18,7 +18,10 @@ export interface WidgetDefinition<TConfig = unknown> {
     | 'Fuel'
     | 'Zap'
     | 'Activity'
-    | 'Cpu';
+    | 'Cpu'
+    | 'Coins'
+    | 'TrendingUp';
+  hiddenFromCatalog?: boolean;
   defaultSize: { w: number; h: number };
   minSize: { w: number; h: number };
   configSchema: ZodType<TConfig>;

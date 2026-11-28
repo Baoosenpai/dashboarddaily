@@ -1,6 +1,11 @@
 import { calculateEvn5Tier } from '@/lib/domain/evn';
 import { computeExamCountdown, VN_EXAM_PRESETS } from '@/lib/domain/exam';
-import type { PetrolimexPayload, WeatherPayload } from '@/lib/schemas/api';
+import type {
+  GoldPayload,
+  PetrolimexPayload,
+  StocksPayload,
+  WeatherPayload,
+} from '@/lib/schemas/api';
 import type { WidgetInstance } from '@/lib/schemas/dashboard';
 import {
   EvnCalculatorConfigSchema,
@@ -8,6 +13,7 @@ import {
   PcPriceTrackerConfigSchema,
   PersonalMetricsConfigSchema,
   PetrolimexConfigSchema,
+  StockWatchlistConfigSchema,
   WeatherConfigSchema,
   type ExamItem,
 } from '@/lib/schemas/widgets';
@@ -15,7 +21,9 @@ import {
 export interface LiveSummaryTelemetry {
   weather: WeatherPayload | null;
   petrolimex: PetrolimexPayload | null;
-  nowMs: number;
+  gold?: GoldPayload | null;
+  stocks?: StocksPayload | null;
+  nowMs: number | null;
 }
 
 function formatVndCompact(amount: number): string {
@@ -33,10 +41,13 @@ function formatTempSummary(
 
 export function formatExamCountdownShort(
   exams: readonly ExamItem[],
-  nowMs: number,
+  nowMs: number | null,
 ): string {
   if (exams.length === 0) {
     return 'Chưa có mốc';
+  }
+  if (nowMs === null) {
+    return '--';
   }
   const snapshots = exams.map((exam) => computeExamCountdown(exam, nowMs));
   const upcoming = snapshots
@@ -62,12 +73,49 @@ export function extractRon95Price(
 ): number | null {
   if (!payload || payload.items.length === 0) return null;
   const preferred =
+    payload.items.find(
+      (item) =>
+        item.name.toUpperCase().includes('E10') &&
+        item.name.toUpperCase().includes('95'),
+    ) ??
     payload.items.find((item) => item.code === 'RON95_V') ??
     payload.items.find((item) => item.code === 'RON95_III') ??
     payload.items.find((item) => item.name.toUpperCase().includes('RON 95')) ??
     payload.items[0];
   if (!preferred) return null;
   return region === 2 ? preferred.zone2Price : preferred.zone1Price;
+}
+
+export function formatGoldWorldSummary(
+  gold: GoldPayload | null | undefined,
+  compact = false,
+): string {
+  if (!gold) return 'XAU --';
+  const usd = new Intl.NumberFormat('en-US', {
+    maximumFractionDigits: 0,
+  }).format(gold.world.priceUsd);
+
+  if (compact || gold.world.changePercent === null) {
+    return `XAU $${usd}`;
+  }
+
+  const pct = gold.world.changePercent;
+  const sign = pct > 0 ? '+' : '';
+  return `XAU $${usd} (${sign}${pct.toFixed(1)}%)`;
+}
+
+export function formatStockWatchlistSummary(
+  stocks: StocksPayload | null | undefined,
+  configuredSymbols: readonly string[],
+): string {
+  const firstSym = configuredSymbols[0] ?? '^VNINDEX';
+  if (!stocks || stocks.items.length === 0) {
+    return firstSym;
+  }
+  const matched =
+    stocks.items.find((item) => item.symbol === firstSym) ?? stocks.items[0]!;
+  const sign = matched.changePercent > 0 ? '+' : '';
+  return `${matched.symbol} ${sign}${matched.changePercent.toFixed(2)}%`;
 }
 
 export function getWidgetSummaryText(
@@ -94,7 +142,19 @@ export function getWidgetSummaryText(
       const parsed = PetrolimexConfigSchema.safeParse(instance.config);
       const region = parsed.success ? parsed.data.region : 1;
       const price = extractRon95Price(telemetry.petrolimex, region);
-      return price !== null ? formatVndCompact(price) : '-- đ';
+      return price !== null ? `E10 RON95 · ${formatVndCompact(price)}` : 'E10 RON95 · -- đ';
+    }
+
+    case 'gold-price': {
+      return formatGoldWorldSummary(telemetry.gold);
+    }
+
+    case 'stock-watchlist': {
+      const parsed = StockWatchlistConfigSchema.safeParse(instance.config);
+      const symbols = parsed.success
+        ? parsed.data.symbols
+        : ['^VNINDEX', 'FPT', 'VCB'];
+      return formatStockWatchlistSummary(telemetry.stocks, symbols);
     }
 
     case 'evn-calculator': {

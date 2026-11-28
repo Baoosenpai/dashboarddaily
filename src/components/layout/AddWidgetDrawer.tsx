@@ -5,10 +5,12 @@ import {
   Activity,
   CalendarClock,
   CloudSun,
+  Coins,
   Cpu,
   Fuel,
   Plus,
   Search,
+  TrendingUp,
   X,
   Zap,
 } from 'lucide-react';
@@ -43,6 +45,10 @@ function renderCatalogIcon(iconName: WidgetDefinition['iconName']) {
       return <Activity {...props} />;
     case 'Cpu':
       return <Cpu {...props} />;
+    case 'Coins':
+      return <Coins {...props} />;
+    case 'TrendingUp':
+      return <TrendingUp {...props} />;
   }
 }
 
@@ -79,7 +85,9 @@ function DrawerContent({
   }, [widgets]);
 
   const definitions = useMemo(() => {
-    const all = Object.values(WIDGET_REGISTRY);
+    const all = Object.values(WIDGET_REGISTRY).filter(
+      (item) => !item.hiddenFromCatalog,
+    );
     const trimmed = query.trim().toLowerCase();
     if (!trimmed) return all;
     return all.filter(

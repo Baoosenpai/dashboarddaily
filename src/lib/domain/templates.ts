@@ -9,9 +9,10 @@ import type {
 import type {
   EvnCalculatorConfig,
   ExamCountdownConfig,
-  PcPriceTrackerConfig,
+  GoldPriceConfig,
   PersonalMetricsConfig,
   PetrolimexConfig,
+  StockWatchlistConfig,
   WeatherConfig,
 } from '@/lib/schemas/widgets';
 import type { TemplateId } from '@/lib/storage/repository';
@@ -149,7 +150,15 @@ function createItLifeDocument(): DashboardDocument {
 
   const petrolimexConfig: PetrolimexConfig = {
     region: 1,
-    pinnedCodes: ['RON95_III', 'E5_RON92', 'DO_005S'],
+    pinnedCodes: ['RON95_V', 'RON95_III', 'E5_RON92'],
+  };
+
+  const goldConfig: GoldPriceConfig = {
+    selectedBrand: 'all',
+  };
+
+  const stocksConfig: StockWatchlistConfig = {
+    symbols: ['^VNINDEX', 'FPT', 'VCB'],
   };
 
   const evnConfig: EvnCalculatorConfig = {
@@ -158,21 +167,6 @@ function createItLifeDocument(): DashboardDocument {
     meterStart: 2500,
     meterEnd: 2820,
     vatRate: 8,
-  };
-
-  const pcPriceConfig: PcPriceTrackerConfig = {
-    items: [
-      {
-        id: 'pc-vga-4070s',
-        name: 'VGA RTX 4070 Super 12GB',
-        shop: 'gearvn.com',
-        targetPrice: 17500000,
-        manualPrice: 18490000,
-        lastKnownPrice: 18490000,
-        lastStatus: 'manual',
-        lastStatusNote: 'Giá tham chiếu ban đầu — dán link sản phẩm để cập nhật tự động',
-      },
-    ],
   };
 
   const metricsConfig: PersonalMetricsConfig = {
@@ -205,17 +199,23 @@ function createItLifeDocument(): DashboardDocument {
       title: 'Thời tiết',
       config: weatherConfig,
     },
+    'w-gold-1': {
+      instanceId: 'w-gold-1',
+      type: 'gold-price',
+      title: 'Giá vàng',
+      config: goldConfig,
+    },
     'w-petrolimex-1': {
       instanceId: 'w-petrolimex-1',
       type: 'petrolimex',
       title: 'Giá xăng dầu Petrolimex',
       config: petrolimexConfig,
     },
-    'w-metrics-1': {
-      instanceId: 'w-metrics-1',
-      type: 'personal-metrics',
-      title: 'Chỉ số cá nhân',
-      config: metricsConfig,
+    'w-stocks-1': {
+      instanceId: 'w-stocks-1',
+      type: 'stock-watchlist',
+      title: 'Mã chứng khoán',
+      config: stocksConfig,
     },
     'w-evn-1': {
       instanceId: 'w-evn-1',
@@ -223,49 +223,54 @@ function createItLifeDocument(): DashboardDocument {
       title: 'Tiền điện EVN 5 bậc',
       config: evnConfig,
     },
-    'w-pc-1': {
-      instanceId: 'w-pc-1',
-      type: 'pc-price-tracker',
-      title: 'Giá linh kiện PC',
-      config: pcPriceConfig,
+    'w-metrics-1': {
+      instanceId: 'w-metrics-1',
+      type: 'personal-metrics',
+      title: 'Chỉ số cá nhân',
+      config: metricsConfig,
     },
   };
 
   const layouts: ResponsiveLayouts = {
     lg: [
       { i: 'w-weather-1', x: 0, y: 0, w: 4, h: 4 },
-      { i: 'w-petrolimex-1', x: 4, y: 0, w: 4, h: 4 },
-      { i: 'w-metrics-1', x: 8, y: 0, w: 4, h: 4 },
-      { i: 'w-evn-1', x: 0, y: 4, w: 6, h: 5 },
-      { i: 'w-pc-1', x: 6, y: 4, w: 6, h: 5 },
+      { i: 'w-gold-1', x: 4, y: 0, w: 4, h: 4 },
+      { i: 'w-petrolimex-1', x: 8, y: 0, w: 4, h: 4 },
+      { i: 'w-stocks-1', x: 0, y: 4, w: 4, h: 4 },
+      { i: 'w-evn-1', x: 4, y: 4, w: 4, h: 5 },
+      { i: 'w-metrics-1', x: 8, y: 4, w: 4, h: 4 },
     ],
     md: [
       { i: 'w-weather-1', x: 0, y: 0, w: 5, h: 4 },
-      { i: 'w-petrolimex-1', x: 5, y: 0, w: 5, h: 4 },
-      { i: 'w-evn-1', x: 0, y: 4, w: 5, h: 5 },
-      { i: 'w-pc-1', x: 5, y: 4, w: 5, h: 5 },
-      { i: 'w-metrics-1', x: 0, y: 9, w: 10, h: 4 },
+      { i: 'w-gold-1', x: 5, y: 0, w: 5, h: 4 },
+      { i: 'w-petrolimex-1', x: 0, y: 4, w: 5, h: 4 },
+      { i: 'w-stocks-1', x: 5, y: 4, w: 5, h: 4 },
+      { i: 'w-evn-1', x: 0, y: 8, w: 5, h: 5 },
+      { i: 'w-metrics-1', x: 5, y: 8, w: 5, h: 4 },
     ],
     sm: [
       { i: 'w-weather-1', x: 0, y: 0, w: 3, h: 4 },
-      { i: 'w-petrolimex-1', x: 3, y: 0, w: 3, h: 4 },
-      { i: 'w-evn-1', x: 0, y: 4, w: 6, h: 5 },
-      { i: 'w-pc-1', x: 0, y: 9, w: 6, h: 5 },
-      { i: 'w-metrics-1', x: 0, y: 14, w: 6, h: 4 },
+      { i: 'w-gold-1', x: 3, y: 0, w: 3, h: 4 },
+      { i: 'w-petrolimex-1', x: 0, y: 4, w: 3, h: 4 },
+      { i: 'w-stocks-1', x: 3, y: 4, w: 3, h: 4 },
+      { i: 'w-evn-1', x: 0, y: 8, w: 6, h: 5 },
+      { i: 'w-metrics-1', x: 0, y: 13, w: 6, h: 4 },
     ],
     xs: [
       { i: 'w-weather-1', x: 0, y: 0, w: 4, h: 4 },
-      { i: 'w-petrolimex-1', x: 0, y: 4, w: 4, h: 4 },
-      { i: 'w-evn-1', x: 0, y: 8, w: 4, h: 5 },
-      { i: 'w-pc-1', x: 0, y: 13, w: 4, h: 5 },
-      { i: 'w-metrics-1', x: 0, y: 18, w: 4, h: 4 },
+      { i: 'w-gold-1', x: 0, y: 4, w: 4, h: 4 },
+      { i: 'w-petrolimex-1', x: 0, y: 8, w: 4, h: 4 },
+      { i: 'w-stocks-1', x: 0, y: 12, w: 4, h: 4 },
+      { i: 'w-evn-1', x: 0, y: 16, w: 4, h: 5 },
+      { i: 'w-metrics-1', x: 0, y: 21, w: 4, h: 4 },
     ],
     xxs: [
       { i: 'w-weather-1', x: 0, y: 0, w: 2, h: 4 },
-      { i: 'w-petrolimex-1', x: 0, y: 4, w: 2, h: 4 },
-      { i: 'w-evn-1', x: 0, y: 8, w: 2, h: 5 },
-      { i: 'w-pc-1', x: 0, y: 13, w: 2, h: 5 },
-      { i: 'w-metrics-1', x: 0, y: 18, w: 2, h: 4 },
+      { i: 'w-gold-1', x: 0, y: 4, w: 2, h: 4 },
+      { i: 'w-petrolimex-1', x: 0, y: 8, w: 2, h: 4 },
+      { i: 'w-stocks-1', x: 0, y: 12, w: 2, h: 4 },
+      { i: 'w-evn-1', x: 0, y: 16, w: 2, h: 5 },
+      { i: 'w-metrics-1', x: 0, y: 21, w: 2, h: 4 },
     ],
   };
 
@@ -300,7 +305,7 @@ export const DASHBOARD_TEMPLATES: TemplateMetadata[] = [
     id: 'it-life',
     name: 'Dân IT / Đời sống',
     description:
-      'Thời tiết, Giá xăng Petrolimex, Tiền điện EVN 5 bậc, Giá linh kiện PC và Chỉ số cá nhân.',
+      'Thời tiết, Giá vàng, Giá xăng Petrolimex, Mã chứng khoán, Tiền điện EVN 5 bậc và Chỉ số cá nhân.',
     createDocument: () => createDashboardFromTemplate('it-life'),
   },
 ];
