@@ -164,7 +164,7 @@ function ExportImportModalBody({
       />
 
       <div
-        className={`relative z-10 flex max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] overscroll-contain transition-[opacity,transform] duration-[170ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
+        className={`glass-surface relative z-10 flex max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-xl overscroll-contain transition-[opacity,transform] duration-[170ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
           entered ? 'scale-100 opacity-100' : 'scale-[0.98] opacity-0'
         }`}
       >
@@ -245,7 +245,7 @@ function ExportImportModalBody({
                     type="button"
                     disabled={!exportJson}
                     onClick={handleDownload}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--accent-primary)] px-3 text-xs font-medium text-white transition-transform active:scale-[0.97] disabled:opacity-50"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-fg)] transition-transform active:scale-[0.97] disabled:opacity-50"
                   >
                     <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
                     <span>Tải xuống .json</span>
@@ -351,7 +351,7 @@ function ExportImportModalBody({
                 <button
                   type="button"
                   onClick={handleImportSubmit}
-                  className="inline-flex h-8 items-center rounded-md bg-[var(--accent-primary)] px-3 text-xs font-medium text-white transition-transform active:scale-[0.97]"
+                  className="inline-flex h-8 items-center rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-fg)] transition-transform active:scale-[0.97]"
                 >
                   Kiểm tra &amp; Nhập
                 </button>

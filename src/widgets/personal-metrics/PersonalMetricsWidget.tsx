@@ -279,7 +279,7 @@ export function PersonalMetricsWidget({
             </button>
             <button
               type="submit"
-              className="inline-flex h-7 items-center rounded-md bg-[var(--accent-primary)] px-2.5 text-xs font-medium text-white active:scale-[0.97]"
+              className="inline-flex h-7 items-center rounded-md bg-[var(--accent)] px-2.5 text-xs font-semibold text-[var(--accent-fg)] active:scale-[0.97]"
             >
               {editingId ? 'Cập nhật' : 'Thêm chỉ số'}
             </button>
@@ -296,7 +296,7 @@ export function PersonalMetricsWidget({
           <button
             type="button"
             onClick={() => setShowForm(true)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--accent-primary)] px-3 text-xs font-medium text-white active:scale-[0.97]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-fg)] active:scale-[0.97]"
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={2} />
             Tạo chỉ số đầu tiên

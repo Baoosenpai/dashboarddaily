@@ -137,7 +137,7 @@ export function WeatherWidget({
               lon: fallback.lon,
             });
           }}
-          className="inline-flex h-8 items-center rounded-md bg-[var(--accent-primary)] px-3 text-xs font-medium text-white active:scale-[0.97]"
+          className="inline-flex h-8 items-center rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-fg)] active:scale-[0.97]"
         >
           Chọn Hà Nội mặc định
         </button>

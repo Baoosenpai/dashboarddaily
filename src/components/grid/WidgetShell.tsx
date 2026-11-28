@@ -15,7 +15,6 @@ import {
   CloudSun,
   Cpu,
   Fuel,
-  GripVertical,
   RefreshCw,
   SlidersHorizontal,
   X,
@@ -26,21 +25,26 @@ import { WidgetErrorBoundary } from '@/components/grid/WidgetErrorBoundary';
 
 export type WidgetIconName = WidgetDefinition['iconName'];
 
-interface WidgetShellContextValue {
+export interface WidgetShellContextValue {
   settingsOpen: boolean;
   setSettingsOpen: (open: boolean) => void;
   registerRefresh: (fn: (() => Promise<void> | void) | null) => void;
 }
 
-const WidgetShellContext = createContext<WidgetShellContextValue | null>(null);
+export const WidgetShellContext = createContext<WidgetShellContextValue | null>(
+  null,
+);
 
 export function useWidgetShell(): WidgetShellContextValue | null {
   return useContext(WidgetShellContext);
 }
 
-function renderWidgetIcon(iconName: WidgetIconName) {
+export function renderWidgetIcon(
+  iconName: WidgetIconName,
+  className = 'h-4 w-4 shrink-0 text-[var(--text-secondary)]',
+) {
   const props = {
-    className: 'h-4 w-4 shrink-0 text-[var(--text-secondary)]',
+    className,
     strokeWidth: 1.5,
     'aria-hidden': true as const,
   };
@@ -111,26 +115,20 @@ export function WidgetShell({
   return (
     <section
       aria-label={title}
-      className="@container flex h-full min-w-0 flex-col overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+      className="@container flex min-w-0 flex-col border-b border-white/10"
     >
-      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3.5 py-2.5">
-        <div className="widget-drag-handle flex min-w-0 flex-1 cursor-grab items-center gap-2 select-none active:cursor-grabbing">
-          <GripVertical
-            className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)] opacity-60"
-            strokeWidth={1.5}
-            aria-hidden="true"
-          />
+      <header className="flex shrink-0 items-center justify-between gap-2 px-3.5 py-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           {renderWidgetIcon(iconName)}
           <h2 className="min-w-0 truncate text-sm font-semibold text-[var(--text-primary)]">
             {title}
           </h2>
         </div>
 
-        <div className="flex shrink-0 items-center gap-0.5" data-no-drag>
+        <div className="flex shrink-0 items-center gap-0.5">
           {supportsRefresh ? (
             <button
               type="button"
-              data-no-drag
               onClick={() => void handleRefresh()}
               disabled={isRefreshing}
               aria-label={`Làm mới ${title}`}
@@ -147,14 +145,13 @@ export function WidgetShell({
           {supportsSettings ? (
             <button
               type="button"
-              data-no-drag
               onClick={() => setSettingsOpen((prev) => !prev)}
               aria-label={`Cài đặt ${title}`}
               aria-pressed={settingsOpen}
               title={settingsOpen ? 'Đóng cài đặt' : 'Cài đặt widget'}
               className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors active:scale-[0.97] ${
                 settingsOpen
-                  ? 'bg-[var(--bg-subtle)] text-[var(--accent-primary)]'
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                   : 'text-[var(--text-secondary)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[var(--bg-subtle)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--text-primary)]'
               }`}
             >
@@ -164,18 +161,17 @@ export function WidgetShell({
 
           <button
             type="button"
-            data-no-drag
             onClick={onRemove}
             aria-label={`Xóa ${title}`}
             title="Xóa widget"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-red-50 [@media(hover:hover)_and_(pointer:fine)]:hover:text-red-600 dark:[@media(hover:hover)_and_(pointer:fine)]:hover:bg-red-950/50 dark:[@media(hover:hover)_and_(pointer:fine)]:hover:text-red-400"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-red-950/50 [@media(hover:hover)_and_(pointer:fine)]:hover:text-red-400"
           >
             <X className="h-3.5 w-3.5" strokeWidth={1.5} />
           </button>
         </div>
       </header>
 
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-3.5">
+      <div className="min-w-0 px-3.5 pb-3.5">
         <WidgetErrorBoundary widgetTitle={title} onResetConfig={onResetConfig}>
           <WidgetShellContext.Provider value={contextValue}>
             {children}

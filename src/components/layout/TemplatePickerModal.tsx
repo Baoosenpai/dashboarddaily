@@ -77,7 +77,7 @@ function TemplateModalBody({
       />
 
       <div
-        className={`relative z-10 flex max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] overscroll-contain transition-[opacity,transform] duration-[170ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
+        className={`glass-surface relative z-10 flex max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden rounded-xl overscroll-contain transition-[opacity,transform] duration-[170ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
           entered ? 'scale-100 opacity-100' : 'scale-[0.98] opacity-0'
         }`}
       >
@@ -123,7 +123,7 @@ function TemplateModalBody({
                   aria-hidden="true"
                   className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
                     isSelected
-                      ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white'
+                      ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
                   }`}
                 >
@@ -174,7 +174,7 @@ function TemplateModalBody({
               type="button"
               disabled={isApplying}
               onClick={() => void handleConfirm()}
-              className="inline-flex h-8 items-center rounded-md bg-[var(--accent-primary)] px-3 text-xs font-medium text-white transition-transform active:scale-[0.97] disabled:opacity-60"
+              className="inline-flex h-8 items-center rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-fg)] transition-transform active:scale-[0.97] disabled:opacity-60"
             >
               {isApplying ? 'Đang áp dụng...' : 'Áp dụng mẫu'}
             </button>

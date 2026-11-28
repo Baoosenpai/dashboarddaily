@@ -1,78 +1,53 @@
-# SPEC.md — Vietnam Real-World Widget Dashboard (Local MVP → Supabase/Vercel Ready)
+# SPEC.md — Vietnam Real-World Widget Dashboard (Glassy Corner HUD 432px · Local MVP → Supabase/Vercel Ready)
 
-> **Trạng thái:** Approved & Locked — Sẵn sàng cho Pre-Worktree Bootstrap và tách Worktree A / Worktree B.  
-> **Ngôn ngữ hiển thị:** Tiếng Việt (UI & báo lỗi thân thiện); định danh code/types dùng tiếng Anh chuẩn.  
-> **Stack mục tiêu:** Next.js App Router (React 19, TypeScript `strict: true`, `src/`), Tailwind CSS, `react-grid-layout` v2, `lucide-react`, `zod`, `cheerio`, `vitest`, `npm`.
+> **Trạng thái:** Approved — Nâng cấp giao diện sang mô hình Glassy Corner HUD (`432px`), giữ nguyên 100% lớp Backend & Domain.
+> **Ngôn ngữ hiển thị:** Tiếng Việt (UI & báo lỗi thân thiện); định danh code/types dùng tiếng Anh chuẩn.
+> **Stack mục tiêu:** Next.js App Router (React 19, TypeScript `strict: true`, `src/`), Tailwind CSS, `lucide-react`, `zod`, `cheerio`, `vitest`, `npm`.
+> **Định hướng thẩm mỹ (Brief Override):** Restrained Glass / Dark Acrylic (`backdrop-filter: blur(var(--glass-blur)) saturate(155%)`, viền `1px solid rgba(255,255,255,0.14)`, không gradient tím neon, không lồng card trong card, giữ `tabular-nums` và độ tương phản cao).
 
 ---
 
-## 0. Kiến trúc tổng thể & Quy tắc phối hợp Worktree
+## 0. Kiến trúc tổng thể & Quy tắc phối hợp
 
 ### 0.1 Phân tầng 3 lớp (Clean Separation)
-1. **UI / Presentation (`src/app/`, `src/components/`, `src/widgets/`, `src/hooks/`)**: Chỉ xử lý hiển thị, kéo-thả layout, state cục bộ và gọi `/api/*` hoặc `DashboardRepository`. Tuyệt đối không fetch trực tiếp trang ngoài từ trình duyệt, không chứa logic scrape/tính toán nghiệp vụ phức tạp.
-2. **Domain & Core Contracts (`src/lib/schemas/`, `src/lib/domain/`, `src/lib/registry/`, `src/lib/storage/`)**: Chứa Zod schemas (`schemaVersion: 1`), pure domain engines (tính điện EVN 5 bậc, đếm ngược `+07:00`, metrics, export/import, templates), `WidgetRegistry` và `DashboardRepository`.
-3. **Server Proxy & Cache (`src/app/api/`, `src/lib/cache/`, `src/lib/http/`, `src/lib/scrapers/`)**: Đóng vai trò Backend-for-Frontend chống CORS, bảo vệ SSRF, timeout `8s`, In-Memory Bounded LRU + TTL Cache, và fallback `stale: true` / seed snapshot.
+1. **UI / Presentation (`src/app/`, `src/components/`, `src/widgets/`, `src/hooks/`)**: Giao diện **Glassy Corner HUD (`432px`)** xếp dọc 1 cột (Mini Pill + Corner Panel + Accordion Widgets + Khay Tùy biến + Pomodoro Focus), gọi `/api/*` hoặc `DashboardRepository`. Tuyệt đối không fetch trực tiếp trang ngoài từ trình duyệt, không chứa logic scrape/tính toán nghiệp vụ phức tạp.
+2. **Domain & Core Contracts (`src/lib/schemas/`, `src/lib/domain/`, `src/lib/registry/`, `src/lib/storage/`)**: Chứa Zod schemas (`schemaVersion: 1`, tương thích ngược với `appearance` optional), pure domain engines (tính điện EVN 5 bậc, đếm ngược `+07:00`, metrics, export/import, templates), `WidgetRegistry` và `DashboardRepository`.
+3. **Server Proxy & Cache (`src/app/api/`, `src/lib/cache/`, `src/lib/http/`, `src/lib/scrapers/`)**: Đóng vai trò Backend-for-Frontend chống CORS, bảo vệ SSRF, timeout `8s`, In-Memory Bounded LRU + TTL Cache (singleton gắn `globalThis`), và fallback `stale: true` / seed snapshot.
 
-### 0.2 Pre-Worktree Bootstrap (Coordinator thực hiện trên nhánh `main` trước khi tách 2 Worktree)
-Để Worktree A và Worktree B code song song không xung đột file dùng chung (`Shared-File Lock`) và đều chạy được `npx tsc --noEmit` độc lập:
-1. Khởi tạo Next.js App Router (`npm`, TypeScript, Tailwind CSS, thư mục `src/`, `strict: true`) và cài sẵn toàn bộ dependencies: `react-grid-layout`, `lucide-react`, `zod`, `cheerio`, và devDependencies `vitest`, `@vitejs/plugin-react`, `@testing-library/react`, `@testing-library/jest-dom`, `jsdom`.
-2. Tạo và khóa các file **Shared Contracts** (được định nghĩa ở Mục 2) tại:
-   - `src/lib/schemas/api.ts`
-   - `src/lib/schemas/widgets.ts`
-   - `src/lib/schemas/dashboard.ts`
-   - `src/lib/registry/types.ts`
-   - `src/lib/storage/repository.ts`
-   - `src/lib/domain/contracts.ts`
-   - `src/app/layout.tsx`, `package.json`, `vitest.config.ts`
-3. Cấu hình sẵn `src/app/globals.css`:
-   - Import CSS của `react-grid-layout/css/styles.css` và `react-resizable/css/styles.css`.
-   - Khai báo tokens Light/Dark chuẩn `sharp-minimal-ui`, quy tắc `.theme-switching * { transition: none !important; }` (tắt transition khi đổi Light/Dark), và style tối giản sắc nét cho `.react-grid-placeholder` (để Worktree B không phải sửa `globals.css`).
-4. Tạo sẵn **7 file stub đúng chữ ký export của mục 2.5** để Worktree B chạy `npx tsc --noEmit` và UI tests độc lập không bị lỗi thiếu module (Worktree A sẽ thay thế nội dung hoàn chỉnh ở Task A3–A4 mà giữ nguyên chữ ký export):
-   - `src/lib/domain/evn.ts`
-   - `src/lib/domain/exam.ts`
-   - `src/lib/domain/metrics.ts`
-   - `src/lib/domain/templates.ts`
-   - `src/lib/domain/export-import.ts`
-   - `src/lib/domain/weather-presets.ts`
-   - `src/lib/storage/local-storage-adapter.ts`
-5. Tách 2 Git Worktrees từ commit đã khóa contracts & stubs trên `main`:
-   - **Worktree A (`feat/backend-core`)**: Backend Proxy APIs, Cache, SSRF Guard, Scrapers, hoàn thiện Domain Calculators & `LocalStorageAdapter` (thay thế 7 stub), `supabase/schema.sql`, Unit Tests.
-   - **Worktree B (`feat/frontend-ui`)**: Grid Layout (`react-grid-layout` v2), Theme Light/Dark, Toolbar (Templates, Export/Import, Add Widget), `WidgetErrorBoundary`, `WidgetRegistry`, 6 Widgets UI, UI/Component Tests.
+### 0.2 Pre-Worktree Bootstrap & Shared Contracts
+1. Khung Next.js App Router (`npm`, TypeScript `strict: true`, Tailwind CSS, `src/`).
+2. Shared Contracts trong `src/lib/schemas/*`, `src/lib/registry/types.ts`, `src/lib/storage/repository.ts`, `src/lib/domain/contracts.ts`.
+3. `src/app/globals.css`: biến CSS động (`--accent`, `--accent-soft`, `--accent-border`, `--glass-alpha`, `--glass-blur`), scrollbar mảnh (`.thin-scroll`), fix màu `<select option>` cho Windows Dark Mode, và `.tabular-nums`.
 
 ---
 
 ## 1. Goal & Acceptance Criteria
 
 ### 1.1 Mục tiêu sản phẩm
-Xây dựng web dashboard dữ liệu đời thực dạng widget kéo-thả dành cho người dùng Việt Nam. Giai đoạn 1 chạy hoàn toàn ổn định dạng Local MVP (`localStorage` + Next.js Backend Proxy Route Handlers), đồng thời tách sẵn `DashboardRepository`, `CacheStore` và schema SQL để nâng cấp lên Supabase + Vercel ở giai đoạn 2 mà không phải viết lại UI hoặc domain logic.
+Xây dựng web dashboard dữ liệu đời thực dạng **Glassy Corner HUD (`432px`)** cho người Việt (làm nền tảng cho Chrome Extension và Windows Tray App ở giai đoạn tiếp theo). Giai đoạn Local MVP dùng `localStorage` (`schemaVersion: 1`) + Next.js Backend Proxy Route Handlers, sẵn sàng mở rộng lên Supabase + Vercel mà không phải viết lại domain/backend.
 
 ### 1.2 Tiêu chí nghiệm thu (Measurable Acceptance Criteria)
-- **AC-1 (Grid & Kéo-thả bền vững):**
-  - Sử dụng `react-grid-layout` v2 (`useContainerWidth` + `ResponsiveGridLayout`, 5 breakpoints `lg/md/sm/xs/xxs`), không lỗi hydration mismatch trên Next.js App Router.
-  - Kéo-thả, resize, thêm, xóa widget tự động lưu vào `localStorage` (`schemaVersion: 1`) với debounce `<= 300ms`; reload trang giữ nguyên 100% vị trí, kích thước và cấu hình từng widget.
-  - Chỉ kéo được từ vùng `.widget-drag-handle`; tương tác với `<input>`, `<button>`, `<select>` bên trong widget không kích hoạt drag.
-- **AC-2 (Kiến trúc mở rộng & Error Isolation):**
-  - Toàn bộ 6 widget được đăng ký qua `WidgetRegistry` (gồm `type`, `title`, `description`, `icon`, `defaultSize`, `minSize`, `configSchema`, `defaultConfig`, `component`).
-  - Mỗi widget được bọc bởi `WidgetErrorBoundary` độc lập; khi ép một widget throw runtime error, chỉ widget đó hiển thị fallback UI kèm nút **"Thử lại"** / **"Đặt lại cấu hình"**, 5 widget còn lại và thanh công cụ vẫn hoạt động bình thường.
-  - Đủ interface `DashboardRepository` + `LocalStorageAdapter` chạy 100% ở MVP, kèm file tham khảo `supabase/schema.sql` (chưa cài SDK/Auth Supabase).
-- **AC-3 (Backend Proxy, TTL Cache & Stale Fallback):**
-  - Toàn bộ route `/api/weather`, `/api/petrolimex`, `/api/pc-price` trả về đúng format chuẩn `{ data, updatedAt, source, stale? }` hoặc `{ error: { code, message } }`.
-  - Mọi outbound fetch đều có `AbortSignal.timeout(8000)`, kiểm tra bounded In-Memory LRU + TTL Cache (`weather`: 15 phút, `petrolimex`: 30 phút, `pc-price`: 60 phút).
-  - `/api/petrolimex`: Khi trang nguồn lỗi/timeout/đổi DOM, trả về `stale cache` gần nhất (nếu có) hoặc `seed snapshot` kèm `stale: true` (HTTP 200), không trả 500 làm trắng widget.
-  - `/api/pc-price`: Chặn 100% URL không phải `https://`, có credentials, port khác 443 hoặc trỏ về IP private/loopback/link-local/metadata (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `::1`, `fc00::/7`, `fe80::/10`). Khi site đích chặn (403/429/Cloudflare) hoặc CSR không có giá, trả về mã `BLOCKED_OR_DYNAMIC` rõ ràng để widget giữ giá cũ và cho phép nhập giá thủ công.
-- **AC-4 (6 Widget đúng nghiệp vụ Việt Nam):**
-  1. **Thời tiết (`weather`):** Lấy từ Open-Meteo qua `/api/weather`, chọn từ preset tỉnh/TP Việt Nam (Hà Nội, TP.HCM, Đà Nẵng, Hải Phòng, Cần Thơ, Đà Lạt, Nha Trang) hoặc tọa độ, hiển thị nhiệt độ hiện tại, cảm giác như, độ ẩm, tốc độ gió, mô tả WMO tiếng Việt và dự báo 3–5 ngày.
-  2. **Đếm ngược lịch thi (`exam-countdown`):** Hỗ trợ nhiều mốc thi theo múi giờ `+07:00` (`Asia/Ho_Chi_Minh`), có preset mẫu (Tốt nghiệp THPT, Đánh giá năng lực), thêm/sửa/xóa mốc, tự phân loại mốc sắp tới vs đã qua.
-  3. **Giá xăng dầu Petrolimex (`petrolimex`):** Chuyển đổi nhanh Vùng 1 / Vùng 2, hiển thị đầy đủ các mặt hàng xăng/dầu (E10 RON 95-V, E10 RON 95-III, E5 RON 92-II, DO 0,001S-V, DO 0,05S-II, Dầu hỏa 2-K) bằng `tabular-nums`, badge rõ khi `stale: true` / `seed-fallback`.
-  4. **Tính tiền điện sinh hoạt EVN 5 bậc (`evn-calculator`):** Áp dụng chính xác biểu giá Quyết định 2892/QĐ-BCT (từ `01/11/2026`): Bậc 1 (`0–100`: 1.901 đ), Bậc 2 (`101–200`: 2.289 đ), Bậc 3 (`201–400`: 2.894 đ), Bậc 4 (`401–700`: 3.456 đ), Bậc 5 (`701+`: 3.844 đ/kWh). Hỗ trợ nhập tổng kWh HOẶC chỉ số công tơ đầu–cuối, toggle VAT **8% / 10%** (mặc định 8%), tính số nguyên VNĐ không float drift, hiển thị bảng phân rã 5 bậc + trước thuế + VAT + tổng thanh toán.
-  5. **Chỉ số cá nhân (`personal-metrics`):** Cho phép tạo/sửa/xóa nhiều metric tùy chỉnh (tên, giá trị, mục tiêu, đơn vị, bước nhảy `step`), bấm `+`/`-` cập nhật tức thì + lưu history theo ngày `+07:00`, hiển thị thanh tiến độ và SVG sparkline thuần.
-  6. **Theo dõi giá linh kiện PC (`pc-price-tracker`):** Thêm linh kiện kèm URL shop VN (adapter GearVN, Phong Vũ, MemoryZone, An Phát, HACOM + fallback JSON-LD/meta tags), đặt giá mục tiêu (highlight đạt ngưỡng mục tiêu), làm mới giá từ `/api/pc-price`, và hỗ trợ nhập/cập nhật giá thủ công khi site đích chặn/CSR.
-- **AC-5 (Export/Import JSON & 2 Templates mẫu):**
-  - Có sẵn 2 template hoàn chỉnh: **"Sinh viên / Học tập"** và **"Dân IT / Đời sống"**, áp dụng tức thì không reload trang.
-  - Export xuất file `.json` hợp lệ có `schemaVersion: 1`. Import kiểm tra file `<= 512 KB`, validate qua `DashboardDocumentSchema` và từng `configSchema` trong `WidgetRegistry`; nếu sai schema sẽ từ chối và báo lỗi rõ ràng, giữ nguyên dữ liệu cũ.
-- **AC-6 (Sharp Minimal UI & Kiểm thử chất lượng):**
-  - Tuân thủ 100% `sharp-minimal-ui`: Light (`#FAFAFA`/`#FFFFFF`/`#E4E4E7`/`#09090B`) & Dark (`#09090B`/`#111113`/`#27272A`/`#FAFAFA` + `color-scheme: dark`), tối đa 1 màu nhấn `< 5%`, `tabular-nums` cho mọi số liệu, `@container` trong widget, không gradient/glassmorphism/nested card/emoji UI/`animate-pulse` dots, không transition nhòe khi đổi theme.
-  - `npx tsc --noEmit`, `npm run lint`, `npm run build` và `npm test` (Vitest) chạy pass 100% không lỗi.
+- **AC-1 (Glassy Corner HUD 432px, Mini Pill & Phím tắt):**
+  - Toàn màn hình là nền sạch hỗ trợ 3 chế độ (`wallpaper`, `acrylic`, `midnight`), chỉ giữ duy nhất gợi ý phím tắt nhỏ ở góc dưới trái (`Alt + D đóng/mở nhanh`), không có khối chữ giới thiệu thừa.
+  - Viên thuốc nổi **Mini Pill** luôn neo góc dưới phải, hiển thị 1 dòng dữ liệu sống thu gọn (`Nhiệt độ hiện tại · Số ngày tới kỳ thi gần nhất · Giá xăng RON95 Vùng 1` + `Đồng hồ Focus` chỉ hiện khi timer đang chạy).
+  - Bấm Mini Pill hoặc nhấn `Alt + D` trượt mở/đóng thanh **Corner Panel** (`w-[calc(100vw-24px)] sm:w-[432px]`) mượt mà (`cubic-bezier(0.23, 1, 0.32, 1)`, `220ms`).
+  - Header Corner Panel hiển thị ngày giờ hiện tại (`tabular-nums`), số widget đang bật, nút **Tùy biến**, nút **Mở/Thu gọn tất cả thẻ**, và nút **Thu gọn về Mini Pill (`-`)**.
+- **AC-2 (Khay Tùy biến trực tiếp & Lưu trữ an toàn):**
+  - Khay Tùy biến trượt mở bên trong panel (không che nền): chọn nền (`Hoàng hôn`, `Dark Acrylic`, `Xanh đêm`), nút tải ảnh riêng (`<input type="file" accept="image/*">`), 2 slider trực tiếp (`Độ đặc kính` 45%–92%, `Độ mờ Blur` 8px–36px), 5 chấm chọn màu nhấn (`#38bdf8`, `#34d399`, `#fbbf24`, `#fb7185`, `#f4f4f5`) cập nhật `--accent`, `--accent-soft`, `--accent-border` realtime.
+  - Sắp xếp & Ẩn/Hiện Widget: checkbox bật/tắt (`hiddenWidgetIds`) + nút `↑` / `↓` đổi thứ tự dọc (`widgetOrder`), kèm nút **Thêm widget**, **Mẫu nhanh (Templates)** và **Xuất / Nhập JSON**.
+  - Lưu `appearance` vào `DashboardDocument` (`schemaVersion: 1`, tương thích ngược với dữ liệu cũ); `customWallpaperDataUrl` giới hạn dung lượng an toàn khi lưu `localStorage` (`<= 350.000` ký tự), nếu ảnh quá lớn chỉ giữ trong state phiên hiện tại kèm thông báo gọn.
+- **AC-3 (Accordion Widgets, Pomodoro Focus & Error Isolation):**
+  - Danh sách 6 widget xếp dọc dạng Accordion cuộn mượt (`.thin-scroll`, `overscroll-behavior: contain`): mỗi thẻ hiển thị 1 dòng tóm tắt sắc nét (`Icon + Tên + 1 chỉ số quan trọng nhất` bằng `tabular-nums`); bấm tiêu đề bung nội dung tương tác đầy đủ của widget và bọc `WidgetErrorBoundary` riêng cho từng thẻ.
+  - Thanh **Pomodoro Focus** ghim cố định ở đáy panel: nút `-` / `+` chỉnh thời gian (`5–60` phút, bước `5` phút), đồng hồ đếm ngược `MM:SS` (`tabular-nums`), nút **Đặt lại**, và nút **Focus / Tạm dừng**.
+  - Giữ nguyên `WidgetRegistry` (đủ 6 widget) và `DashboardRepository` + `LocalStorageAdapter` + `supabase/schema.sql`.
+- **AC-4 (Backend Proxy, TTL Cache & Stale Fallback — giữ nguyên 100%):**
+  - Toàn bộ route `/api/weather`, `/api/petrolimex`, `/api/pc-price` trả về chuẩn `{ data, updatedAt, source, stale? }` hoặc `{ error: { code, message } }`.
+  - Outbound fetch có `AbortSignal.timeout(8000)`, In-Memory LRU + TTL Cache gắn `globalThis` (`weather`: 15m, `petrolimex`: 30m, `pc-price`: 60m), SSRF guard chặn private/loopback/link-local/metadata IP, Petrolimex seed fallback, PC Price `422 BLOCKED_OR_DYNAMIC`.
+- **AC-5 (6 Widget nghiệp vụ Việt Nam & Export/Import JSON + Templates):**
+  - Giữ nguyên đầy đủ nghiệp vụ của 6 widget (`weather`, `exam-countdown`, `petrolimex`, `evn-calculator` 5 bậc từ `01/11/2026`, `personal-metrics`, `pc-price-tracker`), 2 templates mẫu (`student-study`, `it-life`) và Export/Import JSON (`<= 512 KB`).
+- **AC-6 (Restrained Glass UI & Kiểm thử chất lượng):**
+  - Tuân thủ phong cách Restrained Glass / Dark Acrylic (không gradient tím neon, không lồng card trong card, `tabular-nums`, tương phản cao, `prefers-reduced-motion`, `<select option>` rõ nét trên Windows Dark Mode).
+  - `npm run typecheck`, `npm run lint`, `npm test`, và `npm run build` chạy pass 100% không lỗi.
 
 ---
 
@@ -319,6 +294,19 @@ export const WidgetInstanceSchema = z.object({
 });
 export type WidgetInstance = z.infer<typeof WidgetInstanceSchema>;
 
+export const DashboardAppearanceSchema = z.object({
+  bgMode: z.enum(['wallpaper', 'acrylic', 'midnight']).default('wallpaper'),
+  customWallpaperDataUrl: z.string().max(350_000).nullable().default(null),
+  glassAlpha: z.number().min(0.45).max(0.92).default(0.72),
+  glassBlur: z.number().min(8).max(36).default(26),
+  accentColor: z
+    .enum(['#38bdf8', '#34d399', '#fbbf24', '#fb7185', '#f4f4f5'])
+    .default('#38bdf8'),
+  widgetOrder: z.array(z.string().min(1)).default([]),
+  hiddenWidgetIds: z.array(z.string().min(1)).default([]),
+});
+export type DashboardAppearance = z.infer<typeof DashboardAppearanceSchema>;
+
 export const DashboardDocumentSchema = z.object({
   schemaVersion: z.literal(1),
   id: z.string().min(1),
@@ -326,6 +314,7 @@ export const DashboardDocumentSchema = z.object({
   updatedAt: z.string(), // ISO-8601
   layouts: ResponsiveLayoutsSchema,
   widgets: z.record(z.string(), WidgetInstanceSchema),
+  appearance: DashboardAppearanceSchema.optional(),
 });
 export type DashboardDocument = z.infer<typeof DashboardDocumentSchema>;
 
@@ -540,54 +529,29 @@ export interface ImportValidationResult {
 
 ---
 
-## 4. Worktree B Tasks (Nhánh Frontend / UI / Tests)
+## 4. Worktree B Tasks (Nhánh Frontend / UI / Tests — Glassy Corner HUD 432px)
 
-> **Phạm vi sở hữu file (File Ownership):** Chỉ được tạo/sửa các file được liệt kê dưới đây và thư mục `tests/ui/`. TUYỆT ĐỐI KHÔNG sửa các file của Worktree A, `package.json`, `SPEC.md`, `src/app/layout.tsx`, `src/app/globals.css` (CSS của `react-grid-layout`, `.react-grid-placeholder`, và `.theme-switching` đã được cấu hình sẵn ở bước `0.2`).
-
-- [ ] **Task B1: Theme Hook, Dashboard State Hook & Widget Query Hook**
-  - Files: `src/hooks/useTheme.ts`, `src/hooks/useDashboard.ts`, `src/hooks/useWidgetQuery.ts`
+- [x] **Task B1: Hooks (`useDashboard`, `usePomodoro`, `useWidgetQuery`)**
+  - Files: `src/hooks/useDashboard.ts`, `src/hooks/usePomodoro.ts`, `src/hooks/useWidgetQuery.ts`
   - Yêu cầu:
-    - `useTheme`: Đồng bộ Light/Dark/System, gán class `dark` và `document.documentElement.style.colorScheme = 'dark' | 'light'`, tạm thêm class `.theme-switching` (đã có trong `globals.css`) trong `1 frame` khi chuyển theme để tắt toàn bộ CSS transitions tránh nhòe màu.
-    - `useDashboard`: Nạp từ `localDashboardRepository`, quản lý add/remove widget, update layout (debounce `250ms` ghi `localStorage`), update config từng widget, apply template, import/export, và Undo/Reset notice.
-    - `useWidgetQuery`: Fetch `/api/*` có `AbortController`, giữ lại `data` cũ khi revalidate lỗi để hỗ trợ trạng thái `Error/Stale`, chỉ bật indicator loading sau `200ms` tránh chớp.
+    - `useDashboard`: Nạp/lưu `DashboardDocument` (`schemaVersion: 1`) qua `localDashboardRepository`, tương thích ngược khi thiếu `appearance`, quản lý `bgMode`, `customWallpaperDataUrl` (nếu vượt `350.000` ký tự chỉ giữ trong state phiên hiện tại kèm notice), `glassAlpha`, `glassBlur`, `accentColor`, `widgetOrder` (`↑` / `↓`), `hiddenWidgetIds` (ẩn/hiện), add/remove/reset widget, templates & import/export.
+    - `usePomodoro`: Đồng hồ Focus 5–60 phút (bước 5 phút), `MM:SS`, `toggleRun`, `reset`.
+    - `useWidgetQuery`: Fetch `/api/*` có `AbortController`, chia sẻ cache theo URL giữa Mini Pill / Accordion tóm tắt / Widget mở rộng để tránh gọi trùng API.
 
-- [ ] **Task B2: Widget Error Boundary & Widget Shell + Grid (`react-grid-layout` v2)**
-  - Files: `src/components/grid/WidgetErrorBoundary.tsx`, `src/components/grid/WidgetShell.tsx`, `src/components/grid/DashboardGrid.tsx`
+- [x] **Task B2: Glassy Corner HUD Shell, Mini Pill, Customizer Tray, Accordion & Pomodoro**
+  - Files: `src/components/hud/BackdropStage.tsx`, `src/components/hud/MiniPill.tsx`, `src/components/hud/CornerHudPanel.tsx`, `src/components/hud/CustomizerTray.tsx`, `src/components/hud/AccordionWidgetItem.tsx`, `src/components/hud/PomodoroBar.tsx`, `src/components/grid/WidgetErrorBoundary.tsx`, `src/components/grid/WidgetShell.tsx`
   - Yêu cầu:
-    - `WidgetErrorBoundary`: Class component cô lập lỗi từng widget, hiển thị thông báo ngắn gọn kèm nút **"Thử lại"** và **"Đặt lại mặc định"**.
-    - `WidgetShell`: Tuân thủ `sharp-minimal-ui` (viền `1px` `#E4E4E7` / `#27272A`, `rounded-lg`, `@container` query wrapper, header gọn với vùng `.widget-drag-handle`, nút cài đặt/làm mới/xóa dùng `lucide-react` `strokeWidth={1.5}`, `min-w-0` chống tràn text).
-    - `DashboardGrid`: Dùng `useContainerWidth()` + `ResponsiveGridLayout` của `react-grid-layout` v2, render skeleton/placeholder trước khi `mounted === true` để chặn hydration mismatch, đặt `draggableHandle=".widget-drag-handle"` và `draggableCancel="button,input,select,textarea,a,[data-no-drag]"`.
+    - Nền toàn màn hình sạch (3 chế độ `wallpaper` / `acrylic` / `midnight`) + duy nhất gợi ý `Alt + D đóng/mở nhanh` ở góc dưới trái.
+    - Thanh Corner Panel (`w-[calc(100vw-24px)] sm:w-[432px]`) neo góc dưới phải phía trên Mini Pill, đóng/mở mượt (`cubic-bezier(0.23, 1, 0.32, 1)`, `220ms`), hỗ trợ phím tắt `Alt + D`.
+    - Khay Tùy biến trượt mở bên trong panel (nền, tải ảnh riêng, slider Độ đặc kính/Blur, 5 chấm màu nhấn, sắp xếp `↑/↓` & checkbox ẩn/hiện widget, Thêm widget, Mẫu nhanh, Xuất/Nhập JSON).
+    - Danh sách 6 widget xếp dọc dạng Accordion cuộn mượt (`.thin-scroll`, `overscroll-behavior: contain`), mỗi thẻ hiện 1 dòng tóm tắt `tabular-nums`, bấm để bung phần tương tác đầy đủ và bọc `WidgetErrorBoundary` độc lập.
 
-- [ ] **Task B3: TopBar, Template Picker, Add Widget Drawer & Export/Import Modal**
-  - Files: `src/components/layout/TopBar.tsx`, `src/components/layout/AddWidgetDrawer.tsx`, `src/components/layout/TemplatePickerModal.tsx`, `src/components/layout/ExportImportModal.tsx`
-  - Yêu cầu:
-    - Giao diện chế độ Operate sắc nét (Light `#FAFAFA`/`#FFFFFF`, Dark `#09090B`/`#111113`, 1 màu nhấn duy nhất `< 5%`, `overscroll-behavior: contain` trên modal/drawer, animation đóng/mở `< 200ms` dùng `cubic-bezier(0.23, 1, 0.32, 1)`).
-    - Cho phép chọn 2 template ("Sinh viên / Học tập", "Dân IT / Đời sống"), thêm bất kỳ widget nào từ `WidgetRegistry`, xuất file JSON và kéo-thả/chọn file hoặc dán JSON để Import kèm hiển thị lỗi chi tiết nếu sai schema.
+- [x] **Task B3: Modals & Drawers đồng bộ Restrained Glass**
+  - Files: `src/components/layout/AddWidgetDrawer.tsx`, `src/components/layout/TemplatePickerModal.tsx`, `src/components/layout/ExportImportModal.tsx`
 
-- [ ] **Task B4: 3 Widget Dữ liệu Ngoài (`weather`, `petrolimex`, `pc-price-tracker`)**
-  - Files: `src/widgets/weather/WeatherWidget.tsx`, `src/widgets/petrolimex/PetrolimexWidget.tsx`, `src/widgets/pc-price-tracker/PcPriceTrackerWidget.tsx`
-  - Yêu cầu:
-    - Đủ 4 trạng thái (`Loading` skeleton, `Empty` có nút hành động, `Error/Stale` giữ dữ liệu cũ + badge + nút thử lại, `Populated`).
-    - `WeatherWidget`: Chọn tỉnh/TP VN từ `<select>` (style rõ nền/chữ cho Windows Dark Mode) hoặc đổi `°C/°F` & `3/5` ngày; toàn bộ nhiệt độ dùng `tabular-nums`.
-    - `PetrolimexWidget`: Toggle Vùng 1 / Vùng 2, bảng giá 6 mặt hàng căn phải `tabular-nums`, badge rõ khi `stale: true` / `seed-fallback`.
-    - `PcPriceTrackerWidget`: Thêm sản phẩm (Tên, URL shop VN, giá mục tiêu), nút làm mới từng item hoặc tất cả, tự động chuyển sang nhập giá thủ công inline khi API báo `BLOCKED_OR_DYNAMIC` (không mất dữ liệu cũ), highlight trạng thái đạt giá mục tiêu.
+- [x] **Task B4–B6: 6 Widgets, `WidgetRegistry` & `src/app/page.tsx`**
+  - Files: `src/widgets/*`, `src/lib/registry/widget-registry.ts`, `src/app/page.tsx`
 
-- [ ] **Task B5: 3 Widget Dữ liệu Nghiệp vụ & Cá nhân (`evn-calculator`, `exam-countdown`, `personal-metrics`)**
-  - Files: `src/widgets/evn-calculator/EvnCalculatorWidget.tsx`, `src/widgets/exam-countdown/ExamCountdownWidget.tsx`, `src/widgets/personal-metrics/PersonalMetricsWidget.tsx`
-  - Yêu cầu:
-    - `EvnCalculatorWidget`: Chọn chế độ Tổng kWh / Công tơ đầu–cuối, toggle VAT 8% / 10%, báo lỗi inline nếu `meterEnd < meterStart`, bảng 5 bậc lũy tiến gọn gàng với `tabular-nums`, nhấn mạnh tổng tiền sau thuế.
-    - `ExamCountdownWidget`: Đếm ngược theo giây (`setInterval` 1000ms sạch sẽ có cleanup), hiển thị mốc gần nhất + danh sách mốc kế tiếp, thêm từ preset hoặc nhập mốc mới theo giờ VN (`+07:00`).
-    - `PersonalMetricsWidget`: Danh sách metric với nút `-` / `+` tức thì, thanh tiến độ phần trăm, mini SVG sparkline thuần (dùng `polyline` nhẹ, không lib ngoài), form thêm/sửa metric gọn nhẹ.
-
-- [ ] **Task B6: WidgetRegistry & Entry Page (`src/app/page.tsx`)**
-  - Files: `src/lib/registry/widget-registry.ts`, `src/app/page.tsx`
-  - Yêu cầu:
-    - Đăng ký đầy đủ 6 widget vào `WIDGET_REGISTRY` kèm helper `validateWidgetConfig(type, rawConfig)` và `getWidgetDefinition(type)`.
-    - `src/app/page.tsx` render shell hoàn chỉnh kết nối `useDashboard`, `TopBar`, `DashboardGrid`, modals/drawers và thông báo trạng thái khôi phục nếu `localStorage` từng bị hỏng.
-
-- [ ] **Task B7: UI & Integration Component Tests**
-  - Files: `tests/ui/error-boundary.test.tsx`, `tests/ui/registry.test.ts`, `tests/ui/evn-widget.test.tsx`
-  - Yêu cầu:
-    - Kiểm thử `WidgetErrorBoundary` cô lập lỗi widget bị crash mà các widget anh em vẫn render bình thường.
-    - Kiểm thử toàn bộ 6 widget trong `WIDGET_REGISTRY` đều pass `defaultConfig()` qua `configSchema.safeParse()`.
-    - Kiểm thử `EvnCalculatorWidget` đổi input kWh / công tơ và chuyển VAT 8% <-> 10% hiển thị đúng số tiền theo biểu giá 01/11/2026.
+- [x] **Task B7: UI & Integration Component Tests**
+  - Files: `tests/ui/corner-hud.test.tsx`, `tests/ui/error-boundary.test.tsx`, `tests/ui/registry.test.ts`, `tests/ui/evn-widget.test.tsx`
+  - Yêu cầu: Kiểm thử mở/đóng Mini Pill & `Alt + D`, bật/tắt Khay Tùy biến, Pomodoro Focus, Accordion + `WidgetErrorBoundary`, 6 widget trong `WidgetRegistry`, và EVN 5 bậc `01/11/2026`.

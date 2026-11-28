@@ -1,12 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { resolveDashboardAppearance } from '@/lib/hud/appearance';
 import { getWidgetDefinition } from '@/lib/registry/widget-registry';
-import type {
-  Breakpoint,
-  DashboardDocument,
-  GridLayoutItem,
-  ResponsiveLayouts,
+import {
+  MAX_WALLPAPER_STORAGE_CHARS,
+  type Breakpoint,
+  type DashboardAppearance,
+  type DashboardDocument,
+  type GridLayoutItem,
+  type ResponsiveLayouts,
 } from '@/lib/schemas/dashboard';
 import type { WidgetType } from '@/lib/schemas/widgets';
 import { localDashboardRepository } from '@/lib/storage/local-storage-adapter';
@@ -29,6 +32,22 @@ const BREAKPOINT_COLS: Record<Breakpoint, number> = {
 const BREAKPOINTS: readonly Breakpoint[] = ['lg', 'md', 'sm', 'xs', 'xxs'];
 const SAVE_DEBOUNCE_MS = 250;
 
+const ALLOWED_WALLPAPER_MIME_PREFIXES = [
+  'data:image/png;base64,',
+  'data:image/jpeg;base64,',
+  'data:image/jpg;base64,',
+  'data:image/webp;base64,',
+  'data:image/gif;base64,',
+  'data:image/avif;base64,',
+];
+
+function isSafeRasterDataUrl(dataUrl: string): boolean {
+  const lower = dataUrl.toLowerCase();
+  return ALLOWED_WALLPAPER_MIME_PREFIXES.some((prefix) =>
+    lower.startsWith(prefix),
+  );
+}
+
 function createInstanceId(type: WidgetType): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `${type}-${crypto.randomUUID().slice(0, 8)}`;
@@ -40,38 +59,13 @@ function getLayoutBottom(items: readonly GridLayoutItem[]): number {
   return items.reduce((maxY, item) => Math.max(maxY, item.y + item.h), 0);
 }
 
-function areLayoutItemsEqual(a: readonly GridLayoutItem[], b: readonly GridLayoutItem[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    const left = a[i];
-    const right = b[i];
-    if (!left || !right) return false;
-    if (
-      left.i !== right.i ||
-      left.x !== right.x ||
-      left.y !== right.y ||
-      left.w !== right.w ||
-      left.h !== right.h ||
-      left.minW !== right.minW ||
-      left.minH !== right.minH ||
-      left.maxW !== right.maxW ||
-      left.maxH !== right.maxH ||
-      left.static !== right.static
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function areLayoutsEqual(a: ResponsiveLayouts, b: ResponsiveLayouts): boolean {
-  return BREAKPOINTS.every((bp) => areLayoutItemsEqual(a[bp], b[bp]));
-}
-
 export function useDashboard() {
   const [document, setDocument] = useState<DashboardDocument | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [notice, setNotice] = useState<DashboardNotice | null>(null);
+  const [sessionWallpaperDataUrl, setSessionWallpaperDataUrl] = useState<
+    string | null
+  >(null);
 
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingDocRef = useRef<DashboardDocument | null>(null);
@@ -182,6 +176,127 @@ export function useDashboard() {
     setNotice(null);
   }, []);
 
+  const appearance = useMemo(
+    () => resolveDashboardAppearance(document),
+    [document],
+  );
+
+  const effectiveWallpaperUrl =
+    sessionWallpaperDataUrl ?? appearance.customWallpaperDataUrl;
+
+  const updateAppearance = useCallback(
+    (patch: Partial<DashboardAppearance>, immediate = false) => {
+      const current = docRef.current;
+      if (!current) return;
+      const base = resolveDashboardAppearance(current);
+      const nextAppearance: DashboardAppearance = {
+        ...base,
+        ...patch,
+      };
+      const nextDoc: DashboardDocument = {
+        ...current,
+        updatedAt: new Date().toISOString(),
+        appearance: nextAppearance,
+      };
+      commitDocument(nextDoc, immediate);
+    },
+    [commitDocument],
+  );
+
+  const setCustomWallpaperFile = useCallback(
+    async (file: File) => {
+      if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') {
+        setNotice({
+          message: 'Vui lòng chọn tệp ảnh hợp lệ (PNG, JPG, WebP, AVIF hoặc GIF).',
+          tone: 'error',
+        });
+        return;
+      }
+
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === 'string') {
+            resolve(reader.result);
+          } else {
+            reject(new Error('Invalid image result'));
+          }
+        };
+        reader.onerror = () => reject(new Error('Failed to read image'));
+        reader.readAsDataURL(file);
+      }).catch(() => null);
+
+      if (!dataUrl || !isSafeRasterDataUrl(dataUrl)) {
+        setNotice({
+          message: 'Không thể đọc tệp ảnh đã chọn.',
+          tone: 'error',
+        });
+        return;
+      }
+
+      if (dataUrl.length > MAX_WALLPAPER_STORAGE_CHARS) {
+        setSessionWallpaperDataUrl(dataUrl);
+        updateAppearance({ bgMode: 'wallpaper', customWallpaperDataUrl: null }, true);
+        setNotice({
+          message:
+            'Ảnh nền vượt giới hạn lưu trữ an toàn (~260 KB), chỉ áp dụng trong phiên hiện tại.',
+          tone: 'warning',
+        });
+        return;
+      }
+
+      setSessionWallpaperDataUrl(null);
+      updateAppearance({ bgMode: 'wallpaper', customWallpaperDataUrl: dataUrl }, true);
+      setNotice({
+        message: 'Đã cập nhật ảnh nền riêng.',
+        tone: 'info',
+      });
+    },
+    [updateAppearance],
+  );
+
+  const clearCustomWallpaper = useCallback(() => {
+    setSessionWallpaperDataUrl(null);
+    updateAppearance({ customWallpaperDataUrl: null }, true);
+  }, [updateAppearance]);
+
+  const moveWidgetOrder = useCallback(
+    (instanceId: string, direction: 'up' | 'down') => {
+      const current = docRef.current;
+      if (!current) return;
+      const resolved = resolveDashboardAppearance(current);
+      const order = [...resolved.widgetOrder];
+      const idx = order.indexOf(instanceId);
+      if (idx === -1) return;
+
+      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= order.length) return;
+
+      const currentItem = order[idx]!;
+      const swapItem = order[targetIdx]!;
+      order[idx] = swapItem;
+      order[targetIdx] = currentItem;
+
+      updateAppearance({ widgetOrder: order }, true);
+    },
+    [updateAppearance],
+  );
+
+  const toggleWidgetVisibility = useCallback(
+    (instanceId: string) => {
+      const current = docRef.current;
+      if (!current) return;
+      const resolved = resolveDashboardAppearance(current);
+      const isHidden = resolved.hiddenWidgetIds.includes(instanceId);
+      const nextHidden = isHidden
+        ? resolved.hiddenWidgetIds.filter((id) => id !== instanceId)
+        : [...resolved.hiddenWidgetIds, instanceId];
+
+      updateAppearance({ hiddenWidgetIds: nextHidden }, true);
+    },
+    [updateAppearance],
+  );
+
   const addWidget = useCallback(
     (type: WidgetType) => {
       const current = docRef.current;
@@ -214,6 +329,8 @@ export function useDashboard() {
         ];
       }
 
+      const resolved = resolveDashboardAppearance(current);
+
       const nextDoc: DashboardDocument = {
         ...current,
         updatedAt: new Date().toISOString(),
@@ -226,9 +343,16 @@ export function useDashboard() {
             config: def.defaultConfig() as Record<string, unknown>,
           },
         },
+        appearance: {
+          ...resolved,
+          widgetOrder: [...resolved.widgetOrder, instanceId],
+          hiddenWidgetIds: resolved.hiddenWidgetIds.filter(
+            (id) => id !== instanceId,
+          ),
+        },
       };
 
-      commitDocument(nextDoc);
+      commitDocument(nextDoc, true);
       setNotice({
         message: `Đã thêm widget "${def.title}".`,
         tone: 'info',
@@ -257,36 +381,29 @@ export function useDashboard() {
         xxs: current.layouts.xxs.filter((item) => item.i !== instanceId),
       };
 
+      const resolved = resolveDashboardAppearance(current);
+
       const nextDoc: DashboardDocument = {
         ...current,
         updatedAt: new Date().toISOString(),
         layouts: nextLayouts,
         widgets: nextWidgets,
+        appearance: {
+          ...resolved,
+          widgetOrder: resolved.widgetOrder.filter((id) => id !== instanceId),
+          hiddenWidgetIds: resolved.hiddenWidgetIds.filter(
+            (id) => id !== instanceId,
+          ),
+        },
       };
 
       const def = getWidgetDefinition(removedWidget.type);
-      commitDocument(nextDoc);
+      commitDocument(nextDoc, true);
       setNotice({
         message: `Đã xóa widget "${removedWidget.title ?? def.title}".`,
         tone: 'info',
         canUndo: true,
       });
-    },
-    [commitDocument],
-  );
-
-  const updateLayouts = useCallback(
-    (nextLayouts: ResponsiveLayouts) => {
-      const current = docRef.current;
-      if (!current) return;
-      if (areLayoutsEqual(current.layouts, nextLayouts)) return;
-
-      const nextDoc: DashboardDocument = {
-        ...current,
-        updatedAt: new Date().toISOString(),
-        layouts: nextLayouts,
-      };
-      commitDocument(nextDoc);
     },
     [commitDocument],
   );
@@ -355,8 +472,20 @@ export function useDashboard() {
       pendingDocRef.current = null;
 
       const freshDoc = await localDashboardRepository.resetToTemplate(templateId);
-      docRef.current = freshDoc;
-      setDocument(freshDoc);
+      const prevAppearance = resolveDashboardAppearance(current);
+
+      const mergedDoc: DashboardDocument = {
+        ...freshDoc,
+        appearance: {
+          ...prevAppearance,
+          widgetOrder: Object.keys(freshDoc.widgets),
+          hiddenWidgetIds: [],
+        },
+      };
+
+      await localDashboardRepository.saveDocument(mergedDoc);
+      docRef.current = mergedDoc;
+      setDocument(mergedDoc);
       setNotice({
         message: `Đã áp dụng mẫu "${freshDoc.name}".`,
         tone: 'info',
@@ -372,6 +501,7 @@ export function useDashboard() {
       if (current) {
         undoSnapshotRef.current = current;
       }
+      setSessionWallpaperDataUrl(null);
       commitDocument(
         {
           ...nextDoc,
@@ -407,16 +537,22 @@ export function useDashboard() {
 
   return {
     document,
+    appearance,
+    effectiveWallpaperUrl,
     isLoading,
     notice,
     dismissNotice,
     undoLastAction,
     addWidget,
     removeWidget,
-    updateLayouts,
     updateWidgetConfig,
     resetWidgetConfig,
     applyTemplate,
     importDocument,
+    updateAppearance,
+    setCustomWallpaperFile,
+    clearCustomWallpaper,
+    moveWidgetOrder,
+    toggleWidgetVisibility,
   };
 }

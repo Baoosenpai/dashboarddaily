@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#09090b" />
+      <stop offset="38%" stop-color="#111827" />
+      <stop offset="72%" stop-color="#291d1d" />
+      <stop offset="100%" stop-color="#7c2d12" />
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="68%" cy="76%" r="48%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.34" />
+      <stop offset="45%" stop-color="#ea580c" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#09090b" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="ridgeFar" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#18181b" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#09090b" />
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#sky)" />
+  <rect width="1920" height="1080" fill="url(#sunGlow)" />
+  <circle cx="1310" cy="800" r="110" fill="#fbbf24" fill-opacity="0.22" />
+  <path
+    d="M0 820 Q340 735 720 790 T1460 760 T1920 805 L1920 1080 L0 1080 Z"
+    fill="#18181b"
+    fill-opacity="0.72"
+  />
+  <path
+    d="M0 885 Q420 830 890 880 T1640 850 T1920 875 L1920 1080 L0 1080 Z"
+    fill="url(#ridgeFar)"
+  />
+</svg>

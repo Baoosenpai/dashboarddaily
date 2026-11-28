@@ -105,17 +105,17 @@ function DrawerContent({
       />
 
       <aside
-        className={`relative z-10 flex h-full w-full max-w-md flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] overscroll-contain transition-transform duration-[180ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
+        className={`glass-surface thin-scroll relative z-10 flex h-full w-full max-w-md flex-col border-l border-white/15 overscroll-contain transition-transform duration-[180ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
           entered ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
-        <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-3.5">
+        <div className="flex items-center justify-between gap-3 border-b border-white/12 px-4 py-3.5">
           <div>
             <h2
               id="add-widget-drawer-title"
               className="text-base font-semibold text-[var(--text-primary)]"
             >
-              Thêm widget vào lưới
+              Thêm widget vào HUD
             </h2>
             <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
               Chọn công cụ bạn muốn theo dõi hằng ngày.
@@ -180,9 +180,6 @@ function DrawerContent({
                     <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
                       {def.description}
                     </p>
-                    <p className="tabular-nums mt-1.5 text-[11px] text-[var(--text-secondary)]">
-                      Kích thước mặc định: {def.defaultSize.w}×{def.defaultSize.h} ô
-                    </p>
                   </div>
 
                   <button
@@ -191,7 +188,7 @@ function DrawerContent({
                       onAddWidget(def.type);
                       onClose();
                     }}
-                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:border-[var(--accent-primary)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--accent-primary)]"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-white/15 bg-white/[0.06] px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:border-[var(--accent-border)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--accent)]"
                   >
                     <Plus className="h-3.5 w-3.5" strokeWidth={2} />
                     <span>Thêm</span>
