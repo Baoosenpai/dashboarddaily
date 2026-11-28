@@ -1,8 +1,20 @@
-// Pre-worktree bootstrap stub — full implementation in Worktree A (Task A3)
 import type { ExamCountdownSnapshot } from '@/lib/domain/contracts';
 import type { ExamItem } from '@/lib/schemas/widgets';
 
-export const VN_EXAM_PRESETS: readonly ExamItem[] = [];
+export const VN_EXAM_PRESETS: readonly ExamItem[] = [
+  {
+    id: 'preset-dgnl-2027',
+    title: 'Đánh giá năng lực ĐHQG 2027 (Đợt 1)',
+    targetIso: '2027-03-28T08:00:00+07:00',
+    note: 'Giờ thi dự kiến theo múi giờ Việt Nam (+07:00)',
+  },
+  {
+    id: 'preset-thpt-2027',
+    title: 'Kỳ thi Tốt nghiệp THPT 2027',
+    targetIso: '2027-06-26T07:30:00+07:00',
+    note: 'Môn Ngữ văn — Giờ làm bài chính thức (+07:00)',
+  },
+];
 
 export function computeExamCountdown(
   exam: ExamItem,
@@ -11,17 +23,23 @@ export function computeExamCountdown(
   const targetMs = Date.parse(exam.targetIso);
   const diff = Number.isFinite(targetMs) ? targetMs - nowMs : 0;
   const isPast = diff < 0;
-  const absSec = Math.floor(Math.abs(diff) / 1000);
+  const totalSeconds = Math.floor(Math.abs(diff) / 1000);
+
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
   return {
     id: exam.id,
     title: exam.title,
     targetIso: exam.targetIso,
     note: exam.note,
     isPast,
-    days: Math.floor(absSec / 86400),
-    hours: Math.floor((absSec % 86400) / 3600),
-    minutes: Math.floor((absSec % 3600) / 60),
-    seconds: absSec % 60,
+    days,
+    hours,
+    minutes,
+    seconds,
     totalMsRemaining: diff,
   };
 }
