@@ -1,0 +1,134 @@
+@import "tailwindcss";
+@import "react-grid-layout/css/styles.css";
+@import "react-resizable/css/styles.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  --bg-canvas: #fafafa;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f4f4f5;
+  --border-subtle: #e4e4e7;
+  --text-primary: #09090b;
+  --text-secondary: #52525b;
+  --accent-primary: #2563eb;
+  color-scheme: light;
+}
+
+html.dark {
+  --bg-canvas: #09090b;
+  --bg-surface: #111113;
+  --bg-subtle: #18181b;
+  --border-subtle: #27272a;
+  --text-primary: #fafafa;
+  --text-secondary: #a1a1aa;
+  --accent-primary: #3b82f6;
+  color-scheme: dark;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  overflow-x: clip;
+  min-height: 100dvh;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Disable transitions cleanly during Light/Dark toggle */
+.theme-switching,
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+
+/* Windows Dark Mode native <select> contrast fix */
+select {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+select option {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+/* Prevent mobile iOS zoom on input focus */
+@media (max-width: 640px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Sharp focus-visible ring & text selection */
+:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+::selection {
+  background-color: rgba(37, 99, 235, 0.16);
+  color: inherit;
+}
+
+/* Numeric precision helper */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Minimal scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+  border-radius: 3px;
+}
+
+/* React-Grid-Layout sharp minimal overrides */
+.react-grid-item {
+  transition: none;
+}
+
+.react-grid-item.react-grid-placeholder {
+  background-color: rgba(37, 99, 235, 0.08) !important;
+  border: 1px dashed var(--accent-primary) !important;
+  border-radius: 0.5rem !important;
+  opacity: 1 !important;
+  transition: none !important;
+}
+
+html.dark .react-grid-item.react-grid-placeholder {
+  background-color: rgba(59, 130, 246, 0.12) !important;
+}
+
+.react-grid-item > .react-resizable-handle {
+  opacity: 0;
+  transition: opacity 120ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .react-grid-item:hover > .react-resizable-handle {
+    opacity: 0.7;
+  }
+}
+
+.react-grid-item > .react-resizable-handle::after {
+  border-right-color: var(--text-secondary) !important;
+  border-bottom-color: var(--text-secondary) !important;
+}

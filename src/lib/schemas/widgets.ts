@@ -1,0 +1,96 @@
+import { z } from 'zod';
+
+export const WidgetTypeSchema = z.enum([
+  'weather',
+  'exam-countdown',
+  'petrolimex',
+  'evn-calculator',
+  'personal-metrics',
+  'pc-price-tracker',
+]);
+export type WidgetType = z.infer<typeof WidgetTypeSchema>;
+
+// 1. Thời tiết
+export const WeatherConfigSchema = z.object({
+  cityId: z.string().min(1),
+  cityName: z.string().min(1).max(80),
+  lat: z.number().min(-90).max(90),
+  lon: z.number().min(-180).max(180),
+  unit: z.enum(['celsius', 'fahrenheit']).default('celsius'),
+  forecastDays: z.union([z.literal(3), z.literal(5)]).default(3),
+});
+export type WeatherConfig = z.infer<typeof WeatherConfigSchema>;
+
+// 2. Đếm ngược lịch thi
+export const ExamItemSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1).max(100),
+  targetIso: z.string().datetime({ offset: true }),
+  note: z.string().max(160).optional(),
+});
+export type ExamItem = z.infer<typeof ExamItemSchema>;
+
+export const ExamCountdownConfigSchema = z.object({
+  exams: z.array(ExamItemSchema).max(12),
+});
+export type ExamCountdownConfig = z.infer<typeof ExamCountdownConfigSchema>;
+
+// 3. Giá xăng dầu Petrolimex
+export const PetrolimexConfigSchema = z.object({
+  region: z.union([z.literal(1), z.literal(2)]).default(1),
+  pinnedCodes: z.array(z.string()).max(10).optional(),
+});
+export type PetrolimexConfig = z.infer<typeof PetrolimexConfigSchema>;
+
+// 4. Tính tiền điện EVN 5 bậc (01/11/2026)
+export const EvnCalculatorConfigSchema = z.object({
+  inputMode: z.enum(['total', 'meter']).default('total'),
+  kwh: z.number().min(0).max(1_000_000).default(250),
+  meterStart: z.number().min(0).max(10_000_000).default(0),
+  meterEnd: z.number().min(0).max(10_000_000).default(250),
+  vatRate: z.union([z.literal(8), z.literal(10)]).default(8),
+});
+export type EvnCalculatorConfig = z.infer<typeof EvnCalculatorConfigSchema>;
+
+// 5. Chỉ số cá nhân
+export const MetricHistoryPointSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  value: z.number().finite(),
+});
+export type MetricHistoryPoint = z.infer<typeof MetricHistoryPointSchema>;
+
+export const PersonalMetricItemSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1).max(60),
+  value: z.number().finite(),
+  target: z.number().positive().optional(),
+  unit: z.string().max(20).default(''),
+  step: z.number().positive().max(100_000).default(1),
+  history: z.array(MetricHistoryPointSchema).max(30).default([]),
+});
+export type PersonalMetricItem = z.infer<typeof PersonalMetricItemSchema>;
+
+export const PersonalMetricsConfigSchema = z.object({
+  metrics: z.array(PersonalMetricItemSchema).max(8),
+});
+export type PersonalMetricsConfig = z.infer<typeof PersonalMetricsConfigSchema>;
+
+// 6. Theo dõi giá linh kiện PC
+export const PcPartItemSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1).max(120),
+  url: z.string().url().max(2048).optional(),
+  shop: z.string().max(60).optional(),
+  targetPrice: z.number().int().positive().optional(),
+  manualPrice: z.number().int().positive().optional(),
+  lastKnownPrice: z.number().int().positive().optional(),
+  lastCheckedAt: z.string().datetime({ offset: true }).optional(),
+  lastStatus: z.enum(['ok', 'blocked', 'error', 'manual']).optional(),
+  lastStatusNote: z.string().max(200).optional(),
+});
+export type PcPartItem = z.infer<typeof PcPartItemSchema>;
+
+export const PcPriceTrackerConfigSchema = z.object({
+  items: z.array(PcPartItemSchema).max(10),
+});
+export type PcPriceTrackerConfig = z.infer<typeof PcPriceTrackerConfigSchema>;
