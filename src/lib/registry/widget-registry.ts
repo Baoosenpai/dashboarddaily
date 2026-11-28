@@ -1,0 +1,140 @@
+import { VN_EXAM_PRESETS } from '@/lib/domain/exam';
+import type { WidgetDefinition } from '@/lib/registry/types';
+import {
+  EvnCalculatorConfigSchema,
+  ExamCountdownConfigSchema,
+  PcPriceTrackerConfigSchema,
+  PersonalMetricsConfigSchema,
+  PetrolimexConfigSchema,
+  WeatherConfigSchema,
+  type EvnCalculatorConfig,
+  type ExamCountdownConfig,
+  type PcPriceTrackerConfig,
+  type PersonalMetricsConfig,
+  type PetrolimexConfig,
+  type WeatherConfig,
+  type WidgetType,
+} from '@/lib/schemas/widgets';
+import { EvnCalculatorWidget } from '@/widgets/evn-calculator/EvnCalculatorWidget';
+import { ExamCountdownWidget } from '@/widgets/exam-countdown/ExamCountdownWidget';
+import { PcPriceTrackerWidget } from '@/widgets/pc-price-tracker/PcPriceTrackerWidget';
+import { PersonalMetricsWidget } from '@/widgets/personal-metrics/PersonalMetricsWidget';
+import { PetrolimexWidget } from '@/widgets/petrolimex/PetrolimexWidget';
+import { WeatherWidget } from '@/widgets/weather/WeatherWidget';
+
+function defineWidget<TConfig>(
+  definition: WidgetDefinition<TConfig>,
+): WidgetDefinition<unknown> {
+  return definition as unknown as WidgetDefinition<unknown>;
+}
+
+export const WIDGET_REGISTRY: Record<WidgetType, WidgetDefinition<unknown>> = {
+  weather: defineWidget<WeatherConfig>({
+    type: 'weather',
+    title: 'Thời tiết Việt Nam',
+    description:
+      'Nhiệt độ hiện tại, cảm giác như, độ ẩm, gió và dự báo 3–5 ngày theo tỉnh/thành Việt Nam.',
+    iconName: 'CloudSun',
+    defaultSize: { w: 4, h: 4 },
+    minSize: { w: 3, h: 3 },
+    configSchema: WeatherConfigSchema,
+    defaultConfig: () => ({
+      cityId: 'hanoi',
+      cityName: 'Hà Nội',
+      lat: 21.0285,
+      lon: 105.8542,
+      unit: 'celsius',
+      forecastDays: 3,
+    }),
+    Component: WeatherWidget,
+  }),
+
+  'exam-countdown': defineWidget<ExamCountdownConfig>({
+    type: 'exam-countdown',
+    title: 'Đếm ngược lịch thi',
+    description:
+      'Theo dõi nhiều mốc thi và deadline quan trọng theo múi giờ Việt Nam (+07:00).',
+    iconName: 'CalendarClock',
+    defaultSize: { w: 4, h: 4 },
+    minSize: { w: 3, h: 3 },
+    configSchema: ExamCountdownConfigSchema,
+    defaultConfig: () => ({
+      exams: [...VN_EXAM_PRESETS],
+    }),
+    Component: ExamCountdownWidget,
+  }),
+
+  petrolimex: defineWidget<PetrolimexConfig>({
+    type: 'petrolimex',
+    title: 'Giá xăng dầu Petrolimex',
+    description:
+      'Bảng giá bán lẻ xăng dầu Vùng 1 & Vùng 2 cập nhật từ Petrolimex, có fallback khi nguồn lỗi.',
+    iconName: 'Fuel',
+    defaultSize: { w: 4, h: 4 },
+    minSize: { w: 3, h: 3 },
+    configSchema: PetrolimexConfigSchema,
+    defaultConfig: () => ({
+      region: 1,
+    }),
+    Component: PetrolimexWidget,
+  }),
+
+  'evn-calculator': defineWidget<EvnCalculatorConfig>({
+    type: 'evn-calculator',
+    title: 'Tính tiền điện EVN 5 bậc',
+    description:
+      'Tính tiền điện sinh hoạt theo biểu giá 5 bậc (QĐ 2892/QĐ-BCT từ 01/11/2026) với VAT 8% / 10%.',
+    iconName: 'Zap',
+    defaultSize: { w: 4, h: 5 },
+    minSize: { w: 3, h: 4 },
+    configSchema: EvnCalculatorConfigSchema,
+    defaultConfig: () => ({
+      inputMode: 'total',
+      kwh: 250,
+      meterStart: 0,
+      meterEnd: 250,
+      vatRate: 8,
+    }),
+    Component: EvnCalculatorWidget,
+  }),
+
+  'personal-metrics': defineWidget<PersonalMetricsConfig>({
+    type: 'personal-metrics',
+    title: 'Chỉ số cá nhân',
+    description:
+      'Theo dõi thói quen và mục tiêu hằng ngày với nút +/- tức thì, thanh tiến độ và biểu đồ sparkline.',
+    iconName: 'Activity',
+    defaultSize: { w: 4, h: 4 },
+    minSize: { w: 3, h: 3 },
+    configSchema: PersonalMetricsConfigSchema,
+    defaultConfig: () => ({
+      metrics: [],
+    }),
+    Component: PersonalMetricsWidget,
+  }),
+
+  'pc-price-tracker': defineWidget<PcPriceTrackerConfig>({
+    type: 'pc-price-tracker',
+    title: 'Theo dõi giá linh kiện PC',
+    description:
+      'Cập nhật giá linh kiện từ các shop Việt Nam, đặt ngưỡng giá mục tiêu và hỗ trợ nhập tay khi bị chặn.',
+    iconName: 'Cpu',
+    defaultSize: { w: 4, h: 5 },
+    minSize: { w: 3, h: 3 },
+    configSchema: PcPriceTrackerConfigSchema,
+    defaultConfig: () => ({
+      items: [],
+    }),
+    Component: PcPriceTrackerWidget,
+  }),
+};
+
+export function getWidgetDefinition(type: WidgetType): WidgetDefinition<unknown> {
+  return WIDGET_REGISTRY[type];
+}
+
+export function validateWidgetConfig(type: WidgetType, rawConfig: unknown): boolean {
+  const def = WIDGET_REGISTRY[type];
+  if (!def) return false;
+  return def.configSchema.safeParse(rawConfig).success;
+}
