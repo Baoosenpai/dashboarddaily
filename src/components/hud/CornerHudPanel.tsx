@@ -47,18 +47,27 @@ const SETTINGS_TYPES: ReadonlySet<WidgetType> = new Set([
   'pc-price-tracker',
 ]);
 
-function formatVnHeaderDateTime(nowMs: number | null): string {
-  if (nowMs === null) return '--:--';
-  const date = new Date(nowMs);
-  return new Intl.DateTimeFormat('vi-VN', {
+function formatVnHeaderParts(nowMs: number | null): {
+  time: string;
+  date: string;
+} {
+  if (nowMs === null) {
+    return { time: '--:--', date: '--/--' };
+  }
+  const dateObj = new Date(nowMs);
+  const time = new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(dateObj);
+  const date = new Intl.DateTimeFormat('vi-VN', {
     timeZone: 'Asia/Ho_Chi_Minh',
     weekday: 'short',
     day: '2-digit',
     month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(date);
+  }).format(dateObj);
+  return { time, date };
 }
 
 export interface CornerHudPanelProps {
@@ -73,6 +82,8 @@ export interface CornerHudPanelProps {
     formattedTime: string;
     durationMinutes: number;
     isRunning: boolean;
+    progressRatio: number;
+    showProgress: boolean;
     canDecrease: boolean;
     canIncrease: boolean;
     onDecrease: () => void;
@@ -184,6 +195,7 @@ export function CornerHudPanel({
   const isOnboarding = Boolean(
     document && document.hasCompletedOnboarding === false,
   );
+  const headerParts = formatVnHeaderParts(headerNowMs);
 
   return (
     <aside
@@ -192,7 +204,7 @@ export function CornerHudPanel({
       aria-label="Bảng điều khiển Corner HUD"
       aria-hidden={!open}
       inert={!open ? true : undefined}
-      className={`glass-surface hud-motion fixed right-3 bottom-[60px] z-40 flex max-h-[calc(100dvh-80px)] w-[calc(100vw-24px)] origin-bottom-right flex-col overflow-hidden rounded-2xl shadow-lg transition-[opacity,transform] duration-[220ms] ease-[cubic-bezier(0.23,1,0.32,1)] sm:right-5 sm:bottom-[64px] sm:w-[432px] ${
+      className={`glass-panel hud-motion fixed right-3 bottom-[60px] z-40 flex max-h-[calc(100dvh-80px)] w-[calc(100vw-24px)] origin-bottom-right flex-col overflow-hidden rounded-2xl transition-[opacity,transform] duration-[220ms] ease-[cubic-bezier(0.23,1,0.32,1)] sm:right-5 sm:bottom-[64px] sm:w-[432px] ${
         open
           ? 'translate-y-0 scale-100 opacity-100'
           : 'pointer-events-none translate-y-3 scale-[0.98] opacity-0'
@@ -200,13 +212,22 @@ export function CornerHudPanel({
     >
       {/* Header */}
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/12 px-3.5 py-2.5">
-        <div className="flex min-w-0 items-center gap-2">
-          <h1 className="tabular-nums truncate text-xs font-semibold text-[#fafafa]">
-            {formatVnHeaderDateTime(headerNowMs)}
+        <div className="flex min-w-0 items-baseline gap-2">
+          <h1
+            data-testid="hud-header-clock"
+            className="tabular-nums text-lg font-bold tracking-tight text-white leading-none"
+          >
+            {headerParts.time}
           </h1>
           <span
+            data-testid="hud-header-date"
+            className="truncate text-xs text-zinc-400"
+          >
+            {headerParts.date}
+          </span>
+          <span
             data-testid="active-widget-count"
-            className="tabular-nums shrink-0 rounded border border-white/15 bg-white/[0.06] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]"
+            className="tabular-nums shrink-0 self-center rounded border border-white/15 bg-white/[0.06] px-1.5 py-0.5 text-[11px] font-medium text-zinc-400"
           >
             {isOnboarding ? 'Thiết lập' : `${visibleWidgets.length} bật`}
           </span>
@@ -219,10 +240,10 @@ export function CornerHudPanel({
                 type="button"
                 aria-expanded={customizerOpen}
                 onClick={() => setCustomizerOpen((prev) => !prev)}
-                className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors active:scale-[0.97] ${
+                className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs font-medium transition-[transform,background-color,border-color,color] duration-[150ms] active:scale-[0.97] ${
                   customizerOpen
-                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[#fafafa]'
-                    : 'border-white/12 bg-white/[0.04] text-[var(--text-secondary)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[#fafafa]'
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-white'
+                    : 'border-white/12 bg-white/[0.04] text-zinc-400 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/[0.08] [@media(hover:hover)_and_(pointer:fine)]:hover:text-white'
                 }`}
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -236,7 +257,7 @@ export function CornerHudPanel({
                 aria-expanded={allExpanded}
                 aria-label={allExpanded ? 'Thu gọn tất cả thẻ' : 'Mở tất cả thẻ'}
                 title={allExpanded ? 'Thu gọn tất cả thẻ' : 'Mở tất cả thẻ'}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/12 bg-white/[0.04] text-[var(--text-secondary)] transition-colors active:scale-[0.97] disabled:opacity-40 [@media(hover:hover)_and_(pointer:fine)]:hover:text-[#fafafa]"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/12 bg-white/[0.04] text-zinc-400 transition-[transform,background-color,color] duration-[150ms] active:scale-[0.97] disabled:opacity-40 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/[0.08] [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
               >
                 {allExpanded ? (
                   <ChevronsDownUp className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -252,7 +273,7 @@ export function CornerHudPanel({
             onClick={onCollapseToPill}
             aria-label="Thu gọn về Mini Pill"
             title="Thu gọn về Mini Pill (Alt + D)"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/12 bg-white/[0.04] text-[var(--text-secondary)] transition-colors active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[#fafafa]"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/12 bg-white/[0.04] text-zinc-400 transition-[transform,background-color,color] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/[0.08] [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
           >
             <Minus className="h-3.5 w-3.5" strokeWidth={1.75} />
           </button>
@@ -416,6 +437,8 @@ export function CornerHudPanel({
         formattedTime={pomodoro.formattedTime}
         durationMinutes={pomodoro.durationMinutes}
         isRunning={pomodoro.isRunning}
+        progressRatio={pomodoro.progressRatio}
+        showProgress={pomodoro.showProgress}
         canDecrease={pomodoro.canDecrease}
         canIncrease={pomodoro.canIncrease}
         onDecrease={pomodoro.onDecrease}

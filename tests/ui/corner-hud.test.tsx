@@ -214,7 +214,11 @@ describe('Glassy Corner HUD (432px)', () => {
     const miniPill = screen.getByTestId('mini-pill');
 
     expect(panel).toHaveAttribute('aria-hidden', 'false');
+    expect(panel).toHaveClass('glass-panel');
     expect(miniPill).toHaveAttribute('aria-expanded', 'true');
+    expect(miniPill).toHaveClass('glass-pill');
+    expect(screen.getByTestId('hud-header-clock')).toHaveClass('text-lg', 'font-bold');
+    expect(screen.getByTestId('hud-header-date')).toBeInTheDocument();
     expect(screen.getByText('Alt + D')).toBeInTheDocument();
 
     await waitFor(() => {
@@ -330,9 +334,13 @@ describe('Glassy Corner HUD (432px)', () => {
       expect(screen.getByTestId('active-widget-count')).toHaveTextContent('6 bật');
     });
 
-    // Bật khay Tùy biến
+    // Bật khay Tùy biến (mặc định ở tab Giao diện)
     fireEvent.click(screen.getByRole('button', { name: /Tùy biến/i }));
     expect(screen.getByTestId('customizer-tray')).toBeInTheDocument();
+    const appearanceTab = screen.getByRole('tab', { name: 'Giao diện' });
+    const widgetTab = screen.getByRole('tab', { name: 'Widget' });
+    expect(appearanceTab).toHaveAttribute('aria-selected', 'true');
+    expect(widgetTab).toHaveAttribute('aria-selected', 'false');
 
     // Đổi chế độ nền sang Dark Acrylic & Xanh đêm
     const stage = screen.getByTestId('backdrop-stage');
@@ -396,6 +404,14 @@ describe('Glassy Corner HUD (432px)', () => {
     expect(rootMain.style.getPropertyValue('--glass-blur')).toBe('14px');
     expect(rootMain.style.getPropertyValue('--accent')).toBe('#34d399');
 
+    // Chuyển sang tab Widget để ẩn/hiện & sắp xếp widget
+    fireEvent.click(screen.getByRole('tab', { name: 'Widget' }));
+    expect(screen.getByRole('tab', { name: 'Widget' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.queryByLabelText('Độ đặc kính')).not.toBeInTheDocument();
+
     // Ẩn widget đầu tiên qua checkbox
     const weatherCheckbox = screen.getByRole('checkbox', { name: 'Thời tiết' });
     fireEvent.click(weatherCheckbox);
@@ -429,11 +445,19 @@ describe('Glassy Corner HUD (432px)', () => {
       ).toBeInTheDocument();
     });
 
-    // Bấm thẻ EVN để bung nội dung đầy đủ
+    // Bấm thẻ EVN để bung nội dung đầy đủ (CSS Grid 0fr -> 1fr + highlight thẻ đang mở)
+    const evnCard = screen.getByTestId('accordion-widget-w-evn-1');
+    const evnBody = screen.getByTestId('accordion-body-w-evn-1');
     const evnToggle = screen.getByRole('button', { name: /Tiền điện EVN 5 bậc/i });
     expect(evnToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(evnBody).toHaveClass('grid-rows-[0fr]');
+    expect(evnBody).toHaveAttribute('aria-hidden', 'true');
+
     fireEvent.click(evnToggle);
     expect(evnToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(evnBody).toHaveClass('grid-rows-[1fr]');
+    expect(evnBody).toHaveAttribute('aria-hidden', 'false');
+    expect(evnCard).toHaveClass('border-white/15');
     expect(screen.getByTestId('evn-total-amount')).toBeInTheDocument();
 
     // Mở tất cả / Thu gọn tất cả
@@ -446,33 +470,42 @@ describe('Glassy Corner HUD (432px)', () => {
       screen.getByRole('button', { name: 'Thu gọn tất cả thẻ' }),
     );
     expect(evnToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(evnBody).toHaveClass('grid-rows-[0fr]');
 
     // Chuyển sang fake timers sau khi load async xong để test Pomodoro chính xác
     vi.useFakeTimers();
 
     expect(screen.getByTestId('pomodoro-clock')).toHaveTextContent('25:00');
     expect(screen.queryByTestId('mini-pill-focus')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('pomodoro-progress-track')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Tăng 5 phút Focus' }));
     expect(screen.getByTestId('pomodoro-clock')).toHaveTextContent('30:00');
     fireEvent.click(screen.getByRole('button', { name: 'Giảm 5 phút Focus' }));
     expect(screen.getByTestId('pomodoro-clock')).toHaveTextContent('25:00');
 
-    // Bắt đầu Focus -> hiện trong Mini Pill và đếm ngược
+    // Bắt đầu Focus -> hiện trong Mini Pill (kèm chấm nhịp dịu) và thanh tiến độ 2px
     fireEvent.click(screen.getByRole('button', { name: 'Focus' }));
     expect(screen.getByTestId('mini-pill-focus')).toHaveTextContent('25:00');
+    expect(screen.getByTestId('mini-pill-focus-dot')).toHaveClass('hud-focus-dot');
+    expect(screen.getByTestId('pomodoro-progress-track')).toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(3000);
     });
     expect(screen.getByTestId('pomodoro-clock')).toHaveTextContent('24:57');
     expect(screen.getByTestId('mini-pill-focus')).toHaveTextContent('24:57');
+    expect(screen.getByTestId('pomodoro-progress-fill')).toHaveStyle({
+      width: '0.2%',
+    });
 
-    // Tạm dừng & Đặt lại -> ẩn khỏi Mini Pill
+    // Tạm dừng -> ẩn khỏi Mini Pill nhưng vẫn giữ tiến độ; Đặt lại -> ẩn tiến độ
     fireEvent.click(screen.getByRole('button', { name: 'Tạm dừng' }));
     expect(screen.queryByTestId('mini-pill-focus')).not.toBeInTheDocument();
+    expect(screen.getByTestId('pomodoro-progress-track')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Đặt lại đồng hồ Focus' }));
     expect(screen.getByTestId('pomodoro-clock')).toHaveTextContent('25:00');
+    expect(screen.queryByTestId('pomodoro-progress-track')).not.toBeInTheDocument();
   });
 
   it('tương thích ngược localStorage cũ (không có appearance) và giữ ảnh nền quá lớn ở phiên hiện tại', async () => {

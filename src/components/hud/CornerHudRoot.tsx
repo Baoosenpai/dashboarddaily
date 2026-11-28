@@ -276,6 +276,8 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
           formattedTime: pomodoro.formattedTime,
           durationMinutes: pomodoro.durationMinutes,
           isRunning: pomodoro.isRunning,
+          progressRatio: pomodoro.progressRatio,
+          showProgress: pomodoro.showProgress,
           canDecrease: pomodoro.canDecrease,
           canIncrease: pomodoro.canIncrease,
           onDecrease: pomodoro.decreaseDuration,

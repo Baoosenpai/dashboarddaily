@@ -80,11 +80,19 @@ export function usePomodoro(options?: UsePomodoroOptions) {
     setSecondsLeft(durationMinutes * 60);
   }, [durationMinutes]);
 
+  const totalSeconds = durationMinutes * 60;
+  const elapsedSeconds = Math.max(0, totalSeconds - secondsLeft);
+  const progressRatio =
+    totalSeconds > 0 ? Math.min(1, elapsedSeconds / totalSeconds) : 0;
+  const showProgress = isRunning || secondsLeft < totalSeconds;
+
   return {
     durationMinutes,
     secondsLeft,
     formattedTime: formatPomodoroTime(secondsLeft),
     isRunning,
+    progressRatio,
+    showProgress,
     canDecrease: durationMinutes > POMODORO_MIN_MINUTES,
     canIncrease: durationMinutes < POMODORO_MAX_MINUTES,
     decreaseDuration,

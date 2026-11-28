@@ -173,7 +173,7 @@ export function OnboardingPanel({ onCompleteOnboarding }: OnboardingPanelProps) 
         type="button"
         data-testid="complete-onboarding-btn"
         onClick={handleFinish}
-        className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-fg)] transition-transform active:scale-[0.98]"
+        className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-fg)] transition-[transform,opacity] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-90"
       >
         <Check className="h-4 w-4" strokeWidth={2} />
         <span>Bắt đầu sử dụng</span>
