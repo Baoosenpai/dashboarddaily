@@ -381,7 +381,10 @@ describe('Glassy Corner HUD (432px)', () => {
       }
     }
     vi.stubGlobal('FileReader', SmallMockFileReader as unknown as typeof FileReader);
-    const smallFile = new File(['png'], 'custom.png', { type: 'image/png' });
+    const pngBytes = Uint8Array.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+    ]);
+    const smallFile = new File([pngBytes], 'custom.png', { type: 'image/png' });
     fireEvent.change(screen.getByLabelText('Tải ảnh nền riêng'), {
       target: { files: [smallFile] },
     });
@@ -560,7 +563,10 @@ describe('Glassy Corner HUD (432px)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Tùy biến/i }));
     const fileInput = screen.getByLabelText('Tải ảnh nền riêng');
-    const bigFile = new File(['fake-image'], 'wallpaper.png', {
+    const pngHeaderBytes = Uint8Array.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+    ]);
+    const bigFile = new File([pngHeaderBytes], 'wallpaper.png', {
       type: 'image/png',
     });
     fireEvent.change(fileInput, { target: { files: [bigFile] } });

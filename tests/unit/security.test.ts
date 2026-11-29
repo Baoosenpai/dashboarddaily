@@ -1,3 +1,5 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { EventEmitter } from 'node:events';
 import type * as https from 'node:https';
 import { PassThrough } from 'node:stream';
@@ -24,9 +26,13 @@ import { DashboardAppearanceSchema } from '@/lib/schemas/dashboard';
 import { PcPartItemSchema } from '@/lib/schemas/widgets';
 import {
   BoundedMemoryRateLimiter,
+  extractClientIp,
   resetApiRateLimiters,
 } from '@/lib/security/api-guards';
-import { hasForbiddenObjectKeys } from '@/lib/security/validators';
+import {
+  hasForbiddenObjectKeys,
+  hasValidRasterImageMagicBytes,
+} from '@/lib/security/validators';
 import {
   SEED_GOLD_SNAPSHOT,
 } from '@/lib/scrapers/gold';
@@ -48,6 +54,7 @@ describe('Security hardening verification', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -397,5 +404,123 @@ describe('Security hardening verification', () => {
     expect(csp1).toContain("frame-ancestors 'none'");
     expect(csp1).toContain("object-src 'none'");
     expect(csp1).not.toBe(csp2);
+
+    // Non-production must omit Strict-Transport-Security
+    expect(rootHeaders.get('strict-transport-security')).toBeUndefined();
+
+    // Production must enforce Strict-Transport-Security on COMMON_SECURITY_HEADERS
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.resetModules();
+    const { default: prodNextConfig } = await import('../../next.config');
+    const prodHeaderRules = await prodNextConfig.headers?.();
+    const prodRootHeaders = new Map(
+      prodHeaderRules?.[0]?.headers.map((h) => [h.key.toLowerCase(), h.value]),
+    );
+    const prodApiHeaders = new Map(
+      prodHeaderRules?.[1]?.headers.map((h) => [h.key.toLowerCase(), h.value]),
+    );
+    expect(prodRootHeaders.get('strict-transport-security')).toBe(
+      'max-age=31536000; includeSubDomains',
+    );
+    expect(prodApiHeaders.get('strict-transport-security')).toBe(
+      'max-age=31536000; includeSubDomains',
+    );
+  });
+
+  it('extracts client IP safely based on VERCEL and TRUST_PROXY environment flags', () => {
+    const spoofedReq = new NextRequest('http://localhost/api/gold', {
+      headers: {
+        'x-vercel-forwarded-for': '198.51.100.10',
+        'cf-connecting-ip': '198.51.100.20',
+        'x-real-ip': '198.51.100.30',
+        'x-forwarded-for': '198.51.100.40, 10.0.0.1',
+      },
+    });
+
+    // Without VERCEL=1 or TRUST_PROXY=true, ignore all proxy headers
+    vi.stubEnv('VERCEL', '');
+    vi.stubEnv('TRUST_PROXY', '');
+    expect(extractClientIp(spoofedReq)).toBe('local');
+
+    // On Vercel (VERCEL=1), trust x-vercel-forwarded-for exclusively over unverified headers
+    vi.stubEnv('VERCEL', '1');
+    vi.stubEnv('TRUST_PROXY', 'false');
+    expect(extractClientIp(spoofedReq)).toBe('198.51.100.10');
+
+    const forwardedOnlyReq = new NextRequest('http://localhost/api/gold', {
+      headers: { 'x-forwarded-for': '203.0.113.99' },
+    });
+    expect(extractClientIp(forwardedOnlyReq)).toBe('local');
+
+    // When TRUST_PROXY=true (outside Vercel), trust proxy chain headers in priority order
+    vi.stubEnv('VERCEL', '');
+    vi.stubEnv('TRUST_PROXY', 'true');
+    expect(extractClientIp(spoofedReq)).toBe('198.51.100.20');
+    expect(extractClientIp(forwardedOnlyReq)).toBe('203.0.113.99');
+
+    const realIpReq = new NextRequest('http://localhost/api/gold', {
+      headers: {
+        'x-real-ip': '203.0.113.88',
+        'x-forwarded-for': '203.0.113.99',
+      },
+    });
+    expect(extractClientIp(realIpReq)).toBe('203.0.113.88');
+  });
+
+  it('validates PNG, JPEG, GIF, WebP, and AVIF magic bytes strictly', () => {
+    // Valid headers
+    expect(
+      hasValidRasterImageMagicBytes(
+        Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 1]),
+      ),
+    ).toBe(true); // PNG
+    expect(
+      hasValidRasterImageMagicBytes(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0])),
+    ).toBe(true); // JPEG
+    expect(
+      hasValidRasterImageMagicBytes(Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61])),
+    ).toBe(true); // GIF89a
+    expect(
+      hasValidRasterImageMagicBytes(Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x37, 0x61])),
+    ).toBe(true); // GIF87a
+    expect(
+      hasValidRasterImageMagicBytes(
+        Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50]),
+      ),
+    ).toBe(true); // WebP
+    expect(
+      hasValidRasterImageMagicBytes(
+        Uint8Array.from([0x00, 0x00, 0x00, 0x1c, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66]),
+      ),
+    ).toBe(true); // AVIF
+
+    // Spoofed or invalid headers
+    expect(
+      hasValidRasterImageMagicBytes(new TextEncoder().encode('<svg onload=x>')),
+    ).toBe(false);
+    expect(
+      hasValidRasterImageMagicBytes(new TextEncoder().encode('%PDF-1.7\n...')),
+    ).toBe(false);
+    expect(
+      hasValidRasterImageMagicBytes(
+        Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x41, 0x56, 0x49, 0x20]),
+      ),
+    ).toBe(false); // AVI RIFF
+    expect(
+      hasValidRasterImageMagicBytes(
+        Uint8Array.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]),
+      ),
+    ).toBe(false); // MP4 isom
+    expect(hasValidRasterImageMagicBytes(Uint8Array.from([0xff, 0xd8]))).toBe(false);
+  });
+
+  it('hardens supabase/schema.sql with size constraint, search_path lock, and authenticated RLS policies', () => {
+    const schemaSql = fs.readFileSync(
+      path.resolve(process.cwd(), 'supabase/schema.sql'),
+      'utf8',
+    );
+    expect(schemaSql).toContain('check (pg_column_size(document) <= 524288)');
+    expect(schemaSql).toContain("set search_path = ''");
+    expect(schemaSql.match(/\bto authenticated\b/g)).toHaveLength(4);
   });
 });

@@ -16,6 +16,7 @@ import {
 import type { WidgetType } from '@/lib/schemas/widgets';
 import {
   MAX_WALLPAPER_FILE_BYTES,
+  hasValidRasterImageMagicBytes,
   isSafeRasterDataUrl,
 } from '@/lib/security/validators';
 import { localDashboardRepository } from '@/lib/storage/local-storage-adapter';
@@ -206,6 +207,19 @@ export function useDashboard() {
       if (file.size > MAX_WALLPAPER_FILE_BYTES) {
         setNotice({
           message: 'Tệp ảnh vượt quá giới hạn tối đa 5 MB.',
+          tone: 'error',
+        });
+        return;
+      }
+
+      const magicBuffer = await file
+        .slice(0, 12)
+        .arrayBuffer()
+        .catch(() => null);
+      if (!magicBuffer || !hasValidRasterImageMagicBytes(magicBuffer)) {
+        setNotice({
+          message:
+            'Tệp không khớp chữ ký ảnh raster hợp lệ (PNG, JPG, WebP, GIF hoặc AVIF).',
           tone: 'error',
         });
         return;

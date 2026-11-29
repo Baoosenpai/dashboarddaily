@@ -97,6 +97,19 @@ describe('Security UI boundary checks', () => {
 
       expect(readSpy).not.toHaveBeenCalled();
       expect(result.current.notice?.tone).toBe('error');
+
+      const spoofedSvgAsPng = new File(
+        ['<svg xmlns="http://www.w3.org/2000/svg"></svg>'],
+        'spoofed.png',
+        { type: 'image/png' },
+      );
+
+      await act(async () => {
+        await result.current.setCustomWallpaperFile(spoofedSvgAsPng);
+      });
+
+      expect(readSpy).not.toHaveBeenCalled();
+      expect(result.current.notice?.tone).toBe('error');
     } finally {
       vi.stubGlobal('FileReader', OriginalFileReader);
     }
