@@ -70,6 +70,7 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
     hideWidget,
     updateWidgetConfig,
     resetWidgetConfig,
+    logPomodoroFocusSession,
     applyTemplate,
     completeOnboarding,
     importDocument,
@@ -129,7 +130,9 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
     };
   }, [cropperSourceUrl]);
 
-  const pomodoro = usePomodoro();
+  const pomodoro = usePomodoro({
+    onComplete: logPomodoroFocusSession,
+  });
 
   // Global Alt + D keyboard shortcut (ignored while typing/editing in form fields)
   useEffect(() => {

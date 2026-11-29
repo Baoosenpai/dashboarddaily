@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { applyPomodoroFocusToMetrics } from '@/lib/domain/metrics';
 import { createDashboardFromTemplate } from '@/lib/domain/templates';
 import { resolveDashboardAppearance } from '@/lib/hud/appearance';
 import {
@@ -17,7 +18,10 @@ import {
   type ResponsiveLayouts,
   type WidgetInstance,
 } from '@/lib/schemas/dashboard';
-import type { WidgetType } from '@/lib/schemas/widgets';
+import {
+  PersonalMetricsConfigSchema,
+  type WidgetType,
+} from '@/lib/schemas/widgets';
 import {
   MAX_WALLPAPER_FILE_BYTES,
   hasValidRasterImageMagicBytes,
@@ -782,6 +786,70 @@ export function useDashboard() {
     });
   }, [commitDocument, pushNotice]);
 
+  const logPomodoroFocusSession = useCallback(
+    (durationMinutes: number) => {
+      if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) {
+        return;
+      }
+
+      const current = docRef.current;
+      if (!current) {
+        pushNotice({
+          message: `Hoàn thành phiên Focus ${durationMinutes} phút.`,
+          tone: 'info',
+        });
+        return;
+      }
+
+      const now = new Date();
+      let updatedMetricName: string | null = null;
+      const nextWidgets: Record<string, WidgetInstance> = { ...current.widgets };
+
+      for (const [instanceId, widget] of Object.entries(current.widgets)) {
+        if (widget.type !== 'personal-metrics') continue;
+        const parsed = PersonalMetricsConfigSchema.safeParse(widget.config);
+        if (!parsed.success) continue;
+
+        const result = applyPomodoroFocusToMetrics(
+          parsed.data.metrics,
+          durationMinutes,
+          now,
+        );
+        if (!result.updated || !result.matchedMetric) continue;
+
+        nextWidgets[instanceId] = {
+          ...widget,
+          config: {
+            ...parsed.data,
+            metrics: result.metrics,
+          } as Record<string, unknown>,
+        };
+        updatedMetricName = result.matchedMetric.name;
+        break;
+      }
+
+      if (updatedMetricName) {
+        const nextDoc: DashboardDocument = {
+          ...current,
+          updatedAt: now.toISOString(),
+          widgets: nextWidgets,
+        };
+        commitDocument(nextDoc, true);
+        pushNotice({
+          message: `Đã cộng +${durationMinutes} phút vào ${updatedMetricName}`,
+          tone: 'info',
+        });
+        return;
+      }
+
+      pushNotice({
+        message: `Hoàn thành phiên Focus ${durationMinutes} phút.`,
+        tone: 'info',
+      });
+    },
+    [commitDocument, pushNotice],
+  );
+
   return {
     document,
     appearance,
@@ -795,6 +863,7 @@ export function useDashboard() {
     hideWidget,
     updateWidgetConfig,
     resetWidgetConfig,
+    logPomodoroFocusSession,
     applyTemplate,
     completeOnboarding,
     importDocument,

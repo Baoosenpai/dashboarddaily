@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export const POMODORO_MIN_MINUTES = 5;
 export const POMODORO_MAX_MINUTES = 60;
@@ -15,7 +15,7 @@ export function formatPomodoroTime(totalSeconds: number): string {
 }
 
 export interface UsePomodoroOptions {
-  onComplete?: () => void;
+  onComplete?: (completedMinutes: number) => void;
 }
 
 export function usePomodoro(options?: UsePomodoroOptions) {
@@ -23,39 +23,64 @@ export function usePomodoro(options?: UsePomodoroOptions) {
   const [secondsLeft, setSecondsLeft] = useState(POMODORO_DEFAULT_MINUTES * 60);
   const [isRunning, setIsRunning] = useState(false);
 
-  const onComplete = options?.onComplete;
+  const secondsLeftRef = useRef(secondsLeft);
+  const durationMinutesRef = useRef(durationMinutes);
+  const onCompleteRef = useRef(options?.onComplete);
+
+  useEffect(() => {
+    secondsLeftRef.current = secondsLeft;
+  }, [secondsLeft]);
+
+  useEffect(() => {
+    durationMinutesRef.current = durationMinutes;
+  }, [durationMinutes]);
+
+  useEffect(() => {
+    onCompleteRef.current = options?.onComplete;
+  }, [options?.onComplete]);
 
   useEffect(() => {
     if (!isRunning) return;
 
     const timer = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setIsRunning(false);
-          onComplete?.();
-          return 0;
-        }
-        return prev - 1;
-      });
+      const next = secondsLeftRef.current - 1;
+      if (next <= 0) {
+        clearInterval(timer);
+        secondsLeftRef.current = 0;
+        setSecondsLeft(0);
+        setIsRunning(false);
+        onCompleteRef.current?.(durationMinutesRef.current);
+        return;
+      }
+      secondsLeftRef.current = next;
+      setSecondsLeft(next);
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [isRunning, onComplete]);
+  }, [isRunning]);
 
   const adjustDuration = useCallback((deltaMinutes: number) => {
-    setDurationMinutes((prevDuration) => {
-      const nextDuration = Math.max(
-        POMODORO_MIN_MINUTES,
-        Math.min(POMODORO_MAX_MINUTES, prevDuration + deltaMinutes),
-      );
-      if (nextDuration !== prevDuration) {
-        setSecondsLeft((prevSeconds) => {
-          const updated = prevSeconds + deltaMinutes * 60;
-          return Math.max(60, Math.min(POMODORO_MAX_MINUTES * 60, updated));
-        });
-      }
-      return nextDuration;
-    });
+    const prevDuration = durationMinutesRef.current;
+    const nextDuration = Math.max(
+      POMODORO_MIN_MINUTES,
+      Math.min(POMODORO_MAX_MINUTES, prevDuration + deltaMinutes),
+    );
+    if (nextDuration !== prevDuration) {
+      durationMinutesRef.current = nextDuration;
+      const nextSeconds =
+        secondsLeftRef.current === 0
+          ? nextDuration * 60
+          : Math.max(
+              60,
+              Math.min(
+                POMODORO_MAX_MINUTES * 60,
+                secondsLeftRef.current + deltaMinutes * 60,
+              ),
+            );
+      secondsLeftRef.current = nextSeconds;
+      setDurationMinutes(nextDuration);
+      setSecondsLeft(nextSeconds);
+    }
   }, []);
 
   const decreaseDuration = useCallback(() => {
@@ -67,18 +92,20 @@ export function usePomodoro(options?: UsePomodoroOptions) {
   }, [adjustDuration]);
 
   const toggleRun = useCallback(() => {
-    setIsRunning((prev) => {
-      if (!prev && secondsLeft === 0) {
-        setSecondsLeft(durationMinutes * 60);
-      }
-      return !prev;
-    });
-  }, [secondsLeft, durationMinutes]);
+    if (!isRunning && secondsLeftRef.current === 0) {
+      const restartedSeconds = durationMinutesRef.current * 60;
+      secondsLeftRef.current = restartedSeconds;
+      setSecondsLeft(restartedSeconds);
+    }
+    setIsRunning((prev) => !prev);
+  }, [isRunning]);
 
   const reset = useCallback(() => {
+    const resetSeconds = durationMinutesRef.current * 60;
+    secondsLeftRef.current = resetSeconds;
     setIsRunning(false);
-    setSecondsLeft(durationMinutes * 60);
-  }, [durationMinutes]);
+    setSecondsLeft(resetSeconds);
+  }, []);
 
   const totalSeconds = durationMinutes * 60;
   const elapsedSeconds = Math.max(0, totalSeconds - secondsLeft);

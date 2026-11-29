@@ -69,6 +69,7 @@ export const PersonalMetricItemSchema = z.object({
   target: z.number().positive().optional(),
   unit: z.string().max(20).default(''),
   step: z.number().positive().max(100_000).default(1),
+  cupVolumeMl: z.number().positive().max(10_000).optional(),
   history: z.array(MetricHistoryPointSchema).max(30).default([]),
 });
 export type PersonalMetricItem = z.infer<typeof PersonalMetricItemSchema>;

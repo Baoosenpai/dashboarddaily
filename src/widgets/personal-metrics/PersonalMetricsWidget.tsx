@@ -1,9 +1,17 @@
 'use client';
 
 import { useRef, useState, type FormEvent } from 'react';
-import { Activity, Minus, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Activity, Droplets, Minus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useWidgetShell } from '@/components/grid/WidgetShell';
-import { applyMetricStep } from '@/lib/domain/metrics';
+import {
+  DEFAULT_WATER_TARGET_ML,
+  MAX_CUP_VOLUME_ML,
+  MIN_CUP_VOLUME_ML,
+  WATER_CUP_PRESETS_ML,
+  applyMetricStep,
+  applyWaterCupVolume,
+  isWaterMetric,
+} from '@/lib/domain/metrics';
 import type { WidgetComponentProps } from '@/lib/registry/types';
 import {
   PersonalMetricItemSchema,
@@ -59,9 +67,48 @@ export function PersonalMetricsWidget({
   const [unitInput, setUnitInput] = useState('');
   const [stepInput, setStepInput] = useState('1');
   const [formError, setFormError] = useState<string | null>(null);
+  const [activeCupPromptId, setActiveCupPromptId] = useState<string | null>(null);
+  const [cupCustomInput, setCupCustomInput] = useState('250');
+  const [cupPromptError, setCupPromptError] = useState<string | null>(null);
 
   const nameRef = useRef<HTMLInputElement | null>(null);
   const isFormOpen = showForm || settingsOpen || editingId !== null;
+
+  const openCupPrompt = (item: PersonalMetricItem) => {
+    setActiveCupPromptId((prev) => (prev === item.id ? null : item.id));
+    setCupCustomInput(String(item.cupVolumeMl ?? (item.step > 0 ? item.step : 250)));
+    setCupPromptError(null);
+  };
+
+  const handleSaveCupVolume = (itemId: string, rawMl: number) => {
+    if (
+      !Number.isFinite(rawMl) ||
+      rawMl < MIN_CUP_VOLUME_ML ||
+      rawMl > MAX_CUP_VOLUME_ML
+    ) {
+      setCupPromptError(
+        `Dung tích cốc phải từ ${MIN_CUP_VOLUME_ML} đến ${MAX_CUP_VOLUME_ML} ml.`,
+      );
+      return;
+    }
+
+    const nextMetrics = config.metrics.map((item) => {
+      if (item.id !== itemId) return item;
+      const updated = applyWaterCupVolume(item, rawMl);
+      const parsed = PersonalMetricItemSchema.safeParse(updated);
+      return parsed.success ? parsed.data : item;
+    });
+
+    onConfigChange({ metrics: nextMetrics });
+    setActiveCupPromptId(null);
+    setCupPromptError(null);
+  };
+
+  const handleCustomCupSubmit = (event: FormEvent, itemId: string) => {
+    event.preventDefault();
+    const parsedMl = Number(cupCustomInput.trim());
+    handleSaveCupVolume(itemId, parsedMl);
+  };
 
   const resetForm = () => {
     setEditingId(null);
@@ -118,9 +165,15 @@ export function PersonalMetricsWidget({
       return;
     }
 
+    const trimmedUnit = unitInput.trim();
     const parsedValue = Number(valueInput);
     const parsedStep = Number(stepInput);
-    const parsedTarget = targetInput.trim() ? Number(targetInput) : undefined;
+    const rawTarget = targetInput.trim();
+    const parsedTarget = rawTarget
+      ? Number(rawTarget)
+      : !editingId && trimmedUnit.toLowerCase() === 'ml'
+        ? DEFAULT_WATER_TARGET_ML
+        : undefined;
 
     if (!Number.isFinite(parsedValue)) {
       setFormError('Giá trị hiện tại không hợp lệ.');
@@ -139,13 +192,33 @@ export function PersonalMetricsWidget({
       ? config.metrics.find((m) => m.id === editingId)
       : undefined;
 
+    const existingIsWater =
+      existing &&
+      isWaterMetric({
+        id: existing.id,
+        name: trimmedName,
+        unit: trimmedUnit,
+      });
+
+    const preservedCupVolume =
+      existingIsWater && existing.cupVolumeMl !== undefined
+        ? parsedStep !== existing.step &&
+          parsedStep >= MIN_CUP_VOLUME_ML &&
+          parsedStep <= MAX_CUP_VOLUME_ML
+          ? Math.round(parsedStep)
+          : existing.cupVolumeMl
+        : undefined;
+
     const candidate: PersonalMetricItem = {
       id: editingId ?? createMetricId(),
       name: trimmedName,
       value: parsedValue,
-      unit: unitInput.trim(),
+      unit: trimmedUnit,
       step: parsedStep,
       history: existing?.history ?? [],
+      ...(preservedCupVolume !== undefined
+        ? { cupVolumeMl: preservedCupVolume }
+        : {}),
       ...(parsedTarget !== undefined ? { target: parsedTarget } : {}),
     };
 
@@ -170,6 +243,42 @@ export function PersonalMetricsWidget({
           onSubmit={handleSubmit}
           className="space-y-2 border-b border-[var(--border-subtle)] pb-3"
         >
+          {!editingId ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] text-[var(--text-secondary)]">
+                Mẫu nhanh:
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setNameInput('Uống nước');
+                  setUnitInput('ml');
+                  setValueInput('0');
+                  setStepInput('250');
+                  setTargetInput(String(DEFAULT_WATER_TARGET_ML));
+                  setFormError(null);
+                }}
+                className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-primary)] [@media(hover:hover)_and_(pointer:fine)]:hover:border-[var(--accent-border)]"
+              >
+                Uống nước ({DEFAULT_WATER_TARGET_ML} ml)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNameInput('Deep Work');
+                  setUnitInput('giờ');
+                  setValueInput('0');
+                  setStepInput('0.5');
+                  setTargetInput('4');
+                  setFormError(null);
+                }}
+                className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-primary)] [@media(hover:hover)_and_(pointer:fine)]:hover:border-[var(--accent-border)]"
+              >
+                Deep Work (giờ)
+              </button>
+            </div>
+          ) : null}
+
           <div className="grid grid-cols-1 gap-2 @xs:grid-cols-2">
             <div>
               <label
@@ -322,6 +431,11 @@ export function PersonalMetricsWidget({
 
           <div className="divide-y divide-[var(--border-subtle)]">
             {config.metrics.map((item) => {
+              const isWater = isWaterMetric(item);
+              const showCupPrompt =
+                isWater &&
+                (activeCupPromptId === item.id ||
+                  (settingsOpen && item.cupVolumeMl === undefined));
               const progressPct =
                 item.target && item.target > 0
                   ? Math.max(0, Math.min(100, (item.value / item.target) * 100))
@@ -334,10 +448,34 @@ export function PersonalMetricsWidget({
                 <div key={item.id} className="space-y-2 py-2.5 first:pt-1 last:pb-1">
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5">
                         <span className="truncate text-xs font-semibold text-[var(--text-primary)]">
                           {item.name}
                         </span>
+                        {isWater ? (
+                          item.cupVolumeMl !== undefined ? (
+                            <button
+                              type="button"
+                              data-testid={`water-cup-badge-${item.id}`}
+                              onClick={() => openCupPrompt(item)}
+                              aria-label={`Đổi dung tích cốc (${item.cupVolumeMl} ml)`}
+                              title="Bấm để đổi dung tích cốc"
+                              className="tabular-nums inline-flex shrink-0 items-center rounded border border-[var(--accent-border)] bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-primary)] transition-[transform,opacity] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-85"
+                            >
+                              +{item.cupVolumeMl}ml
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              data-testid={`water-cup-unset-${item.id}`}
+                              onClick={() => openCupPrompt(item)}
+                              aria-label="Chọn dung tích cốc uống nước"
+                              className="inline-flex shrink-0 items-center rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] transition-[transform,color] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--text-primary)]"
+                            >
+                              Chọn cỡ cốc
+                            </button>
+                          )
+                        ) : null}
                       </div>
                       <div className="tabular-nums mt-0.5 text-sm font-semibold text-[var(--text-primary)]">
                         {item.value}
@@ -381,8 +519,22 @@ export function PersonalMetricsWidget({
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleStep(item.id, item.step)}
-                        aria-label={`Tăng ${item.name} thêm ${item.step}`}
+                        onClick={() => {
+                          if (isWater && item.cupVolumeMl === undefined) {
+                            setActiveCupPromptId(item.id);
+                            setCupCustomInput(
+                              String(item.step > 0 ? item.step : 250),
+                            );
+                            setCupPromptError(null);
+                            return;
+                          }
+                          handleStep(item.id, item.step);
+                        }}
+                        aria-label={
+                          isWater && item.cupVolumeMl === undefined
+                            ? `Tăng ${item.name} (chọn dung tích cốc)`
+                            : `Tăng ${item.name} thêm ${item.step}`
+                        }
                         className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] active:scale-[0.97]"
                       >
                         <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -405,6 +557,102 @@ export function PersonalMetricsWidget({
                       </button>
                     </div>
                   </div>
+
+                  {showCupPrompt ? (
+                    <div
+                      data-testid={`water-cup-prompt-${item.id}`}
+                      className="rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] p-2.5"
+                    >
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <Droplets
+                            className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]"
+                            strokeWidth={1.5}
+                            aria-hidden="true"
+                          />
+                          <span className="text-xs font-medium text-[var(--text-primary)]">
+                            Cốc của bạn dung tích bao nhiêu ml?
+                          </span>
+                        </div>
+                        {activeCupPromptId === item.id ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveCupPromptId(null);
+                              setCupPromptError(null);
+                            }}
+                            className="shrink-0 text-[11px] font-medium text-[var(--text-secondary)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--text-primary)]"
+                          >
+                            Đóng
+                          </button>
+                        ) : null}
+                      </div>
+
+                      <div
+                        role="group"
+                        aria-label="Gợi ý dung tích cốc (ml)"
+                        className="mb-2 grid grid-cols-4 gap-1.5"
+                      >
+                        {WATER_CUP_PRESETS_ML.map((presetMl) => {
+                          const active = item.cupVolumeMl === presetMl;
+                          return (
+                            <button
+                              key={presetMl}
+                              type="button"
+                              onClick={() =>
+                                handleSaveCupVolume(item.id, presetMl)
+                              }
+                              className={`tabular-nums h-7 rounded-md border px-1.5 text-[11px] font-medium transition-[transform,background-color,border-color] duration-[150ms] active:scale-[0.97] ${
+                                active
+                                  ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]'
+                                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] [@media(hover:hover)_and_(pointer:fine)]:hover:border-[var(--accent-border)]'
+                              }`}
+                            >
+                              {presetMl} ml
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <form
+                        onSubmit={(event) => handleCustomCupSubmit(event, item.id)}
+                        className="flex items-center gap-1.5"
+                      >
+                        <input
+                          type="number"
+                          min={MIN_CUP_VOLUME_ML}
+                          max={MAX_CUP_VOLUME_ML}
+                          step={1}
+                          value={cupCustomInput}
+                          onChange={(event) => {
+                            setCupCustomInput(event.target.value);
+                            if (cupPromptError) setCupPromptError(null);
+                          }}
+                          aria-label="Tự nhập dung tích cốc (ml)"
+                          placeholder="VD: 350"
+                          className="tabular-nums h-7 min-w-0 flex-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 text-xs text-[var(--text-primary)]"
+                        />
+                        <span className="shrink-0 text-[11px] text-[var(--text-secondary)]">
+                          ml
+                        </span>
+                        <button
+                          type="submit"
+                          className="inline-flex h-7 shrink-0 items-center rounded-md bg-[var(--accent)] px-2.5 text-xs font-semibold text-[var(--accent-fg)] active:scale-[0.97]"
+                        >
+                          Lưu
+                        </button>
+                      </form>
+
+                      {cupPromptError ? (
+                        <p
+                          role="alert"
+                          className="mt-1.5 text-[11px] text-red-500 dark:text-red-400"
+                        >
+                          {cupPromptError}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
 
                   {progressPct !== null ? (
                     <div className="flex items-center gap-2">
