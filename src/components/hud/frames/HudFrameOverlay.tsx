@@ -18,6 +18,7 @@ export interface HudFrameOverlayProps {
   frameId: HudFrameId;
   customFrameDataUrl: string | null;
   customFramePlacement: CustomFramePlacement;
+  isEmbed?: boolean;
 }
 
 const CAT_VARIANTS: ReadonlySet<HudFrameId> = new Set([
@@ -36,6 +37,7 @@ export function HudFrameOverlay({
   frameId,
   customFrameDataUrl,
   customFramePlacement,
+  isEmbed = false,
 }: HudFrameOverlayProps) {
   if (frameId === 'none') {
     return null;
@@ -60,11 +62,14 @@ export function HudFrameOverlay({
       className="pointer-events-none absolute inset-0 z-30 overflow-visible select-none"
     >
       {CAT_VARIANTS.has(frameId) ? (
-        <CatFrameOverlay variant={frameId as CatFrameVariant} />
+        <CatFrameOverlay variant={frameId as CatFrameVariant} isEmbed={isEmbed} />
       ) : null}
 
       {VECTOR_VARIANTS.has(frameId) ? (
-        <VectorFrameOverlay variant={frameId as VectorFrameVariant} />
+        <VectorFrameOverlay
+          variant={frameId as VectorFrameVariant}
+          isEmbed={isEmbed}
+        />
       ) : null}
 
       {validCustomUrl ? (
@@ -78,10 +83,14 @@ export function HudFrameOverlay({
           decoding="async"
           className={
             customFramePlacement === 'topOverlay'
-              ? 'pointer-events-none absolute top-0 left-1/2 max-w-[240px] -translate-x-1/2 translate-y-[calc(-100%+16px)] object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.45)]'
+              ? isEmbed
+                ? 'pointer-events-none absolute top-0 left-1/2 max-h-[58px] max-w-[200px] -translate-x-1/2 object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.45)]'
+                : 'pointer-events-none absolute top-0 left-1/2 max-w-[240px] -translate-x-1/2 translate-y-[calc(-100%+16px)] object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.45)]'
               : customFramePlacement === 'bottomOverlay'
-                ? 'pointer-events-none absolute bottom-0 left-1/2 max-w-[240px] -translate-x-1/2 translate-y-[calc(100%-14px)] object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.45)]'
-                : 'pointer-events-none absolute inset-0 h-full w-full rounded-2xl object-fill'
+                ? isEmbed
+                  ? 'pointer-events-none absolute bottom-0 left-1/2 max-h-[56px] max-w-[200px] -translate-x-1/2 object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.45)]'
+                  : 'pointer-events-none absolute bottom-0 left-1/2 max-w-[240px] -translate-x-1/2 translate-y-[calc(100%-14px)] object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.45)]'
+                : `pointer-events-none absolute inset-0 h-full w-full ${isEmbed ? 'rounded-none' : 'rounded-2xl'} object-fill`
           }
         />
       ) : null}

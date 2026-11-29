@@ -6,6 +6,13 @@ export function proxy(request: NextRequest) {
   const nonce = Buffer.from(nonceBytes).toString('base64');
   const isDev = process.env.NODE_ENV === 'development';
 
+  const pathname = request.nextUrl.pathname;
+  const allowExtensionEmbed =
+    pathname === '/embed' || pathname.startsWith('/embed/');
+  const frameAncestorsDirective = allowExtensionEmbed
+    ? "frame-ancestors 'self' chrome-extension://*"
+    : "frame-ancestors 'none'";
+
   const cspDirectives = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ''}`,
@@ -17,7 +24,7 @@ export function proxy(request: NextRequest) {
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    frameAncestorsDirective,
   ];
 
   const cspHeaderValue = cspDirectives.join('; ');

@@ -132,6 +132,7 @@ const MemoizedWidgetRow = memo(function MemoizedWidgetRow({
 });
 
 export interface CornerHudPanelProps {
+  mode?: 'standalone' | 'embed';
   open: boolean;
   document: DashboardDocument | null;
   appearance: DashboardAppearance;
@@ -190,6 +191,7 @@ export interface CornerHudPanelProps {
 }
 
 export function CornerHudPanel({
+  mode = 'standalone',
   open,
   document,
   appearance,
@@ -291,30 +293,59 @@ export function CornerHudPanel({
   const trimmedGreeting = appearance.headerGreeting.trim();
   const hasVisibleGreeting =
     appearance.showHeaderGreeting && trimmedGreeting.length > 0;
+  const isEmbed = mode === 'embed';
+  const isCatFrame =
+    appearance.frameId === 'cat-bsh' ||
+    appearance.frameId === 'cat-tabby' ||
+    appearance.frameId === 'cat-duo';
+  const isCatFrameEmbed = isEmbed && isCatFrame;
 
   return (
     <aside
       id="corner-hud-panel"
       data-testid="corner-hud-panel"
+      data-mode={mode}
+      data-cat-embed={isCatFrameEmbed ? 'true' : 'false'}
       data-font={appearance.fontPreset}
       data-density={appearance.density}
       style={{ fontFamily: 'var(--hud-font)' }}
       aria-label="Bảng điều khiển Corner HUD"
       aria-hidden={!open}
       inert={!open ? true : undefined}
-      className={`glass-panel hud-motion fixed right-3 bottom-[60px] z-40 flex max-h-[calc(100dvh-80px)] w-[calc(100vw-24px)] origin-bottom-right flex-col overflow-visible rounded-2xl transition-[opacity,transform] duration-[220ms] ease-[cubic-bezier(0.23,1,0.32,1)] sm:right-5 sm:bottom-[64px] sm:w-[432px] ${
-        open
-          ? 'translate-y-0 scale-100 opacity-100'
-          : 'pointer-events-none translate-y-3 scale-[0.98] opacity-0'
-      }`}
+      className={
+        isEmbed
+          ? 'glass-panel relative flex h-[100dvh] w-full flex-col overflow-hidden rounded-none border-0 shadow-none'
+          : `glass-panel hud-motion fixed right-3 bottom-[60px] z-40 flex max-h-[calc(100dvh-80px)] w-[calc(100vw-24px)] origin-bottom-right flex-col overflow-visible rounded-2xl transition-[opacity,transform] duration-[220ms] ease-[cubic-bezier(0.23,1,0.32,1)] sm:right-5 sm:bottom-[64px] sm:w-[432px] ${
+              open
+                ? 'translate-y-0 scale-100 opacity-100'
+                : 'pointer-events-none translate-y-3 scale-[0.98] opacity-0'
+            }`
+      }
     >
       {/* Inner Clipped Glass & Wallpaper Shell */}
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
-        <PanelBackdrop bgMode={appearance.bgMode} wallpaperUrl={wallpaperUrl} />
+      <div
+        className={`relative flex min-h-0 flex-1 flex-col overflow-hidden ${
+          isEmbed ? 'rounded-none' : 'rounded-2xl'
+        }`}
+      >
+        <PanelBackdrop
+          bgMode={appearance.bgMode}
+          wallpaperUrl={wallpaperUrl}
+          isEmbed={isEmbed}
+        />
 
-        <div className="glass-panel-surface relative z-10 flex min-h-0 flex-1 flex-col rounded-2xl">
+        <div
+          data-testid="corner-hud-surface"
+          className={`glass-panel-surface relative z-10 flex min-h-0 flex-1 flex-col ${
+            isEmbed ? 'rounded-none border-0 shadow-none' : 'rounded-2xl'
+          } ${isCatFrameEmbed ? 'pt-[64px]' : ''}`}
+        >
           {/* Header */}
-          <header className="shrink-0 border-b border-white/12 px-3.5 py-2.5">
+          <header
+            className={`shrink-0 border-b border-white/12 px-3.5 py-2.5 ${
+              isCatFrameEmbed ? 'border-t' : ''
+            }`}
+          >
             {hasVisibleGreeting ? (
               <p
                 data-testid="hud-header-greeting"
@@ -381,15 +412,17 @@ export function CornerHudPanel({
                   </>
                 ) : null}
 
-                <button
-                  type="button"
-                  onClick={onCollapseToPill}
-                  aria-label="Thu gọn về Mini Pill"
-                  title="Thu gọn về Mini Pill (Alt + D)"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/12 bg-white/[0.04] text-zinc-400 transition-[transform,background-color,color] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/[0.08] [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
-                >
-                  <Minus className="h-3.5 w-3.5" strokeWidth={1.75} />
-                </button>
+                {!isEmbed ? (
+                  <button
+                    type="button"
+                    onClick={onCollapseToPill}
+                    aria-label="Thu gọn về Mini Pill"
+                    title="Thu gọn về Mini Pill (Alt + D)"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/12 bg-white/[0.04] text-zinc-400 transition-[transform,background-color,color] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/[0.08] [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
+                  >
+                    <Minus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  </button>
+                ) : null}
               </div>
             </div>
           </header>
@@ -568,6 +601,7 @@ export function CornerHudPanel({
         frameId={appearance.frameId}
         customFrameDataUrl={appearance.customFrameDataUrl}
         customFramePlacement={appearance.customFramePlacement}
+        isEmbed={isEmbed}
       />
     </aside>
   );

@@ -1,0 +1,166 @@
+import '@testing-library/jest-dom/vitest';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CornerHudRoot } from '@/components/hud/CornerHudRoot';
+import { clearWidgetQueryClientCache } from '@/hooks/useWidgetQuery';
+import { createDashboardFromTemplate } from '@/lib/domain/templates';
+import { DASHBOARD_STORAGE_KEY } from '@/lib/storage/local-storage-adapter';
+
+function mockApiFetch() {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = typeof input === 'string' ? input : input.toString();
+
+    if (url.startsWith('/api/weather')) {
+      return new Response(
+        JSON.stringify({
+          data: {
+            latitude: 10.82,
+            longitude: 106.63,
+            timezone: 'Asia/Ho_Chi_Minh',
+            current: {
+              temperature: 27,
+              apparentTemperature: 28,
+              humidity: 70,
+              windSpeed: 10,
+              weatherCode: 1,
+              observedAt: '2026-11-29T10:00',
+            },
+            daily: [
+              {
+                date: '2026-11-29',
+                weatherCode: 1,
+                tempMax: 32,
+                tempMin: 24,
+                precipitationProbabilityMax: 10,
+              },
+            ],
+          },
+          updatedAt: '2026-11-29T10:00:00.000Z',
+          source: 'live',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+
+    if (url.startsWith('/api/petrolimex')) {
+      return new Response(
+        JSON.stringify({
+          data: {
+            effectiveFrom: '15:00 26/11/2026',
+            currency: 'VND',
+            unit: 'lít',
+            items: [
+              {
+                code: 'RON95_V',
+                name: 'Xăng E10 RON 95-V',
+                zone1Price: 21050,
+                zone2Price: 21470,
+              },
+            ],
+          },
+          updatedAt: '2026-11-29T10:00:00.000Z',
+          source: 'cache',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+
+    return new Response(
+      JSON.stringify({
+        data: {},
+        updatedAt: '2026-11-29T10:00:00.000Z',
+        source: 'live',
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  });
+}
+
+describe('CornerHudRoot embed mode (Chrome Side Panel)', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    clearWidgetQueryClientCache();
+    mockApiFetch();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    clearWidgetQueryClientCache();
+  });
+
+  it('bỏ BackdropStage và MiniPill, luôn mở toàn khung Side Panel, ẩn nút thu gọn - và giữ PomodoroBar', async () => {
+    const doc = {
+      ...createDashboardFromTemplate('student-study'),
+      hasCompletedOnboarding: true,
+    };
+    window.localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify(doc));
+
+    render(<CornerHudRoot mode="embed" />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('active-widget-count')).toHaveTextContent('4 bật');
+    });
+
+    // Không render nền desktop ngoài và MiniPill
+    expect(screen.queryByTestId('outer-canvas-backdrop')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mini-pill')).not.toBeInTheDocument();
+
+    // Panel luôn mở, full Side Panel, ẩn nút thu gọn '-'
+    const panel = screen.getByTestId('corner-hud-panel');
+    expect(panel).toHaveAttribute('data-mode', 'embed');
+    expect(panel).toHaveAttribute('aria-hidden', 'false');
+    expect(panel).toHaveClass('w-full', 'h-[100dvh]', 'rounded-none', 'border-0');
+    expect(
+      screen.queryByRole('button', { name: /Thu gọn về Mini Pill/i }),
+    ).not.toBeInTheDocument();
+
+    // Alt + D trong chế độ embed không tự đóng panel
+    fireEvent.keyDown(window, { altKey: true, key: 'd', code: 'KeyD' });
+    expect(panel).toHaveAttribute('aria-hidden', 'false');
+
+    // PomodoroBar vẫn ghim ở đáy và các widget vẫn hoạt động đầy đủ
+    expect(screen.getByTestId('pomodoro-bar')).toBeInTheDocument();
+    expect(screen.getByTestId('accordion-widget-w-weather-1')).toBeInTheDocument();
+  });
+
+  it('tự thêm khoảng trống pt-[64px] phía trên Header khi chọn 3 khung mèo ở chế độ embed', async () => {
+    const doc = {
+      ...createDashboardFromTemplate('student-study'),
+      hasCompletedOnboarding: true,
+    };
+    window.localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify(doc));
+
+    render(<CornerHudRoot mode="embed" />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('active-widget-count')).toHaveTextContent('4 bật');
+    });
+
+    const panel = screen.getByTestId('corner-hud-panel');
+    const surface = screen.getByTestId('corner-hud-surface');
+
+    // Khi không dùng khung mèo -> không thêm pt-[64px]
+    expect(panel).toHaveAttribute('data-cat-embed', 'false');
+    expect(surface).not.toHaveClass('pt-[64px]');
+
+    fireEvent.click(screen.getByRole('button', { name: /Tùy biến/i }));
+
+    for (const label of ['Mèo Anh', 'Mèo Ta', '2 Bé Mèo']) {
+      fireEvent.click(screen.getByRole('button', { name: label }));
+      expect(panel).toHaveAttribute('data-cat-embed', 'true');
+      expect(surface).toHaveClass('pt-[64px]');
+    }
+
+    // Chuyển sang khung vector -> trở lại padding chuẩn (không dư khoảng trống trên)
+    fireEvent.click(screen.getByRole('button', { name: 'Cyber HUD' }));
+    expect(panel).toHaveAttribute('data-cat-embed', 'false');
+    expect(surface).not.toHaveClass('pt-[64px]');
+  });
+});

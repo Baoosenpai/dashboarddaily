@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VN Life Dashboard</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        background-color: #09090b;
+        color: #fafafa;
+        font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      }
+
+      #hud-frame {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+        background-color: #09090b;
+      }
+
+      #hud-frame[hidden] {
+        display: none;
+      }
+
+      #status-overlay {
+        box-sizing: border-box;
+        width: 100%;
+        height: 100%;
+        padding: 24px 20px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: 12px;
+        background-color: #09090b;
+      }
+
+      #status-overlay[hidden] {
+        display: none;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 10px;
+        border-radius: 9999px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.05);
+        font-size: 11px;
+        font-weight: 500;
+        color: #d4d4d8;
+      }
+
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 9999px;
+        background-color: #38bdf8;
+      }
+
+      #status-overlay[data-state="error"] .dot {
+        background-color: #f87171;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+        color: #fafafa;
+      }
+
+      p {
+        margin: 0;
+        max-width: 300px;
+        font-size: 12px;
+        line-height: 1.5;
+        color: #a1a1aa;
+      }
+
+      code {
+        max-width: 100%;
+        padding: 3px 8px;
+        border-radius: 6px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(255, 255, 255, 0.04);
+        font-size: 11px;
+        color: #d4d4d8;
+        word-break: break-all;
+      }
+
+      #retry-btn {
+        margin-top: 4px;
+        height: 34px;
+        padding: 0 14px;
+        border-radius: 8px;
+        border: 0;
+        background-color: #38bdf8;
+        color: #09090b;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      #retry-btn:hover:not(:disabled) {
+        opacity: 0.9;
+      }
+
+      #retry-btn:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+
+      #retry-btn[hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="status-overlay" data-state="loading" role="status" aria-live="polite">
+      <span class="badge">
+        <span class="dot" aria-hidden="true"></span>
+        <span>VN Life Dashboard</span>
+      </span>
+      <h1 id="status-title">Đang kết nối Dashboard...</h1>
+      <p id="status-message">
+        Đang tải thanh phụ VN Life Dashboard. Vui lòng đợi trong giây lát.
+      </p>
+      <code id="target-url">http://localhost:3000/embed</code>
+      <button id="retry-btn" type="button" hidden>Thử kết nối lại</button>
+    </div>
+
+    <iframe
+      id="hud-frame"
+      title="VN Life Dashboard"
+      allow="clipboard-write"
+      hidden
+    ></iframe>
+
+    <script src="config.js"></script>
+    <script src="sidepanel.js"></script>
+  </body>
+</html>

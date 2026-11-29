@@ -1,6 +1,6 @@
 import type { NextConfig } from 'next';
 
-const COMMON_SECURITY_HEADERS = [
+const BASE_SECURITY_HEADERS = [
   {
     key: 'X-Content-Type-Options',
     value: 'nosniff',
@@ -13,10 +13,6 @@ const COMMON_SECURITY_HEADERS = [
     key: 'Permissions-Policy',
     value: 'camera=(), microphone=(), geolocation=()',
   },
-  {
-    key: 'X-Frame-Options',
-    value: 'DENY',
-  },
   ...(process.env.NODE_ENV === 'production'
     ? [
         {
@@ -27,12 +23,20 @@ const COMMON_SECURITY_HEADERS = [
     : []),
 ];
 
+const COMMON_SECURITY_HEADERS = [
+  ...BASE_SECURITY_HEADERS,
+  {
+    key: 'X-Frame-Options',
+    value: 'DENY',
+  },
+];
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   async headers() {
     return [
       {
-        source: '/(.*)',
+        source: '/((?!embed(?:/|$)).*)',
         headers: COMMON_SECURITY_HEADERS,
       },
       {
@@ -44,6 +48,14 @@ const nextConfig: NextConfig = {
             value: "default-src 'none'; frame-ancestors 'none'",
           },
         ],
+      },
+      {
+        source: '/embed',
+        headers: BASE_SECURITY_HEADERS,
+      },
+      {
+        source: '/embed/:path*',
+        headers: BASE_SECURITY_HEADERS,
       },
     ];
   },

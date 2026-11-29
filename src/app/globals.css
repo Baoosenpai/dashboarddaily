@@ -112,6 +112,18 @@ dialog::backdrop {
     0 12px 32px rgba(0, 0, 0, 0.38);
 }
 
+.glass-panel[data-mode="embed"] {
+  border-radius: 0;
+  border-width: 0;
+  box-shadow: none;
+}
+
+.glass-panel[data-mode="embed"] .glass-panel-surface {
+  border-radius: 0;
+  border-width: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
 /* Modern 4px slim range slider */
 input[type="range"] {
   -webkit-appearance: none;

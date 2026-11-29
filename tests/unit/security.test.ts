@@ -377,7 +377,15 @@ describe('Security hardening verification', () => {
 
   it('configures HTTP security headers and unique CSP script nonces', async () => {
     const headerRules = await nextConfig.headers?.();
-    expect(headerRules?.length).toBeGreaterThanOrEqual(2);
+    expect(headerRules?.length).toBeGreaterThanOrEqual(3);
+
+    const nonEmbedSource = headerRules?.[0]?.source ?? '';
+    expect(nonEmbedSource).toContain('(?!embed');
+    const nonEmbedRegex = new RegExp(`^${nonEmbedSource}$`);
+    expect(nonEmbedRegex.test('/')).toBe(true);
+    expect(nonEmbedRegex.test('/api/gold')).toBe(true);
+    expect(nonEmbedRegex.test('/embed')).toBe(false);
+    expect(nonEmbedRegex.test('/embed/nested')).toBe(false);
 
     const rootHeaders = new Map(
       headerRules?.[0]?.headers.map((h) => [h.key.toLowerCase(), h.value]),
@@ -393,17 +401,37 @@ describe('Security hardening verification', () => {
     expect(apiHeaders.get('content-security-policy')).toBe(
       "default-src 'none'; frame-ancestors 'none'",
     );
+    expect(apiHeaders.get('x-frame-options')).toBe('DENY');
+
+    const embedRule = headerRules?.find((r) => r.source === '/embed');
+    expect(embedRule).toBeDefined();
+    const embedHeaders = new Map(
+      embedRule?.headers.map((h) => [h.key.toLowerCase(), h.value]),
+    );
+    expect(embedHeaders.get('x-frame-options')).toBeUndefined();
+    expect(embedHeaders.get('x-content-type-options')).toBe('nosniff');
 
     const res1 = proxy(new NextRequest('http://localhost/'));
     const res2 = proxy(new NextRequest('http://localhost/'));
+    const resEmbed = proxy(new NextRequest('http://localhost/embed'));
+    const resEmbeddedOther = proxy(new NextRequest('http://localhost/embedded-other'));
     const csp1 = res1.headers.get('content-security-policy') ?? '';
     const csp2 = res2.headers.get('content-security-policy') ?? '';
+    const cspEmbed = resEmbed.headers.get('content-security-policy') ?? '';
+    const cspEmbeddedOther =
+      resEmbeddedOther.headers.get('content-security-policy') ?? '';
 
     expect(csp1).toContain("script-src 'self' 'nonce-");
     expect(csp1).toContain("'strict-dynamic'");
     expect(csp1).toContain("frame-ancestors 'none'");
+    expect(csp1).not.toContain('chrome-extension://*');
     expect(csp1).toContain("object-src 'none'");
     expect(csp1).not.toBe(csp2);
+
+    // /embed allows framing only from same origin or chrome-extension://*, while sibling routes remain locked
+    expect(cspEmbed).toContain("frame-ancestors 'self' chrome-extension://*");
+    expect(cspEmbed).not.toContain("frame-ancestors 'none'");
+    expect(cspEmbeddedOther).toContain("frame-ancestors 'none'");
 
     // Non-production must omit Strict-Transport-Security
     expect(rootHeaders.get('strict-transport-security')).toBeUndefined();
@@ -419,12 +447,71 @@ describe('Security hardening verification', () => {
     const prodApiHeaders = new Map(
       prodHeaderRules?.[1]?.headers.map((h) => [h.key.toLowerCase(), h.value]),
     );
+    const prodEmbedRule = prodHeaderRules?.find((r) => r.source === '/embed');
+    const prodEmbedHeaders = new Map(
+      prodEmbedRule?.headers.map((h) => [h.key.toLowerCase(), h.value]),
+    );
     expect(prodRootHeaders.get('strict-transport-security')).toBe(
       'max-age=31536000; includeSubDomains',
     );
     expect(prodApiHeaders.get('strict-transport-security')).toBe(
       'max-age=31536000; includeSubDomains',
     );
+    expect(prodEmbedHeaders.get('strict-transport-security')).toBe(
+      'max-age=31536000; includeSubDomains',
+    );
+    expect(prodEmbedHeaders.get('x-frame-options')).toBeUndefined();
+  });
+
+  it('validates Manifest V3 Chrome Extension least-privilege permissions, real PNG icons, and MV3 CSP compliance', () => {
+    const extRoot = path.resolve(process.cwd(), 'extension');
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(extRoot, 'manifest.json'), 'utf8'),
+    ) as {
+      manifest_version: number;
+      permissions: string[];
+      host_permissions?: string[];
+      background?: { service_worker?: string };
+      side_panel?: { default_path?: string };
+      action?: { default_popup?: string };
+      icons?: Record<string, string>;
+      commands?: Record<string, { suggested_key?: Record<string, string> }>;
+    };
+
+    expect(manifest.manifest_version).toBe(3);
+    expect(manifest.permissions).toEqual(['sidePanel']);
+    expect(manifest.host_permissions).toBeUndefined();
+    expect(manifest.action?.default_popup).toBeUndefined();
+    expect(manifest.background?.service_worker).toBe('background.js');
+    expect(manifest.side_panel?.default_path).toBe('sidepanel.html');
+    expect(manifest.commands?._execute_action?.suggested_key).toEqual({
+      default: 'Alt+D',
+      mac: 'Alt+D',
+    });
+
+    for (const expectedSize of [16, 48, 128]) {
+      const relPath = manifest.icons?.[String(expectedSize)];
+      expect(relPath).toBeTruthy();
+      const buf = fs.readFileSync(path.join(extRoot, relPath!));
+      expect(buf.subarray(0, 8)).toEqual(
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      );
+      expect(buf.readUInt32BE(16)).toBe(expectedSize);
+      expect(buf.readUInt32BE(20)).toBe(expectedSize);
+    }
+
+    const backgroundJs = fs.readFileSync(path.join(extRoot, 'background.js'), 'utf8');
+    expect(backgroundJs).toContain('openPanelOnActionClick: true');
+    expect(backgroundJs).not.toContain('openPanelOnActionIconClick');
+
+    const sidepanelHtml = fs.readFileSync(
+      path.join(extRoot, 'sidepanel.html'),
+      'utf8',
+    );
+    expect(sidepanelHtml).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/i);
+    expect(sidepanelHtml).not.toMatch(/\son[a-z]+\s*=/i);
+    expect(sidepanelHtml).toContain('config.js');
+    expect(sidepanelHtml).toContain('sidepanel.js');
   });
 
   it('extracts client IP safely based on VERCEL and TRUST_PROXY environment flags', () => {

@@ -7,6 +7,7 @@ import { isSafeRasterDataUrl } from '@/lib/security/validators';
 export interface PanelBackdropProps {
   bgMode: AppearanceBgMode;
   wallpaperUrl: string | null;
+  isEmbed?: boolean;
 }
 
 const DEFAULT_WALLPAPER_URL = '/wallpaper-sunset.svg';
@@ -36,7 +37,11 @@ function WallpaperImageLayer({ resolvedUrl }: { resolvedUrl: string }) {
   );
 }
 
-export function PanelBackdrop({ bgMode, wallpaperUrl }: PanelBackdropProps) {
+export function PanelBackdrop({
+  bgMode,
+  wallpaperUrl,
+  isEmbed = false,
+}: PanelBackdropProps) {
   const safeCustomUrl =
     wallpaperUrl && isSafeRasterDataUrl(wallpaperUrl) ? wallpaperUrl : null;
   const resolvedWallpaper = safeCustomUrl ?? DEFAULT_WALLPAPER_URL;
@@ -46,7 +51,9 @@ export function PanelBackdrop({ bgMode, wallpaperUrl }: PanelBackdropProps) {
       aria-hidden="true"
       data-testid="backdrop-stage"
       data-bg-mode={bgMode}
-      className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-2xl select-none"
+      className={`pointer-events-none absolute inset-0 z-0 overflow-hidden select-none ${
+        isEmbed ? 'rounded-none' : 'rounded-2xl'
+      }`}
     >
       {bgMode === 'wallpaper' ? (
         <>

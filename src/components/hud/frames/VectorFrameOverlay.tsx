@@ -9,9 +9,16 @@ export type VectorFrameVariant = Extract<
 
 export function VectorFrameOverlay({
   variant,
+  isEmbed = false,
 }: {
   variant: VectorFrameVariant;
+  isEmbed?: boolean;
 }) {
+  const topOffset = isEmbed ? 'top-0' : '-top-2';
+  const bottomOffset = isEmbed ? 'bottom-0' : '-bottom-1';
+  const cyberTopOffset = isEmbed ? 'top-0' : '-top-1.5';
+  const cyberBottomOffset = isEmbed ? 'bottom-0' : '-bottom-1.5';
+
   if (variant === 'silver-rose') {
     return (
       <>
@@ -22,7 +29,7 @@ export function VectorFrameOverlay({
           fill="none"
           preserveAspectRatio="none"
           aria-hidden="true"
-          className="pointer-events-none absolute -top-2 inset-x-0 h-[52px] w-full"
+          className={`pointer-events-none absolute ${topOffset} inset-x-0 h-[52px] w-full`}
         >
           <path
             d="M4 34C6 14 14 8 34 8h76M428 34c-2-20-10-26-30-26h-76"
@@ -56,7 +63,7 @@ export function VectorFrameOverlay({
           fill="none"
           preserveAspectRatio="none"
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-1 inset-x-0 h-[32px] w-full"
+          className={`pointer-events-none absolute ${bottomOffset} inset-x-0 h-[32px] w-full`}
         >
           <path
             d="M6 10c0 12 8 18 24 18h64M426 10c0 12-8 18-24 18h-64"
@@ -81,7 +88,7 @@ export function VectorFrameOverlay({
           fill="none"
           preserveAspectRatio="none"
           aria-hidden="true"
-          className="pointer-events-none absolute -top-1.5 inset-x-0 h-[40px] w-full text-[var(--accent)]"
+          className={`pointer-events-none absolute ${cyberTopOffset} inset-x-0 h-[40px] w-full text-[var(--accent)]`}
         >
           <path
             d="M3 28V12L13 3h58M429 28V12L419 3h-58"
@@ -111,7 +118,7 @@ export function VectorFrameOverlay({
           fill="none"
           preserveAspectRatio="none"
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-1.5 inset-x-0 h-[34px] w-full text-[var(--accent)]"
+          className={`pointer-events-none absolute ${cyberBottomOffset} inset-x-0 h-[34px] w-full text-[var(--accent)]`}
         >
           <path
             d="M3 6v14l10 9h48M429 6v14l-10 9h-48"
@@ -141,7 +148,7 @@ export function VectorFrameOverlay({
         fill="none"
         preserveAspectRatio="none"
         aria-hidden="true"
-        className="pointer-events-none absolute -top-2 inset-x-0 h-[56px] w-full"
+        className={`pointer-events-none absolute ${topOffset} inset-x-0 h-[56px] w-full`}
       >
         <path
           d="M428 24c-24-12-52-18-88-16-14 1-28 5-40 12"
@@ -165,7 +172,7 @@ export function VectorFrameOverlay({
         fill="none"
         preserveAspectRatio="none"
         aria-hidden="true"
-        className="pointer-events-none absolute -bottom-1.5 inset-x-0 h-[42px] w-full"
+        className={`pointer-events-none absolute ${cyberBottomOffset} inset-x-0 h-[42px] w-full`}
       >
         <path
           d="M4 22c20 10 44 14 74 12"

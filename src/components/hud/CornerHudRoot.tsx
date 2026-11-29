@@ -36,8 +36,11 @@ import {
   WeatherConfigSchema,
 } from '@/lib/schemas/widgets';
 
+export type HudDisplayMode = 'standalone' | 'embed';
+
 export interface CornerHudRootProps {
   defaultOpen?: boolean;
+  mode?: HudDisplayMode;
 }
 
 function isEditableShortcutTarget(target: EventTarget | null): boolean {
@@ -56,7 +59,11 @@ function isEditableShortcutTarget(target: EventTarget | null): boolean {
   );
 }
 
-export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
+export function CornerHudRoot({
+  defaultOpen = true,
+  mode = 'standalone',
+}: CornerHudRootProps) {
+  const isEmbed = mode === 'embed';
   const {
     document,
     appearance,
@@ -134,8 +141,9 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
     onComplete: logPomodoroFocusSession,
   });
 
-  // Global Alt + D keyboard shortcut (ignored while typing/editing in form fields)
+  // Global Alt + D keyboard shortcut (ignored in embed mode or while typing/editing in form fields)
   useEffect(() => {
+    if (isEmbed) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (isEditableShortcutTarget(event.target)) {
         return;
@@ -152,7 +160,7 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [isEmbed]);
 
   // Periodic clock for exam countdown summary (hydrated safely post-mount)
   useEffect(() => {
@@ -316,16 +324,24 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
     [appearance],
   );
 
+  const effectivePanelOpen = isEmbed ? true : panelOpen;
+
   return (
     <main
       aria-label="VN Corner HUD"
+      data-mode={mode}
       style={cssVars}
-      className="relative min-h-dvh w-full overflow-x-clip"
+      className={
+        isEmbed
+          ? 'relative h-dvh w-full overflow-hidden bg-[#09090b]'
+          : 'relative min-h-dvh w-full overflow-x-clip'
+      }
     >
-      <BackdropStage />
+      {!isEmbed ? <BackdropStage /> : null}
 
       <CornerHudPanel
-        open={panelOpen}
+        mode={mode}
+        open={effectivePanelOpen}
         document={document}
         appearance={appearance}
         wallpaperUrl={effectiveWallpaperUrl}
@@ -393,14 +409,16 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
         onOpenExportImport={() => setExportImportOpen(true)}
       />
 
-      <MiniPill
-        panelOpen={panelOpen}
-        temperatureText={pillTempText}
-        fuelText={pillFuelText}
-        tertiaryText={pillTertiaryText}
-        focusText={pomodoro.isRunning ? pomodoro.formattedTime : null}
-        onTogglePanel={() => setPanelOpen((prev) => !prev)}
-      />
+      {!isEmbed ? (
+        <MiniPill
+          panelOpen={panelOpen}
+          temperatureText={pillTempText}
+          fuelText={pillFuelText}
+          tertiaryText={pillTertiaryText}
+          focusText={pomodoro.isRunning ? pomodoro.formattedTime : null}
+          onTogglePanel={() => setPanelOpen((prev) => !prev)}
+        />
+      ) : null}
 
       <WallpaperCropperModal
         open={Boolean(cropperSourceUrl)}

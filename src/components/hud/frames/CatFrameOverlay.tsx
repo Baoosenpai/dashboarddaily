@@ -13,6 +13,8 @@ interface CatFrameSpec {
   alt: string;
   widthClass: string;
   offsetClass: string;
+  embedSizeClass: string;
+  embedOffsetClass: string;
   accentStroke: string;
   pawFill: string;
   dualPaws?: boolean;
@@ -24,6 +26,8 @@ const CAT_FRAME_SPECS: Record<CatFrameVariant, CatFrameSpec> = {
     alt: 'Khung trang trí Mèo Anh Lông Ngắn',
     widthClass: 'w-[185px]',
     offsetClass: 'left-1/2 -translate-x-1/2 translate-y-[calc(-100%+16px)]',
+    embedSizeClass: 'h-[74px] w-auto',
+    embedOffsetClass: 'top-[4px] left-1/2 -translate-x-1/2',
     accentStroke: 'rgba(212, 212, 216, 0.5)',
     pawFill: 'rgba(251, 191, 36, 0.45)',
   },
@@ -32,6 +36,8 @@ const CAT_FRAME_SPECS: Record<CatFrameVariant, CatFrameSpec> = {
     alt: 'Khung trang trí Mèo Ta mướp',
     widthClass: 'w-[185px]',
     offsetClass: 'left-1/2 -translate-x-1/2 translate-y-[calc(-100%+14px)]',
+    embedSizeClass: 'h-[64px] w-auto',
+    embedOffsetClass: 'top-[4px] left-1/2 -translate-x-1/2',
     accentStroke: 'rgba(251, 191, 36, 0.45)',
     pawFill: 'rgba(244, 244, 245, 0.4)',
   },
@@ -40,6 +46,8 @@ const CAT_FRAME_SPECS: Record<CatFrameVariant, CatFrameSpec> = {
     alt: 'Khung trang trí 2 bé mèo béo',
     widthClass: 'w-[215px]',
     offsetClass: 'left-1/2 -translate-x-1/2 translate-y-[calc(-100%+16px)]',
+    embedSizeClass: 'h-[76px] w-auto',
+    embedOffsetClass: 'top-[2px] left-1/2 -translate-x-1/2',
     accentStroke: 'rgba(251, 191, 36, 0.52)',
     pawFill: 'rgba(251, 191, 36, 0.48)',
     dualPaws: true,
@@ -105,15 +113,19 @@ function CatSvgFallback({
 function CatPhotoTopper({
   variant,
   spec,
+  isEmbed,
 }: {
   variant: CatFrameVariant;
   spec: CatFrameSpec;
+  isEmbed: boolean;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
 
   return (
     <div
-      className={`pointer-events-none absolute top-0 ${spec.offsetClass} flex justify-center`}
+      className={`pointer-events-none absolute flex justify-center ${
+        isEmbed ? spec.embedOffsetClass : `top-0 ${spec.offsetClass}`
+      }`}
     >
       {imgFailed ? (
         <CatSvgFallback variant={variant} stroke={spec.accentStroke} />
@@ -126,39 +138,56 @@ function CatPhotoTopper({
           draggable={false}
           decoding="async"
           onError={() => setImgFailed(true)}
-          className={`${spec.widthClass} h-auto select-none object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.5)]`}
+          className={`${
+            isEmbed ? spec.embedSizeClass : `${spec.widthClass} h-auto`
+          } select-none object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.5)]`}
         />
       )}
     </div>
   );
 }
 
-export function CatFrameOverlay({ variant }: { variant: CatFrameVariant }) {
+export function CatFrameOverlay({
+  variant,
+  isEmbed = false,
+}: {
+  variant: CatFrameVariant;
+  isEmbed?: boolean;
+}) {
   const spec = CAT_FRAME_SPECS[variant];
+  const tlRadius = isEmbed ? 'rounded-none' : 'rounded-tl-2xl';
+  const trRadius = isEmbed ? 'rounded-none' : 'rounded-tr-2xl';
+  const blRadius = isEmbed ? 'rounded-none' : 'rounded-bl-2xl';
+  const brRadius = isEmbed ? 'rounded-none' : 'rounded-br-2xl';
 
   return (
     <>
-      <CatPhotoTopper key={variant} variant={variant} spec={spec} />
+      <CatPhotoTopper
+        key={variant}
+        variant={variant}
+        spec={spec}
+        isEmbed={isEmbed}
+      />
 
       {/* Crisp metallic/amber corner accents */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute top-0 left-0 h-5 w-5 rounded-tl-2xl border-t border-l"
+        className={`pointer-events-none absolute top-0 left-0 h-5 w-5 ${tlRadius} border-t border-l`}
         style={{ borderColor: spec.accentStroke }}
       />
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute top-0 right-0 h-5 w-5 rounded-tr-2xl border-t border-r"
+        className={`pointer-events-none absolute top-0 right-0 h-5 w-5 ${trRadius} border-t border-r`}
         style={{ borderColor: spec.accentStroke }}
       />
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-0 left-0 h-5 w-5 rounded-bl-2xl border-b border-l"
+        className={`pointer-events-none absolute bottom-0 left-0 h-5 w-5 ${blRadius} border-b border-l`}
         style={{ borderColor: spec.accentStroke }}
       />
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute right-0 bottom-0 h-5 w-5 rounded-br-2xl border-r border-b"
+        className={`pointer-events-none absolute right-0 bottom-0 h-5 w-5 ${brRadius} border-r border-b`}
         style={{ borderColor: spec.accentStroke }}
       />
 
