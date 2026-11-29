@@ -262,6 +262,29 @@ describe('Glassy Corner HUD (432px)', () => {
     editableDiv.remove();
   });
 
+  it('đóng/mở Corner Panel đúng với Option + D trên macOS (key: ∂, code: KeyD) và bộ gõ tiếng Việt', async () => {
+    seedOnboardedItLife();
+    render(<CornerHudRoot />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('active-widget-count')).toHaveTextContent('6 bật');
+    });
+
+    const panel = screen.getByTestId('corner-hud-panel');
+    const miniPill = screen.getByTestId('mini-pill');
+    expect(panel).toHaveAttribute('aria-hidden', 'false');
+
+    // Nhấn Option + D trên macOS (trả về key: '∂' kèm code: 'KeyD') -> thu gọn thanh
+    fireEvent.keyDown(window, { altKey: true, key: '∂', code: 'KeyD' });
+    expect(panel).toHaveAttribute('aria-hidden', 'true');
+    expect(miniPill).toHaveAttribute('aria-expanded', 'false');
+
+    // Nhấn lại Option + D -> mở lại thanh
+    fireEvent.keyDown(window, { altKey: true, key: '∂', code: 'KeyD' });
+    expect(panel).toHaveAttribute('aria-hidden', 'false');
+    expect(miniPill).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('hiển thị màn hình Onboarding khi localStorage trống, khóa Thời tiết mặc định, ẩn Linh kiện PC và lưu lựa chọn', async () => {
     render(<CornerHudRoot />);
 

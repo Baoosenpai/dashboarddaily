@@ -144,7 +144,7 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
         event.altKey &&
         !event.ctrlKey &&
         !event.metaKey &&
-        event.key.toLowerCase() === 'd'
+        (event.code === 'KeyD' || event.key.toLowerCase() === 'd')
       ) {
         event.preventDefault();
         setPanelOpen((prev) => !prev);
