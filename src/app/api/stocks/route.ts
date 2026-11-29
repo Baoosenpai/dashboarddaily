@@ -12,6 +12,7 @@ import {
 import {
   FORCE_REFRESH_COOLDOWN_MS,
   apiErrorResponse,
+  cdnCacheHeaders,
   enforceApiRateLimit,
 } from '@/lib/security/api-guards';
 import {
@@ -142,11 +143,19 @@ export async function GET(
     );
   }
 
-  return NextResponse.json({
-    data: payload,
-    updatedAt: new Date(oldestTimestampMs).toISOString(),
-    source,
-    ...(anyStale ? { stale: true } : {}),
-    ...(warnings.length > 0 ? { warning: warnings.join(' ') } : {}),
-  });
+  return NextResponse.json(
+    {
+      data: payload,
+      updatedAt: new Date(oldestTimestampMs).toISOString(),
+      source,
+      ...(anyStale ? { stale: true } : {}),
+      ...(warnings.length > 0 ? { warning: warnings.join(' ') } : {}),
+    },
+    {
+      headers: cdnCacheHeaders(600, {
+        forceRefresh: requestedRefresh,
+        stale: anyStale,
+      }),
+    },
+  );
 }

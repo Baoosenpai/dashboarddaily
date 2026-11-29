@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createDashboardFromTemplate } from '@/lib/domain/templates';
 import { resolveDashboardAppearance } from '@/lib/hud/appearance';
+import {
+  compressCustomFrameFile,
+  validateRasterImageFile,
+} from '@/lib/hud/image-processor';
 import { getWidgetDefinition } from '@/lib/registry/widget-registry';
 import {
   MAX_WALLPAPER_STORAGE_CHARS,
@@ -37,7 +41,8 @@ const BREAKPOINT_COLS: Record<Breakpoint, number> = {
 };
 
 const BREAKPOINTS: readonly Breakpoint[] = ['lg', 'md', 'sm', 'xs', 'xxs'];
-const SAVE_DEBOUNCE_MS = 250;
+const SAVE_DEBOUNCE_MS = 300;
+const UNDO_NOTICE_TIMEOUT_MS = 5000;
 
 function createInstanceId(type: WidgetType): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -59,9 +64,27 @@ export function useDashboard() {
   >(null);
 
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingDocRef = useRef<DashboardDocument | null>(null);
   const undoSnapshotRef = useRef<DashboardDocument | null>(null);
   const docRef = useRef<DashboardDocument | null>(null);
+
+  const pushNotice = useCallback(
+    (nextNotice: DashboardNotice | null, autoDismissMs?: number) => {
+      if (noticeTimerRef.current !== null) {
+        clearTimeout(noticeTimerRef.current);
+        noticeTimerRef.current = null;
+      }
+      setNotice(nextNotice);
+      if (nextNotice && autoDismissMs && autoDismissMs > 0) {
+        noticeTimerRef.current = setTimeout(() => {
+          noticeTimerRef.current = null;
+          setNotice(null);
+        }, autoDismissMs);
+      }
+    },
+    [],
+  );
 
   const flushPendingSave = useCallback(() => {
     if (saveTimerRef.current !== null) {
@@ -159,13 +182,17 @@ export function useDashboard() {
     return () => {
       active = false;
       window.removeEventListener('beforeunload', handleBeforeUnload);
+      if (noticeTimerRef.current !== null) {
+        clearTimeout(noticeTimerRef.current);
+        noticeTimerRef.current = null;
+      }
       flushPendingSave();
     };
   }, [flushPendingSave]);
 
   const dismissNotice = useCallback(() => {
-    setNotice(null);
-  }, []);
+    pushNotice(null);
+  }, [pushNotice]);
 
   const appearance = useMemo(
     () => resolveDashboardAppearance(document),
@@ -271,6 +298,121 @@ export function useDashboard() {
     setSessionWallpaperDataUrl(null);
     updateAppearance({ customWallpaperDataUrl: null }, true);
   }, [updateAppearance]);
+
+  const applyCroppedWallpaper = useCallback(
+    (dataUrl: string, scrim: number) => {
+      if (!isSafeRasterDataUrl(dataUrl) || dataUrl.length > MAX_WALLPAPER_STORAGE_CHARS) {
+        pushNotice({
+          message: 'Ảnh nền sau khi cắt không hợp lệ hoặc vượt dung lượng cho phép.',
+          tone: 'error',
+        });
+        return;
+      }
+      setSessionWallpaperDataUrl(null);
+      updateAppearance(
+        {
+          bgMode: 'wallpaper',
+          customWallpaperDataUrl: dataUrl,
+          wallpaperScrim: Math.max(0.2, Math.min(0.8, scrim)),
+        },
+        true,
+      );
+      pushNotice(
+        {
+          message: 'Đã cắt & cập nhật ảnh nền riêng.',
+          tone: 'info',
+        },
+        UNDO_NOTICE_TIMEOUT_MS,
+      );
+    },
+    [updateAppearance, pushNotice],
+  );
+
+  const validateAndPrepareWallpaperCrop = useCallback(
+    async (file: File): Promise<string | null> => {
+      const check = await validateRasterImageFile(file, MAX_WALLPAPER_FILE_BYTES);
+      if (!check.ok) {
+        pushNotice({
+          message: check.error,
+          tone: 'error',
+        });
+        return null;
+      }
+      return URL.createObjectURL(file);
+    },
+    [pushNotice],
+  );
+
+  const uploadCustomFrameFile = useCallback(
+    async (file: File) => {
+      const result = await compressCustomFrameFile(file);
+      if (!result.ok) {
+        pushNotice({
+          message: result.error,
+          tone: 'error',
+        });
+        return;
+      }
+      updateAppearance(
+        {
+          frameId: 'custom',
+          customFrameDataUrl: result.dataUrl,
+        },
+        true,
+      );
+      pushNotice(
+        {
+          message: 'Đã tải và nén khung trang trí riêng.',
+          tone: 'info',
+        },
+        UNDO_NOTICE_TIMEOUT_MS,
+      );
+    },
+    [updateAppearance, pushNotice],
+  );
+
+  const applyAppearancePreset = useCallback(
+    (patch: Partial<DashboardAppearance>, presetLabel: string) => {
+      updateAppearance(patch, true);
+      pushNotice(
+        {
+          message: `Đã áp dụng preset "${presetLabel}".`,
+          tone: 'info',
+        },
+        UNDO_NOTICE_TIMEOUT_MS,
+      );
+    },
+    [updateAppearance, pushNotice],
+  );
+
+  const hideWidget = useCallback(
+    (instanceId: string) => {
+      const current = docRef.current;
+      if (!current) return;
+      const target = current.widgets[instanceId];
+      if (!target) return;
+
+      undoSnapshotRef.current = current;
+      const resolved = resolveDashboardAppearance(current);
+      if (resolved.hiddenWidgetIds.includes(instanceId)) {
+        return;
+      }
+
+      const nextHidden = [...resolved.hiddenWidgetIds, instanceId];
+      updateAppearance({ hiddenWidgetIds: nextHidden }, true);
+
+      const def = getWidgetDefinition(target.type);
+      pushNotice(
+        {
+          message: `Đã ẩn widget "${target.title ?? def.title}".`,
+          tone: 'info',
+          canUndo: true,
+        },
+        UNDO_NOTICE_TIMEOUT_MS,
+      );
+    },
+    [updateAppearance, pushNotice],
+  );
 
   const moveWidgetOrder = useCallback(
     (instanceId: string, direction: 'up' | 'down') => {
@@ -634,11 +776,11 @@ export function useDashboard() {
       },
       true,
     );
-    setNotice({
+    pushNotice({
       message: 'Đã hoàn tác thay đổi gần nhất.',
       tone: 'info',
     });
-  }, [commitDocument]);
+  }, [commitDocument, pushNotice]);
 
   return {
     document,
@@ -650,14 +792,19 @@ export function useDashboard() {
     undoLastAction,
     addWidget,
     removeWidget,
+    hideWidget,
     updateWidgetConfig,
     resetWidgetConfig,
     applyTemplate,
     completeOnboarding,
     importDocument,
     updateAppearance,
+    applyAppearancePreset,
     setCustomWallpaperFile,
+    validateAndPrepareWallpaperCrop,
+    applyCroppedWallpaper,
     clearCustomWallpaper,
+    uploadCustomFrameFile,
     moveWidgetOrder,
     toggleWidgetVisibility,
   };

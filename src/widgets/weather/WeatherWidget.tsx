@@ -15,7 +15,10 @@ import {
   Wind,
 } from 'lucide-react';
 import { useWidgetShell } from '@/components/grid/WidgetShell';
-import { useWidgetQuery } from '@/hooks/useWidgetQuery';
+import {
+  WIDGET_REFRESH_INTERVALS_MS,
+  useWidgetQuery,
+} from '@/hooks/useWidgetQuery';
 import type { WeatherIconKey } from '@/lib/domain/contracts';
 import { describeWmoCodeVi, VN_CITY_PRESETS } from '@/lib/domain/weather-presets';
 import type { WidgetComponentProps } from '@/lib/registry/types';
@@ -89,6 +92,7 @@ export function WeatherWidget({
   const { data, meta, error, isLoading, refetch } = useWidgetQuery<WeatherPayload>({
     url: queryUrl,
     enabled: hasValidLocation,
+    refreshIntervalMs: WIDGET_REFRESH_INTERVALS_MS.weather,
   });
 
   useEffect(() => {

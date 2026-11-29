@@ -37,14 +37,43 @@ export const AppearanceBgModeSchema = z.enum([
 ]);
 export type AppearanceBgMode = z.infer<typeof AppearanceBgModeSchema>;
 
-export const AppearanceAccentColorSchema = z.enum([
-  '#38bdf8',
-  '#34d399',
-  '#fbbf24',
-  '#fb7185',
-  '#f4f4f5',
-]);
+export const AppearanceAccentColorSchema = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/, 'Mã màu nhấn phải là hex #RRGGBB hợp lệ.');
 export type AppearanceAccentColor = z.infer<typeof AppearanceAccentColorSchema>;
+
+export const HudFrameIdSchema = z.enum([
+  'none',
+  'cat-bsh',
+  'cat-tabby',
+  'cat-duo',
+  'silver-rose',
+  'cyber-hud',
+  'sakura-dusk',
+  'custom',
+]);
+export type HudFrameId = z.infer<typeof HudFrameIdSchema>;
+
+export const CustomFramePlacementSchema = z.enum([
+  'topOverlay',
+  'bottomOverlay',
+  'fullOverlay',
+]);
+export type CustomFramePlacement = z.infer<typeof CustomFramePlacementSchema>;
+
+export const AmbientEffectIdSchema = z.enum([
+  'none',
+  'starlight',
+  'petals',
+  'shimmer',
+]);
+export type AmbientEffectId = z.infer<typeof AmbientEffectIdSchema>;
+
+export const HudFontPresetSchema = z.enum(['sans', 'mono', 'rounded']);
+export type HudFontPreset = z.infer<typeof HudFontPresetSchema>;
+
+export const HudDensitySchema = z.enum(['compact', 'comfortable']);
+export type HudDensity = z.infer<typeof HudDensitySchema>;
 
 export const DashboardAppearanceSchema = z.object({
   bgMode: AppearanceBgModeSchema.default('wallpaper'),
@@ -57,9 +86,27 @@ export const DashboardAppearanceSchema = z.object({
     })
     .nullable()
     .default(null),
+  wallpaperScrim: z.number().min(0.2).max(0.8).default(0.42),
   glassAlpha: z.number().min(0.45).max(0.92).default(0.72),
-  glassBlur: z.number().min(8).max(36).default(26),
+  glassBlur: z.number().min(8).max(36).default(18),
   accentColor: AppearanceAccentColorSchema.default('#38bdf8'),
+  frameId: HudFrameIdSchema.default('none'),
+  customFrameDataUrl: z
+    .string()
+    .max(MAX_WALLPAPER_STORAGE_CHARS)
+    .refine((val) => isSafeRasterDataUrl(val), {
+      message:
+        'Ảnh khung phải là Data URL ảnh raster hợp lệ (PNG, JPG, WebP, GIF hoặc AVIF).',
+    })
+    .nullable()
+    .default(null),
+  customFramePlacement: CustomFramePlacementSchema.default('topOverlay'),
+  ambientEffect: AmbientEffectIdSchema.default('none'),
+  batterySaver: z.boolean().default(false),
+  headerGreeting: z.string().max(48).default(''),
+  showHeaderGreeting: z.boolean().default(true),
+  fontPreset: HudFontPresetSchema.default('sans'),
+  density: HudDensitySchema.default('comfortable'),
   widgetOrder: z.array(z.string().min(1)).default([]),
   hiddenWidgetIds: z.array(z.string().min(1)).default([]),
 });
@@ -68,9 +115,19 @@ export type DashboardAppearance = z.infer<typeof DashboardAppearanceSchema>;
 export const DEFAULT_DASHBOARD_APPEARANCE: DashboardAppearance = {
   bgMode: 'wallpaper',
   customWallpaperDataUrl: null,
+  wallpaperScrim: 0.42,
   glassAlpha: 0.72,
-  glassBlur: 26,
+  glassBlur: 18,
   accentColor: '#38bdf8',
+  frameId: 'none',
+  customFrameDataUrl: null,
+  customFramePlacement: 'topOverlay',
+  ambientEffect: 'none',
+  batterySaver: false,
+  headerGreeting: '',
+  showHeaderGreeting: true,
+  fontPreset: 'sans',
+  density: 'comfortable',
   widgetOrder: [],
   hiddenWidgetIds: [],
 };

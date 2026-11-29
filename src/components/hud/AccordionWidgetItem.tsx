@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  memo,
   useCallback,
   useMemo,
   useRef,
@@ -8,10 +9,11 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  ArrowLeft,
   ChevronDown,
+  EyeOff,
   RefreshCw,
   SlidersHorizontal,
-  X,
 } from 'lucide-react';
 import { WidgetErrorBoundary } from '@/components/grid/WidgetErrorBoundary';
 import {
@@ -20,6 +22,7 @@ import {
   type WidgetIconName,
   type WidgetShellContextValue,
 } from '@/components/grid/WidgetShell';
+import type { HudDensity } from '@/lib/schemas/dashboard';
 
 export interface AccordionWidgetItemProps {
   instanceId: string;
@@ -27,23 +30,27 @@ export interface AccordionWidgetItemProps {
   iconName: WidgetIconName;
   summaryText: string;
   isExpanded: boolean;
+  density?: HudDensity;
   supportsRefresh?: boolean;
   supportsSettings?: boolean;
-  onToggleExpand: () => void;
-  onRemove: () => void;
-  onResetConfig?: () => void;
+  onToggleExpand: ((instanceId: string) => void) | (() => void);
+  onHide?: ((instanceId: string) => void) | (() => void);
+  onRemove?: ((instanceId: string) => void) | (() => void);
+  onResetConfig?: ((instanceId: string) => void) | (() => void);
   children: ReactNode;
 }
 
-export function AccordionWidgetItem({
+function AccordionWidgetItemBase({
   instanceId,
   title,
   iconName,
   summaryText,
   isExpanded,
+  density = 'comfortable',
   supportsRefresh = false,
   supportsSettings = true,
   onToggleExpand,
+  onHide,
   onRemove,
   onResetConfig,
   children,
@@ -67,6 +74,26 @@ export function AccordionWidgetItem({
     }
   }, [isRefreshing]);
 
+  const handleToggleClick = useCallback(() => {
+    if (isExpanded) {
+      setSettingsOpen(false);
+    }
+    onToggleExpand(instanceId);
+  }, [isExpanded, onToggleExpand, instanceId]);
+
+  const handleHideClick = useCallback(() => {
+    setSettingsOpen(false);
+    if (onHide) {
+      onHide(instanceId);
+      return;
+    }
+    onRemove?.(instanceId);
+  }, [onHide, onRemove, instanceId]);
+
+  const handleResetClick = useCallback(() => {
+    onResetConfig?.(instanceId);
+  }, [onResetConfig, instanceId]);
+
   const contextValue = useMemo<WidgetShellContextValue>(
     () => ({
       settingsOpen,
@@ -77,6 +104,7 @@ export function AccordionWidgetItem({
   );
 
   const bodyId = `hud-widget-body-${instanceId}`;
+  const isCompact = density === 'compact';
 
   return (
     <article
@@ -87,12 +115,16 @@ export function AccordionWidgetItem({
           : 'border-white/10 bg-transparent'
       }`}
     >
-      <div className="flex items-center gap-1.5 px-3.5 py-2.5">
+      <div
+        className={`flex items-center gap-1.5 ${
+          isCompact ? 'px-3 py-1.5' : 'px-3.5 py-2.5'
+        }`}
+      >
         <button
           type="button"
           aria-expanded={isExpanded}
           aria-controls={bodyId}
-          onClick={onToggleExpand}
+          onClick={handleToggleClick}
           className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md py-0.5 text-left transition-[transform,color] duration-[150ms] active:scale-[0.98] [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
         >
           <span className="flex min-w-0 items-center gap-2">
@@ -127,48 +159,48 @@ export function AccordionWidgetItem({
 
         {isExpanded ? (
           <div className="flex shrink-0 items-center gap-0.5 border-l border-white/12 pl-1.5">
-            {supportsRefresh ? (
+            {settingsOpen ? (
               <button
                 type="button"
-                onClick={() => void handleRefresh()}
-                disabled={isRefreshing}
-                aria-label={`Làm mới ${title}`}
-                title="Làm mới dữ liệu"
-                className="inline-flex h-6 w-6 items-center justify-center rounded text-zinc-400 transition-[transform,background-color,color] duration-[150ms] active:scale-[0.97] disabled:opacity-50 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
+                onClick={() => setSettingsOpen(false)}
+                aria-label={`Xong cài đặt ${title}`}
+                className="inline-flex h-6 items-center gap-1 rounded border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 text-[11px] font-medium text-white transition-[transform,background-color] duration-[150ms] active:scale-[0.97]"
               >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`}
-                  strokeWidth={1.5}
-                />
+                <ArrowLeft className="h-3 w-3" strokeWidth={1.75} />
+                <span>Xong</span>
               </button>
-            ) : null}
+            ) : (
+              <>
+                {supportsRefresh ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleRefresh()}
+                    disabled={isRefreshing}
+                    aria-label={`Làm mới ${title}`}
+                    title="Làm mới dữ liệu"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded text-zinc-400 transition-[transform,background-color,color] duration-[150ms] active:scale-[0.97] disabled:opacity-50 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`}
+                      strokeWidth={1.5}
+                    />
+                  </button>
+                ) : null}
 
-            {supportsSettings ? (
-              <button
-                type="button"
-                onClick={() => setSettingsOpen((prev) => !prev)}
-                aria-label={`Cài đặt ${title}`}
-                aria-pressed={settingsOpen}
-                title={settingsOpen ? 'Đóng cài đặt' : 'Cài đặt widget'}
-                className={`inline-flex h-6 w-6 items-center justify-center rounded transition-[transform,background-color,color] duration-[150ms] active:scale-[0.97] ${
-                  settingsOpen
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                    : 'text-zinc-400 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white'
-                }`}
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} />
-              </button>
-            ) : null}
-
-            <button
-              type="button"
-              onClick={onRemove}
-              aria-label={`Xóa ${title}`}
-              title="Xóa widget"
-              className="inline-flex h-6 w-6 items-center justify-center rounded text-zinc-400 transition-[transform,background-color,color] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-red-950/60 [@media(hover:hover)_and_(pointer:fine)]:hover:text-red-400"
-            >
-              <X className="h-3.5 w-3.5" strokeWidth={1.5} />
-            </button>
+                {supportsSettings ? (
+                  <button
+                    type="button"
+                    onClick={() => setSettingsOpen(true)}
+                    aria-label={`Cài đặt ${title}`}
+                    aria-pressed={false}
+                    title="Cài đặt widget"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded text-zinc-400 transition-[transform,background-color,color] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  </button>
+                ) : null}
+              </>
+            )}
           </div>
         ) : null}
       </div>
@@ -184,17 +216,36 @@ export function AccordionWidgetItem({
       >
         <div className="min-h-0 overflow-hidden">
           <div
-            className={`hud-motion @container min-w-0 px-3.5 pb-3.5 pt-0.5 transition-opacity duration-[180ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
-              isExpanded ? 'opacity-100' : 'opacity-0'
-            }`}
+            className={`hud-motion @container min-w-0 transition-opacity duration-[180ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
+              isCompact ? 'px-3 pb-2.5 pt-0.5' : 'px-3.5 pb-3.5 pt-0.5'
+            } ${isExpanded ? 'opacity-100' : 'opacity-0'}`}
           >
             <WidgetErrorBoundary
               widgetTitle={title}
-              onResetConfig={onResetConfig}
+              onResetConfig={onResetConfig ? handleResetClick : undefined}
             >
               <WidgetShellContext.Provider value={contextValue}>
                 {children}
               </WidgetShellContext.Provider>
+
+              {settingsOpen ? (
+                <div
+                  data-testid={`widget-settings-footer-${instanceId}`}
+                  className="mt-3 flex items-center justify-between gap-2 border-t border-white/10 pt-2.5"
+                >
+                  <span className="text-[11px] text-zinc-400">
+                    Bật lại bất kỳ lúc nào trong Tùy biến
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleHideClick}
+                    className="inline-flex h-7 items-center gap-1 rounded-md border border-white/12 bg-white/[0.04] px-2.5 text-xs font-medium text-zinc-300 transition-[transform,background-color,color,border-color] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:border-red-500/40 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-red-950/50 [@media(hover:hover)_and_(pointer:fine)]:hover:text-red-300"
+                  >
+                    <EyeOff className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    <span>Ẩn widget này</span>
+                  </button>
+                </div>
+              ) : null}
             </WidgetErrorBoundary>
           </div>
         </div>
@@ -202,3 +253,5 @@ export function AccordionWidgetItem({
     </article>
   );
 }
+
+export const AccordionWidgetItem = memo(AccordionWidgetItemBase);

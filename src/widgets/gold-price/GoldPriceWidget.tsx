@@ -3,7 +3,10 @@
 import { useEffect, useMemo } from 'react';
 import { AlertCircle, RotateCcw } from 'lucide-react';
 import { useWidgetShell } from '@/components/grid/WidgetShell';
-import { useWidgetQuery } from '@/hooks/useWidgetQuery';
+import {
+  WIDGET_REFRESH_INTERVALS_MS,
+  useWidgetQuery,
+} from '@/hooks/useWidgetQuery';
 import { formatMillionPerChi } from '@/lib/hud/summaries';
 import type { WidgetComponentProps } from '@/lib/registry/types';
 import type { GoldBrandId, GoldPayload } from '@/lib/schemas/api';
@@ -43,6 +46,7 @@ export function GoldPriceWidget({
 
   const { data, meta, error, isLoading, refetch } = useWidgetQuery<GoldPayload>({
     url: '/api/gold',
+    refreshIntervalMs: WIDGET_REFRESH_INTERVALS_MS.gold,
   });
 
   useEffect(() => {

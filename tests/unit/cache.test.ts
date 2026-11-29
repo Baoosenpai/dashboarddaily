@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   MemoryTtlCache,
+  goldCache,
   pcPriceCache,
   petrolimexCache,
+  stockCache,
   weatherCache,
 } from '@/lib/cache/ttl-cache';
+import { SEED_GOLD_SNAPSHOT } from '@/lib/scrapers/gold';
+import { SEED_PETROLIMEX_SNAPSHOT } from '@/lib/scrapers/petrolimex';
 
 describe('MemoryTtlCache (LRU + fresh/stale windows)', () => {
   it('distinguishes fresh, stale, and completely expired entries', () => {
@@ -106,5 +110,123 @@ describe('MemoryTtlCache (LRU + fresh/stale windows)', () => {
     expect(globalObj.__weatherCache).toBe(weatherCache);
     expect(globalObj.__petrolimexCache).toBe(petrolimexCache);
     expect(globalObj.__pcPriceCache).toBe(pcPriceCache);
+  });
+
+  it('enforces synchronized server TTLs including 2-hour TTL & 7-day stale window for petrolimexCache', () => {
+    const MIN = 60 * 1000;
+    const HOUR = 60 * MIN;
+    const DAY = 24 * HOUR;
+    const baseNow = 1_700_000_000_000;
+
+    try {
+      petrolimexCache.clear();
+      goldCache.clear();
+      stockCache.clear();
+      weatherCache.clear();
+      pcPriceCache.clear();
+
+      // petrolimexCache: 2 hours TTL, 7 days stale window
+      petrolimexCache.set('petrol-ttl', SEED_PETROLIMEX_SNAPSHOT, { now: baseNow });
+      expect(
+        petrolimexCache.getEntry('petrol-ttl', baseNow + 30 * MIN)?.fresh,
+      ).toBe(true);
+      expect(
+        petrolimexCache.getEntry('petrol-ttl', baseNow + 2 * HOUR - 1)?.fresh,
+      ).toBe(true);
+      expect(
+        petrolimexCache.getEntry('petrol-ttl', baseNow + 2 * HOUR)?.fresh,
+      ).toBe(false);
+      expect(
+        petrolimexCache.getEntry('petrol-ttl', baseNow + 2 * HOUR + 7 * DAY - 1)
+          ?.fresh,
+      ).toBe(false);
+      expect(
+        petrolimexCache.getEntry('petrol-ttl', baseNow + 2 * HOUR + 7 * DAY),
+      ).toBeNull();
+
+      // stockCache (10m), weatherCache (15m), goldCache (15m), pcPriceCache (60m)
+      stockCache.set(
+        'FPT.VN',
+        {
+          symbol: 'FPT',
+          yahooSymbol: 'FPT.VN',
+          shortName: 'FPT',
+          currency: 'VND',
+          price: 130000,
+          previousClose: 129000,
+          change: 1000,
+          changePercent: 0.78,
+        },
+        { now: baseNow },
+      );
+      expect(stockCache.getEntry('FPT.VN', baseNow + 10 * MIN - 1)?.fresh).toBe(
+        true,
+      );
+      expect(stockCache.getEntry('FPT.VN', baseNow + 10 * MIN)?.fresh).toBe(
+        false,
+      );
+
+      goldCache.set('gold-ttl', SEED_GOLD_SNAPSHOT, { now: baseNow });
+      expect(goldCache.getEntry('gold-ttl', baseNow + 15 * MIN - 1)?.fresh).toBe(
+        true,
+      );
+      expect(goldCache.getEntry('gold-ttl', baseNow + 15 * MIN)?.fresh).toBe(
+        false,
+      );
+
+      weatherCache.set(
+        '21.03,105.85,days=3',
+        {
+          latitude: 21.03,
+          longitude: 105.85,
+          timezone: 'Asia/Ho_Chi_Minh',
+          current: {
+            temperature: 25,
+            apparentTemperature: 26,
+            humidity: 70,
+            windSpeed: 10,
+            weatherCode: 1,
+            observedAt: '2026-11-29T15:00',
+          },
+          daily: [],
+        },
+        { now: baseNow },
+      );
+      expect(
+        weatherCache.getEntry('21.03,105.85,days=3', baseNow + 15 * MIN - 1)
+          ?.fresh,
+      ).toBe(true);
+      expect(
+        weatherCache.getEntry('21.03,105.85,days=3', baseNow + 15 * MIN)?.fresh,
+      ).toBe(false);
+
+      pcPriceCache.set(
+        'https://gearvn.com/item',
+        {
+          url: 'https://gearvn.com/item',
+          shop: 'gearvn.com',
+          productTitle: 'SSD',
+          price: 1500000,
+          currency: 'VND',
+          inStock: true,
+          extractionMethod: 'json-ld',
+        },
+        { now: baseNow },
+      );
+      expect(
+        pcPriceCache.getEntry('https://gearvn.com/item', baseNow + 60 * MIN - 1)
+          ?.fresh,
+      ).toBe(true);
+      expect(
+        pcPriceCache.getEntry('https://gearvn.com/item', baseNow + 60 * MIN)
+          ?.fresh,
+      ).toBe(false);
+    } finally {
+      petrolimexCache.clear();
+      goldCache.clear();
+      stockCache.clear();
+      weatherCache.clear();
+      pcPriceCache.clear();
+    }
   });
 });

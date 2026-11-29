@@ -3,7 +3,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AlertCircle, Plus, RotateCcw, X } from 'lucide-react';
 import { useWidgetShell } from '@/components/grid/WidgetShell';
-import { useWidgetQuery } from '@/hooks/useWidgetQuery';
+import {
+  WIDGET_REFRESH_INTERVALS_MS,
+  useWidgetQuery,
+} from '@/hooks/useWidgetQuery';
 import type { WidgetComponentProps } from '@/lib/registry/types';
 import type { StockQuoteItem, StocksPayload } from '@/lib/schemas/api';
 import {
@@ -69,6 +72,7 @@ export function StockWatchlistWidget({
     useWidgetQuery<StocksPayload>({
       url: queryUrl,
       enabled: Boolean(queryUrl),
+      refreshIntervalMs: WIDGET_REFRESH_INTERVALS_MS.stocks,
     });
 
   useEffect(() => {

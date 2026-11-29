@@ -77,7 +77,9 @@ export function extractRon95Price(
   payload: PetrolimexPayload | null,
   region: 1 | 2,
 ): number | null {
-  if (!payload || payload.items.length === 0) return null;
+  if (!payload || !Array.isArray(payload.items) || payload.items.length === 0) {
+    return null;
+  }
   const preferred =
     payload.items.find(
       (item) =>
@@ -110,7 +112,7 @@ export function formatGoldDomesticSummary(
   gold: GoldPayload | null | undefined,
   selectedBrand: GoldPriceConfig['selectedBrand'] = 'all',
 ): string {
-  if (!gold || gold.brands.length === 0) {
+  if (!gold || !Array.isArray(gold.brands) || gold.brands.length === 0) {
     return 'Vàng -- tr/chỉ';
   }
 
@@ -119,7 +121,8 @@ export function formatGoldDomesticSummary(
 
   for (const brandId of preferredOrder) {
     const brand = gold.brands.find((b) => b.brandId === brandId);
-    const primaryRow = brand?.items.find(
+    const items = Array.isArray(brand?.items) ? brand.items : [];
+    const primaryRow = items.find(
       (item) => (item.sellPrice ?? item.buyPrice) !== null,
     );
     const price = primaryRow?.sellPrice ?? primaryRow?.buyPrice ?? null;
@@ -135,7 +138,7 @@ export function formatGoldWorldSummary(
   gold: GoldPayload | null | undefined,
   compact = false,
 ): string {
-  if (!gold) return 'XAU --';
+  if (!gold?.world || typeof gold.world.priceUsd !== 'number') return 'XAU --';
   const usd = new Intl.NumberFormat('en-US', {
     maximumFractionDigits: 0,
   }).format(gold.world.priceUsd);
@@ -154,7 +157,7 @@ export function formatStockWatchlistSummary(
   configuredSymbols: readonly string[],
 ): string {
   const firstSym = configuredSymbols[0] ?? '^VNINDEX';
-  if (!stocks || stocks.items.length === 0) {
+  if (!stocks || !Array.isArray(stocks.items) || stocks.items.length === 0) {
     return firstSym;
   }
   const matched =
@@ -171,10 +174,11 @@ export function getWidgetSummaryText(
     case 'weather': {
       const parsed = WeatherConfigSchema.safeParse(instance.config);
       const unit = parsed.success ? parsed.data.unit : 'celsius';
-      if (!telemetry.weather) {
+      const temp = telemetry.weather?.current?.temperature;
+      if (typeof temp !== 'number' || Number.isNaN(temp)) {
         return unit === 'fahrenheit' ? '--°F' : '--°C';
       }
-      return formatTempSummary(telemetry.weather.current.temperature, unit);
+      return formatTempSummary(temp, unit);
     }
 
     case 'exam-countdown': {

@@ -39,12 +39,18 @@ function createExamId(): string {
 export function ExamCountdownWidget({
   instanceId,
   config,
+  isExpanded = true,
   onConfigChange,
 }: WidgetComponentProps<ExamCountdownConfig>) {
   const shell = useWidgetShell();
   const settingsOpen = shell?.settingsOpen ?? false;
 
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [isTabVisible, setIsTabVisible] = useState<boolean>(() =>
+    typeof document === 'undefined'
+      ? true
+      : document.visibilityState === 'visible',
+  );
   const [showAddForm, setShowAddForm] = useState(false);
 
   const [titleInput, setTitleInput] = useState('');
@@ -57,11 +63,33 @@ export function ExamCountdownWidget({
   const dateRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const handleVisibility = () => {
+      const visible = document.visibilityState === 'visible';
+      setIsTabVisible(visible);
+      if (visible && isExpanded) {
+        setNowMs(Date.now());
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [isExpanded]);
+
+  useEffect(() => {
+    if (!isExpanded || !isTabVisible) {
+      return;
+    }
+    const initTimer = setTimeout(() => {
+      setNowMs(Date.now());
+    }, 0);
     const timer = setInterval(() => {
       setNowMs(Date.now());
     }, 1000);
-    return () => clearInterval(timer);
-  }, []);
+    return () => {
+      clearTimeout(initTimer);
+      clearInterval(timer);
+    };
+  }, [isExpanded, isTabVisible]);
 
   const { upcoming, past } = useMemo(() => {
     const snaps = config.exams.map((exam) => computeExamCountdown(exam, nowMs));

@@ -5,6 +5,7 @@ import type { WidgetType } from '@/lib/schemas/widgets';
 export interface WidgetComponentProps<TConfig> {
   instanceId: string;
   config: TConfig;
+  isExpanded?: boolean;
   onConfigChange: (next: TConfig) => void;
 }
 

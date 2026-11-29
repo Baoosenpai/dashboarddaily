@@ -26,6 +26,7 @@ export function MiniPill({
       aria-expanded={panelOpen}
       aria-controls="corner-hud-panel"
       onClick={onTogglePanel}
+      style={{ fontFamily: 'var(--hud-font)' }}
       className="glass-pill hud-motion fixed right-3 bottom-3 z-40 inline-flex max-w-[calc(100vw-24px)] items-center gap-2 rounded-full px-3.5 py-2 text-xs text-white transition-[transform,border-color] duration-[180ms] ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] sm:right-5 sm:bottom-4 [@media(hover:hover)_and_(pointer:fine)]:hover:border-[var(--accent-border)]"
     >
       <span className="tabular-nums truncate font-medium">

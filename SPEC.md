@@ -28,23 +28,32 @@ Xây dựng web dashboard dữ liệu đời thực dạng **Glassy Corner HUD (
 
 ### 1.2 Tiêu chí nghiệm thu (Measurable Acceptance Criteria)
 - **AC-1 (Glassy Corner HUD 432px, Mini Pill & Phím tắt):**
-  - Toàn màn hình là nền sạch hỗ trợ 3 chế độ (`wallpaper`, `acrylic`, `midnight`), chỉ giữ duy nhất gợi ý phím tắt nhỏ ở góc dưới trái (`Alt + D đóng/mở nhanh`), không có khối chữ giới thiệu thừa.
-  - Viên thuốc nổi **Mini Pill** luôn neo góc dưới phải, hiển thị 1 dòng dữ liệu sống thu gọn (`Nhiệt độ hiện tại · Xăng E10 · Vàng XAU (hoặc Lịch thi gần nhất)` + `Đồng hồ Focus` chỉ hiện khi timer đang chạy).
-  - Bấm Mini Pill hoặc nhấn `Alt + D` trượt mở/đóng thanh **Corner Panel** (`w-[calc(100vw-24px)] sm:w-[432px]`) mượt mà (`cubic-bezier(0.23, 1, 0.32, 1)`, `220ms`). Phím tắt `Alt + D` tự động bỏ qua khi `event.target` là `INPUT`, `TEXTAREA`, `SELECT` hoặc `isContentEditable`.
-  - Header Corner Panel hiển thị ngày giờ hiện tại (`tabular-nums`, khởi tạo `null` -> `--:--` trước khi mount để tránh Hydration Mismatch), số widget đang bật, nút **Tùy biến**, nút **Mở/Thu gọn tất cả thẻ**, và nút **Thu gọn về Mini Pill (`-`)**.
-- **AC-2 (Khay Tùy biến trực tiếp, Onboarding lần đầu & Lưu trữ an toàn):**
+  - Vùng nền ngoài cùng giữ sạch sẽ tối giản (`#09090b`) + duy nhất gợi ý phím tắt nhỏ ở góc dưới trái (`Alt + D đóng/mở nhanh`) để tương thích 100% Chrome Side Panel; 3 chế độ nền (`wallpaper`, `acrylic`, `midnight`) và ảnh nền tùy chỉnh phủ trực tiếp bên trong thanh `432px` kèm lớp phủ tối Scrim (`20%–80%`).
+  - Viên thuốc nổi **Mini Pill** luôn neo góc dưới phải, hiển thị 1 dòng dữ liệu sống thu gọn (`Nhiệt độ hiện tại · Xăng E10 · Vàng nội địa (hoặc Lịch thi gần nhất)` + `Đồng hồ Focus` chỉ hiện khi timer đang chạy).
+  - Bấm Mini Pill hoặc nhấn `Alt + D` trượt mở/đóng thanh **Corner Panel** (`w-[calc(100vw-24px)] sm:w-[432px]`, vỏ ngoài `overflow-visible` để khung mèo/SVG vắt mép trên tự nhiên, lớp nền kính bên trong `overflow-hidden rounded-2xl`) mượt mà (`cubic-bezier(0.23, 1, 0.32, 1)`, `220ms`). Phím tắt `Alt + D` tự động bỏ qua khi `event.target` là `INPUT`, `TEXTAREA`, `SELECT` hoặc `isContentEditable`.
+  - Header Corner Panel hiển thị lời chào/trạng thái tùy chỉnh (có công tắc ẩn/hiện), ngày giờ hiện tại (`tabular-nums`, khởi tạo `null` -> `--:--` trước khi mount để tránh Hydration Mismatch), số widget đang bật, nút **Tùy biến**, nút **Mở/Thu gọn tất cả thẻ**, và nút **Thu gọn về Mini Pill (`-`)**.
+- **AC-2 (Khay Tùy biến, Hệ thống Khung Discord-style, Trình cắt nền, Onboarding & Lưu trữ an toàn):**
   - **Onboarding lần đầu (`hasCompletedOnboarding`):** Thêm `hasCompletedOnboarding?: boolean` vào `DashboardDocument` (mặc định `false` khi `localStorage` trống, tự coi là `true` nếu đã có dữ liệu cũ trong `localStorage`). Khi `hasCompletedOnboarding === false`, hiển thị màn hình chọn nhanh gọn ngay bên trong thanh 432px: mặc định bật sẵn (không tắt) **Đồng hồ + Thời tiết**, giữ nguyên thanh **Pomodoro Focus** ở đáy, cho phép tích chọn `gold-price`, `petrolimex`, `stock-watchlist`, `exam-countdown`, `evn-calculator`, `personal-metrics`.
   - **Tạm ẩn `pc-price-tracker`:** Không hiển thị trong Onboarding, ẩn khỏi danh sách mặc định (`it-life` template & `AddWidgetDrawer`), nhưng giữ nguyên mã nguồn & đăng ký trong `WidgetRegistry` để tương thích ngược và kích hoạt ở giai đoạn sau.
-  - Khay Tùy biến trượt mở bên trong panel (không che nền): chọn nền (`Hoàng hôn`, `Dark Acrylic`, `Xanh đêm`), nút tải ảnh riêng (`<input type="file" accept="image/*">`), 2 slider trực tiếp (`Độ đặc kính` 45%–92%, `Độ mờ Blur` 8px–36px), 5 chấm chọn màu nhấn (`#38bdf8`, `#34d399`, `#fbbf24`, `#fb7185`, `#f4f4f5`) cập nhật `--accent`, `--accent-soft`, `--accent-border` realtime.
-  - Sắp xếp & Ẩn/Hiện Widget: checkbox bật/tắt (`hiddenWidgetIds`) + nút `↑` / `↓` đổi thứ tự dọc (`widgetOrder`), kèm nút **Thêm widget**, **Mẫu nhanh (Templates)** và **Xuất / Nhập JSON**.
-  - Lưu `appearance` vào `DashboardDocument` (`schemaVersion: 1`, tương thích ngược với dữ liệu cũ); `customWallpaperDataUrl` giới hạn dung lượng an toàn khi lưu `localStorage` (`<= 350.000` ký tự), nếu ảnh quá lớn chỉ giữ trong state phiên hiện tại kèm thông báo gọn.
-- **AC-3 (Accordion Widgets, Pomodoro Focus & Error Isolation):**
-  - Danh sách widget xếp dọc dạng Accordion cuộn mượt (`.thin-scroll`, `overscroll-behavior: contain`): mỗi thẻ hiển thị 1 dòng tóm tắt sắc nét (`Icon + Tên + 1 chỉ số quan trọng nhất` bằng `tabular-nums`); bấm tiêu đề bung nội dung tương tác đầy đủ của widget và bọc `WidgetErrorBoundary` riêng cho từng thẻ.
+  - **Hệ thống 6 Mẫu Khung + Custom Frame (`src/components/hud/frames/`):**
+    - 3 khung ảnh mèo cắt tách nền trong `public/frames/` (`cat-bsh`, `cat-tabby`, `cat-duo`) nằm vắt trên mép trên thanh (`185–215px`, rơi về SVG fallback nếu ảnh lỗi) kèm viền mảnh & dấu chân SVG góc dưới.
+    - 3 khung SVG vector (`silver-rose`, `cyber-hud`, `sakura-dusk`, tách `topCap`/`bottomCap`, `< 6 KB`).
+    - Chế độ `none` và `custom` (tải PNG/WebP nền trong suốt cho vị trí `topOverlay`/`bottomOverlay`/`fullOverlay`, kiểm tra 12-byte magic bytes, nén Canvas về chiều ngang `<= 460px`).
+  - **Hiệu ứng bên trong siêu nhẹ (`AmbientEffectLayer.tsx`):** `none`, `starlight` (12 chấm sao), `petals` (7 cánh hoa SVG trôi dọc 2 cạnh), `shimmer` (ánh quét viền 8s) chỉ animate `transform`/`opacity` (`<= 14` DOM nodes), tự tạm dừng khi `visibilityState === 'hidden'`, thu gọn về Mini Pill, bật `batterySaver`, hoặc `prefers-reduced-motion: reduce`.
+  - **4 tính năng cá nhân hóa & Trình cắt nền mini (`WallpaperCropperModal.tsx`):**
+    - 4 Vibe Presets 1 chạm (`Liquid Glass`, `Win 11 Acrylic`, `Mèo Cozy`, `Dev Mono`).
+    - Lời chào/tên riêng trên Header (`headerGreeting` + `showHeaderGreeting`).
+    - 3 kiểu font (`sans`, `mono`, `rounded`), 2 mật độ (`compact`, `comfortable`), và `<input type="color">` tự do bên cạnh 5 màu nhấn mẫu.
+    - Trình cắt & căn nền tỷ lệ dọc `432px` (kéo X/Y, Zoom `1x–2.5x`, Scrim `20%–80%`), xuất Canvas `480×860px` WebP/JPEG `< 150 KB` để lưu bền vững vào `localStorage`.
+  - **Sửa lỗi UX xóa nhầm widget (`AccordionWidgetItem.tsx`):** Bỏ hẳn nút `✕` khỏi tiêu đề thẻ widget; khi mở cài đặt widget thanh đầu đổi sang nút `← Xong`, nút **"Ẩn widget này"** nằm ở đáy phần cài đặt kèm thông báo Hoàn tác (Undo) tự đóng sau 5 giây.
+  - Sắp xếp & Ẩn/Hiện Widget, Thêm widget, Mẫu nhanh (Templates) và Xuất/Nhập JSON; slider cập nhật CSS trực tiếp mượt 60fps và debounce lưu `localStorage` `300ms`.
+- **AC-3 (Accordion Widgets, Pomodoro Focus & Tối ưu hiệu năng):**
+  - Danh sách widget xếp dọc dạng Accordion cuộn mượt (`.thin-scroll`, `overscroll-behavior: contain`): bọc `AccordionWidgetItem` bằng `React.memo` với callbacks ổn định để nhịp đếm 1s của PomodoroBar không re-render các thẻ widget; `glassBlur` mặc định `18px` và chỉ áp `backdrop-filter` ở vỏ ngoài `CornerHudPanel` + `MiniPill`; `ExamCountdownWidget` chỉ chạy ticker `1000ms` khi `isExpanded && visibilityState === 'visible'`.
   - Thanh **Pomodoro Focus** ghim cố định ở đáy panel: nút `-` / `+` chỉnh thời gian (`5–60` phút, bước `5` phút), đồng hồ đếm ngược `MM:SS` (`tabular-nums`), nút **Đặt lại**, và nút **Focus / Tạm dừng**.
   - Giữ nguyên `WidgetRegistry` (đầy đủ 8 widget, trong đó `pc-price-tracker` gắn cờ ẩn khỏi catalog mặc định) và `DashboardRepository` + `LocalStorageAdapter` + `supabase/schema.sql`.
-- **AC-4 (Backend Proxy, TTL Cache & Stale Fallback):**
+- **AC-4 (Backend Proxy, TTL Cache, Auto-Refresh & Edge CDN Cache):**
   - Toàn bộ route `/api/weather`, `/api/petrolimex`, `/api/gold`, `/api/stocks`, `/api/pc-price` trả về chuẩn `{ data, updatedAt, source, stale? }` hoặc `{ error: { code, message } }`.
-  - Outbound fetch có `AbortSignal.timeout(8000)`, In-Memory LRU + TTL Cache gắn `globalThis` (`weather`: 15m, `petrolimex`: 30m, `gold`: 15m, `stocks`: 10m, `pc-price`: 60m), SSRF guard chặn private/loopback/link-local/metadata IP, Petrolimex (`webgia.com` + `petrolimex.com.vn`) + seed fallback, Gold (`webgia.com` XAU/USD + Bảo Tín Mạnh Hải + Bảo Tín Minh Châu + SJC, dự phòng `baotinmanhhai.vn`) + stale/seed fallback, Stocks (Yahoo Finance Chart API v8, hỗ trợ `.VN` và quốc tế, tối đa 3 mã) + stale fallback, PC Price `422 BLOCKED_OR_DYNAMIC`.
+  - Outbound fetch có `AbortSignal.timeout(8000)`, In-Memory LRU + TTL Cache gắn `globalThis` (`weather`: 15m, `petrolimex`: 2h, `gold`: 15m, `stocks`: 10m, `pc-price`: 60m), SSRF guard + DNS pinning, Rate Limiter, Vercel Edge `Cache-Control: public, s-maxage=..., stale-while-revalidate=...` khi không có `?refresh=1` (`/api/weather` 900, `/api/gold` 900, `/api/stocks` 600, `/api/petrolimex` 7200), và client `useWidgetQuery` tự làm mới ngầm theo chu kỳ khi `visibilityState === 'visible'`.
 - **AC-5 (8 Widget nghiệp vụ Việt Nam & Export/Import JSON + Templates):**
   - Bao gồm 6 widget ban đầu (`weather`, `exam-countdown`, `petrolimex` ưu tiên tóm tắt `E10 RON95`, `evn-calculator` 5 bậc từ `01/11/2026`, `personal-metrics`, `pc-price-tracker` tạm ẩn mặc định) và 2 widget mới: `gold-price` (tóm tắt XAU/USD + % thay đổi, bung 3 thương hiệu Bảo Tín Mạnh Hải / Bảo Tín Minh Châu / SJC) và `stock-watchlist` (tối đa 3 mã, preset `^VNINDEX`, `FPT`, `VCB`, `HPG`, `VNM`, `MWG`, `TCB`), 2 templates mẫu (`student-study`, `it-life`) và Export/Import JSON (`<= 512 KB`).
 - **AC-6 (Restrained Glass UI & Kiểm thử chất lượng):**
@@ -78,6 +87,7 @@ export const ApiErrorCodeSchema = z.enum([
   'PARSE_FAILED',
   'BLOCKED_OR_DYNAMIC',
   'PAYLOAD_TOO_LARGE',
+  'RATE_LIMITED',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 
@@ -393,14 +403,59 @@ export const WidgetInstanceSchema = z.object({
 });
 export type WidgetInstance = z.infer<typeof WidgetInstanceSchema>;
 
+export const HudFrameIdSchema = z.enum([
+  'none',
+  'cat-bsh',
+  'cat-tabby',
+  'cat-duo',
+  'silver-rose',
+  'cyber-hud',
+  'sakura-dusk',
+  'custom',
+]);
+export type HudFrameId = z.infer<typeof HudFrameIdSchema>;
+
+export const CustomFramePlacementSchema = z.enum([
+  'topOverlay',
+  'bottomOverlay',
+  'fullOverlay',
+]);
+export type CustomFramePlacement = z.infer<typeof CustomFramePlacementSchema>;
+
+export const AmbientEffectIdSchema = z.enum([
+  'none',
+  'starlight',
+  'petals',
+  'shimmer',
+]);
+export type AmbientEffectId = z.infer<typeof AmbientEffectIdSchema>;
+
+export const HudFontPresetSchema = z.enum(['sans', 'mono', 'rounded']);
+export type HudFontPreset = z.infer<typeof HudFontPresetSchema>;
+
+export const HudDensitySchema = z.enum(['compact', 'comfortable']);
+export type HudDensity = z.infer<typeof HudDensitySchema>;
+
+export const AppearanceAccentColorSchema = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/);
+
 export const DashboardAppearanceSchema = z.object({
   bgMode: z.enum(['wallpaper', 'acrylic', 'midnight']).default('wallpaper'),
   customWallpaperDataUrl: z.string().max(350_000).nullable().default(null),
+  wallpaperScrim: z.number().min(0.2).max(0.8).default(0.42),
   glassAlpha: z.number().min(0.45).max(0.92).default(0.72),
-  glassBlur: z.number().min(8).max(36).default(26),
-  accentColor: z
-    .enum(['#38bdf8', '#34d399', '#fbbf24', '#fb7185', '#f4f4f5'])
-    .default('#38bdf8'),
+  glassBlur: z.number().min(8).max(36).default(18),
+  accentColor: AppearanceAccentColorSchema.default('#38bdf8'),
+  frameId: HudFrameIdSchema.default('none'),
+  customFrameDataUrl: z.string().max(350_000).nullable().default(null),
+  customFramePlacement: CustomFramePlacementSchema.default('topOverlay'),
+  ambientEffect: AmbientEffectIdSchema.default('none'),
+  batterySaver: z.boolean().default(false),
+  headerGreeting: z.string().max(48).default(''),
+  showHeaderGreeting: z.boolean().default(true),
+  fontPreset: HudFontPresetSchema.default('sans'),
+  density: HudDensitySchema.default('comfortable'),
   widgetOrder: z.array(z.string().min(1)).default([]),
   hiddenWidgetIds: z.array(z.string().min(1)).default([]),
 });
@@ -437,6 +492,7 @@ import type { WidgetType } from '@/lib/schemas/widgets';
 export interface WidgetComponentProps<TConfig> {
   instanceId: string;
   config: TConfig;
+  isExpanded?: boolean;
   onConfigChange: (next: TConfig) => void;
 }
 
@@ -680,3 +736,21 @@ export interface ImportValidationResult {
   - Yêu cầu: Bổ sung `https://webgia.com/gia-xang-dau/petrolimex/` cho Vùng 1 & Vùng 2 (đọc chuẩn `Xăng E10 RON 95-V`, `Xăng E10 RON 95-III`, `Xăng E5 RON 92-II`, `DO 0,001S-V`, `DO 0,05S-II`, `Dầu hỏa 2-K`); dòng tóm tắt ưu tiên `E10 RON95 · ... đ`; Mini Pill hiển thị `Nhiệt độ · Xăng E10 · Vàng XAU (hoặc Lịch thi) · Focus timer`.
 - [ ] **Task C6: Mở rộng Unit & UI Tests và nghiệm thu 4 lệnh kiểm tra**
   - Files: `tests/unit/scrapers.test.ts`, `tests/unit/storage.test.ts`, `tests/unit/export-import.test.ts`, `tests/ui/registry.test.ts`, `tests/ui/corner-hud.test.tsx`
+
+---
+
+## 6. Upgrade v2 (Discord-style Frames, Ambient Effects, Panel Cropper, Personalization & Performance)
+
+- **D1 (Schemas, Appearance & Edge CDN Cache):**
+  - Mở rộng `DashboardAppearanceSchema` tương thích ngược hoàn toàn (`frameId`, `customFrameDataUrl`, `customFramePlacement`, `ambientEffect`, `batterySaver`, `wallpaperScrim`, `headerGreeting`, `showHeaderGreeting`, `fontPreset`, `density`, `accentColor` mở rộng `#rrggbb` + `glassBlur` mặc định `18px`).
+  - Thêm header `Cache-Control: public, s-maxage=..., stale-while-revalidate=...` khi không có `?refresh=1` trên `/api/weather` (`900`), `/api/gold` (`900`), `/api/stocks` (`600`), `/api/petrolimex` (`7200`) và `no-store` khi có `?refresh=1` hoặc fallback lỗi.
+- **D2 (6 Mẫu Khung + Custom PNG/WebP Frame & Hiệu ứng bên trong):**
+  - Vỏ ngoài `CornerHudPanel` dùng `overflow-visible`, lớp nền kính bên trong dùng `overflow-hidden rounded-2xl`.
+  - `src/components/hud/frames/`: 3 khung mèo ảnh cắt `public/frames/cat-{bsh,tabby,duo}-top.png` (SVG fallback khi `onError`) + 3 khung SVG `silver-rose`, `cyber-hud`, `sakura-dusk` + `custom` PNG/WebP (12-byte magic bytes, resize Canvas `<= 460px`).
+  - `src/components/hud/effects/AmbientEffectLayer.tsx`: `none`, `starlight`, `petals`, `shimmer` (`<= 14` DOM nodes, thuần `transform`/`opacity`, tự tạm dừng khi ẩn tab / thu gọn Mini Pill / Tiết kiệm pin / `prefers-reduced-motion`).
+- **D3 (Wallpaper trong thanh 432px + `WallpaperCropperModal.tsx` & Cá nhân hóa + Sửa UX xóa nhầm):**
+  - Đưa nền + ảnh tùy chỉnh + Scrim vào trực tiếp trong thanh `432px`; hộp thoại `<dialog>` `WallpaperCropperModal` cắt tỷ lệ dọc `480×860px` (`< 150 KB` WebP/JPEG).
+  - 4 Vibe Presets 1 chạm, lời chào Header, 3 font + 2 mật độ + color picker tự do trong `CustomizerTray.tsx`.
+  - Bỏ nút `✕` khỏi thanh tiêu đề `AccordionWidgetItem.tsx`, đổi thanh đầu khi mở cài đặt sang `← Xong`, nút **"Ẩn widget này"** ở đáy phần cài đặt kèm Undo 5 giây.
+- **D4 (Tối ưu RAM / GPU & Kiểm thử):**
+  - Dừng ticker `1000ms` của `ExamCountdownWidget` khi đóng thẻ hoặc `visibilityState === 'hidden'`; bọc `React.memo` chặn re-render từ Pomodoro; debounce lưu `localStorage` `300ms`; test đầy đủ khung mèo, hiệu ứng, UX ẩn widget và `Cache-Control`.

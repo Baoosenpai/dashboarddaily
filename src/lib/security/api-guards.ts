@@ -194,6 +194,19 @@ export function apiErrorResponse(
   );
 }
 
+export function cdnCacheHeaders(
+  sMaxAgeSeconds: number,
+  options?: { forceRefresh?: boolean; stale?: boolean },
+): HeadersInit {
+  if (options?.forceRefresh || options?.stale) {
+    return { 'Cache-Control': 'no-store' };
+  }
+  const swr = sMaxAgeSeconds * 2;
+  return {
+    'Cache-Control': `public, s-maxage=${sMaxAgeSeconds}, stale-while-revalidate=${swr}`,
+  };
+}
+
 export function enforceApiRateLimit(
   request: NextRequest,
   bucket: ApiRateLimitBucket,

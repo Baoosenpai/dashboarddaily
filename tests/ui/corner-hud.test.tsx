@@ -12,7 +12,6 @@ import { AccordionWidgetItem } from '@/components/hud/AccordionWidgetItem';
 import { CornerHudRoot } from '@/components/hud/CornerHudRoot';
 import { clearWidgetQueryClientCache } from '@/hooks/useWidgetQuery';
 import { createDashboardFromTemplate } from '@/lib/domain/templates';
-import { MAX_WALLPAPER_STORAGE_CHARS } from '@/lib/schemas/dashboard';
 import { DASHBOARD_STORAGE_KEY } from '@/lib/storage/local-storage-adapter';
 
 function mockApiFetch() {
@@ -368,19 +367,36 @@ describe('Glassy Corner HUD (432px)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xanh đêm' }));
     expect(stage).toHaveAttribute('data-bg-mode', 'midnight');
 
-    // Tải ảnh nền hợp lệ (<= MAX_WALLPAPER_STORAGE_CHARS) -> tự chuyển sang chế độ wallpaper và hiển thị ngay
-    const smallDataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
-    const originalFileReader = globalThis.FileReader;
-    class SmallMockFileReader {
-      result: string | null = null;
+    // Tải ảnh nền qua trình Cắt & Căn nền mini -> nén WebP/JPEG và hiển thị ngay trong thanh 432px
+    const croppedWebpDataUrl =
+      'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+    const origCreateObjectUrl = URL.createObjectURL;
+    const origRevokeObjectUrl = URL.revokeObjectURL;
+    const origImage = globalThis.Image;
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    const origToDataUrl = HTMLCanvasElement.prototype.toDataURL;
+
+    URL.createObjectURL = vi.fn(() => 'blob:mock-wallpaper');
+    URL.revokeObjectURL = vi.fn();
+    class MockCanvasImage {
+      naturalWidth = 1000;
+      naturalHeight = 1600;
       onload: (() => void) | null = null;
       onerror: (() => void) | null = null;
-      readAsDataURL() {
-        this.result = smallDataUrl;
-        this.onload?.();
+      set src(_value: string) {
+        queueMicrotask(() => this.onload?.());
       }
     }
-    vi.stubGlobal('FileReader', SmallMockFileReader as unknown as typeof FileReader);
+    vi.stubGlobal('Image', MockCanvasImage as unknown as typeof Image);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      fillStyle: '#09090b',
+      fillRect: vi.fn(),
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(
+      croppedWebpDataUrl,
+    );
+
     const pngBytes = Uint8Array.from([
       0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
     ]);
@@ -390,10 +406,15 @@ describe('Glassy Corner HUD (432px)', () => {
     });
 
     await waitFor(() => {
+      expect(screen.getByTestId('wallpaper-cropper-dialog')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Áp dụng' }));
+
+    await waitFor(() => {
       expect(stage).toHaveAttribute('data-bg-mode', 'wallpaper');
       expect(screen.getByTestId('backdrop-wallpaper-image')).toHaveAttribute(
         'src',
-        smallDataUrl,
+        croppedWebpDataUrl,
       );
     });
 
@@ -403,10 +424,14 @@ describe('Glassy Corner HUD (432px)', () => {
       'src',
       '/wallpaper-sunset.svg',
     );
-    vi.stubGlobal('FileReader', originalFileReader);
+    URL.createObjectURL = origCreateObjectUrl;
+    URL.revokeObjectURL = origRevokeObjectUrl;
+    vi.stubGlobal('Image', origImage);
+    HTMLCanvasElement.prototype.getContext = origGetContext;
+    HTMLCanvasElement.prototype.toDataURL = origToDataUrl;
 
-    // Chỉnh slider Độ đặc kính & Độ mờ Blur + chọn màu nhấn Xanh ngọc
-    fireEvent.change(screen.getByLabelText('Độ đặc kính'), {
+    // Chỉnh slider Đặc kính & Độ mờ Blur + chọn màu nhấn Xanh ngọc
+    fireEvent.change(screen.getByLabelText('Đặc kính'), {
       target: { value: '84' },
     });
     fireEvent.change(screen.getByLabelText('Độ mờ Blur'), {
@@ -425,7 +450,7 @@ describe('Glassy Corner HUD (432px)', () => {
       'aria-selected',
       'true',
     );
-    expect(screen.queryByLabelText('Độ đặc kính')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Đặc kính')).not.toBeInTheDocument();
 
     // Ẩn widget đầu tiên qua checkbox
     const weatherCheckbox = screen.getByRole('checkbox', { name: 'Thời tiết' });
@@ -531,7 +556,7 @@ describe('Glassy Corner HUD (432px)', () => {
     expect(screen.queryByTestId('pomodoro-progress-track')).not.toBeInTheDocument();
   });
 
-  it('tương thích ngược localStorage cũ (không có appearance) và giữ ảnh nền quá lớn ở phiên hiện tại', async () => {
+  it('tương thích ngược localStorage cũ (không có appearance) và nén ảnh nền qua trình cắt về dưới 150 KB', async () => {
     const legacyDoc = createDashboardFromTemplate('student-study');
     expect(legacyDoc.appearance).toBeUndefined();
     window.localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify(legacyDoc));
@@ -544,22 +569,37 @@ describe('Glassy Corner HUD (432px)', () => {
 
     const rootMain = screen.getByRole('main', { name: 'VN Corner HUD' });
     expect(rootMain.style.getPropertyValue('--glass-alpha')).toBe('0.72');
-    expect(rootMain.style.getPropertyValue('--glass-blur')).toBe('26px');
+    expect(rootMain.style.getPropertyValue('--glass-blur')).toBe('18px');
     expect(rootMain.style.getPropertyValue('--accent')).toBe('#38bdf8');
 
-    // Giả lập upload ảnh nền lớn hơn MAX_WALLPAPER_STORAGE_CHARS
-    const hugeDataUrl = `data:image/png;base64,${'A'.repeat(MAX_WALLPAPER_STORAGE_CHARS + 50)}`;
-    const originalFileReader = globalThis.FileReader;
-    class MockFileReader {
-      result: string | null = null;
+    // Chọn ảnh nền -> mở hộp Cắt & Căn nền mini -> nén thành WebP < 150 KB để lưu bền vững
+    const compressedWebp = `data:image/webp;base64,${'A'.repeat(2400)}`;
+    const origCreateObjectUrl = URL.createObjectURL;
+    const origRevokeObjectUrl = URL.revokeObjectURL;
+    const origImage = globalThis.Image;
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    const origToDataUrl = HTMLCanvasElement.prototype.toDataURL;
+
+    URL.createObjectURL = vi.fn(() => 'blob:mock-large-wallpaper');
+    URL.revokeObjectURL = vi.fn();
+    class MockLargeImage {
+      naturalWidth = 2400;
+      naturalHeight = 3200;
       onload: (() => void) | null = null;
       onerror: (() => void) | null = null;
-      readAsDataURL() {
-        this.result = hugeDataUrl;
-        this.onload?.();
+      set src(_value: string) {
+        queueMicrotask(() => this.onload?.());
       }
     }
-    vi.stubGlobal('FileReader', MockFileReader as unknown as typeof FileReader);
+    vi.stubGlobal('Image', MockLargeImage as unknown as typeof Image);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      fillStyle: '#09090b',
+      fillRect: vi.fn(),
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(
+      compressedWebp,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: /Tùy biến/i }));
     const fileInput = screen.getByLabelText('Tải ảnh nền riêng');
@@ -572,20 +612,31 @@ describe('Glassy Corner HUD (432px)', () => {
     fireEvent.change(fileInput, { target: { files: [bigFile] } });
 
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent(
-        /chỉ áp dụng trong phiên hiện tại/i,
+      expect(screen.getByTestId('wallpaper-cropper-dialog')).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByLabelText('Độ tối Scrim'), {
+      target: { value: '60' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Áp dụng' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('backdrop-wallpaper-image')).toHaveAttribute(
+        'src',
+        compressedWebp,
       );
     });
-    expect(screen.getByTestId('backdrop-wallpaper-image')).toHaveAttribute(
-      'src',
-      hugeDataUrl,
-    );
 
     const storedAfter = JSON.parse(
       window.localStorage.getItem(DASHBOARD_STORAGE_KEY)!,
     );
-    expect(storedAfter.appearance.customWallpaperDataUrl).toBeNull();
-    vi.stubGlobal('FileReader', originalFileReader);
+    expect(storedAfter.appearance.customWallpaperDataUrl).toBe(compressedWebp);
+    expect(storedAfter.appearance.wallpaperScrim).toBe(0.6);
+
+    URL.createObjectURL = origCreateObjectUrl;
+    URL.revokeObjectURL = origRevokeObjectUrl;
+    vi.stubGlobal('Image', origImage);
+    HTMLCanvasElement.prototype.getContext = origGetContext;
+    HTMLCanvasElement.prototype.toDataURL = origToDataUrl;
   });
 
   it('cô lập lỗi từng thẻ Accordion thông qua WidgetErrorBoundary', () => {

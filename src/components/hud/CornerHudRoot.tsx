@@ -1,15 +1,19 @@
 'use client';
 
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { BackdropStage } from '@/components/hud/BackdropStage';
 import { CornerHudPanel } from '@/components/hud/CornerHudPanel';
 import { MiniPill } from '@/components/hud/MiniPill';
+import { WallpaperCropperModal } from '@/components/hud/WallpaperCropperModal';
 import { AddWidgetDrawer } from '@/components/layout/AddWidgetDrawer';
 import { ExportImportModal } from '@/components/layout/ExportImportModal';
 import { TemplatePickerModal } from '@/components/layout/TemplatePickerModal';
 import { useDashboard } from '@/hooks/useDashboard';
 import { usePomodoro } from '@/hooks/usePomodoro';
-import { useWidgetQuery } from '@/hooks/useWidgetQuery';
+import {
+  WIDGET_REFRESH_INTERVALS_MS,
+  useWidgetQuery,
+} from '@/hooks/useWidgetQuery';
 import { VN_EXAM_PRESETS } from '@/lib/domain/exam';
 import { getCssVarsForAppearance } from '@/lib/hud/appearance';
 import {
@@ -63,14 +67,18 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
     undoLastAction,
     addWidget,
     removeWidget,
+    hideWidget,
     updateWidgetConfig,
     resetWidgetConfig,
     applyTemplate,
     completeOnboarding,
     importDocument,
     updateAppearance,
-    setCustomWallpaperFile,
+    applyAppearancePreset,
+    validateAndPrepareWallpaperCrop,
+    applyCroppedWallpaper,
     clearCustomWallpaper,
+    uploadCustomFrameFile,
     moveWidgetOrder,
     toggleWidgetVisibility,
   } = useDashboard();
@@ -79,7 +87,47 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
   const [addDrawerOpen, setAddDrawerOpen] = useState(false);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [exportImportOpen, setExportImportOpen] = useState(false);
+  const [cropperSourceUrl, setCropperSourceUrl] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number | null>(null);
+
+  const handleCloseCropper = useCallback(() => {
+    setCropperSourceUrl((prev) => {
+      if (prev) {
+        URL.revokeObjectURL(prev);
+      }
+      return null;
+    });
+  }, []);
+
+  const handleSelectWallpaperFile = useCallback(
+    async (file: File) => {
+      const nextUrl = await validateAndPrepareWallpaperCrop(file);
+      if (!nextUrl) return;
+      setCropperSourceUrl((prev) => {
+        if (prev) {
+          URL.revokeObjectURL(prev);
+        }
+        return nextUrl;
+      });
+    },
+    [validateAndPrepareWallpaperCrop],
+  );
+
+  const handleApplyCrop = useCallback(
+    (croppedDataUrl: string, scrim: number) => {
+      applyCroppedWallpaper(croppedDataUrl, scrim);
+      handleCloseCropper();
+    },
+    [applyCroppedWallpaper, handleCloseCropper],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (cropperSourceUrl) {
+        URL.revokeObjectURL(cropperSourceUrl);
+      }
+    };
+  }, [cropperSourceUrl]);
 
   const pomodoro = usePomodoro();
 
@@ -194,21 +242,25 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
   const weatherQuery = useWidgetQuery<WeatherPayload>({
     url: weatherUrl,
     enabled: Boolean(document),
+    refreshIntervalMs: WIDGET_REFRESH_INTERVALS_MS.weather,
   });
 
   const petrolimexQuery = useWidgetQuery<PetrolimexPayload>({
     url: '/api/petrolimex',
     enabled: Boolean(document),
+    refreshIntervalMs: WIDGET_REFRESH_INTERVALS_MS.petrolimex,
   });
 
   const goldQuery = useWidgetQuery<GoldPayload>({
     url: '/api/gold',
     enabled: Boolean(document) && (hasGoldWidget || !hasExamWidget),
+    refreshIntervalMs: WIDGET_REFRESH_INTERVALS_MS.gold,
   });
 
   const stocksQuery = useWidgetQuery<StocksPayload>({
     url: stocksUrl,
     enabled: Boolean(document && stocksUrl),
+    refreshIntervalMs: WIDGET_REFRESH_INTERVALS_MS.stocks,
   });
 
   const telemetry: LiveSummaryTelemetry = useMemo(
@@ -230,10 +282,10 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
 
   // Mini Pill live 1-line summary
   const pillTempText = useMemo(() => {
-    if (!weatherQuery.data) {
+    const c = weatherQuery.data?.current?.temperature;
+    if (typeof c !== 'number' || Number.isNaN(c)) {
       return weatherUnit === 'fahrenheit' ? '--°F' : '--°C';
     }
-    const c = weatherQuery.data.current.temperature;
     const val =
       weatherUnit === 'fahrenheit' ? Math.round((c * 9) / 5 + 32) : Math.round(c);
     return `${val}°${weatherUnit === 'fahrenheit' ? 'F' : 'C'}`;
@@ -267,15 +319,13 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
       style={cssVars}
       className="relative min-h-dvh w-full overflow-x-clip"
     >
-      <BackdropStage
-        bgMode={appearance.bgMode}
-        wallpaperUrl={effectiveWallpaperUrl}
-      />
+      <BackdropStage />
 
       <CornerHudPanel
         open={panelOpen}
         document={document}
         appearance={appearance}
+        wallpaperUrl={effectiveWallpaperUrl}
         hasCustomWallpaper={Boolean(effectiveWallpaperUrl)}
         isLoading={isLoading}
         notice={notice}
@@ -298,13 +348,40 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
         onUndoLastAction={undoLastAction}
         onConfigChange={updateWidgetConfig}
         onResetWidgetConfig={resetWidgetConfig}
+        onHideWidget={hideWidget}
         onRemoveWidget={removeWidget}
+        onApplyPreset={applyAppearancePreset}
         onBgModeChange={(bgMode) => updateAppearance({ bgMode }, true)}
-        onUploadWallpaper={(file) => void setCustomWallpaperFile(file)}
+        onUploadWallpaper={(file) => void handleSelectWallpaperFile(file)}
         onClearWallpaper={clearCustomWallpaper}
+        onWallpaperScrimChange={(wallpaperScrim) =>
+          updateAppearance({ wallpaperScrim })
+        }
         onGlassAlphaChange={(glassAlpha) => updateAppearance({ glassAlpha })}
         onGlassBlurChange={(glassBlur) => updateAppearance({ glassBlur })}
         onAccentChange={(accentColor) => updateAppearance({ accentColor }, true)}
+        onFrameChange={(frameId) => updateAppearance({ frameId }, true)}
+        onUploadCustomFrame={(file) => void uploadCustomFrameFile(file)}
+        onCustomFramePlacementChange={(customFramePlacement) =>
+          updateAppearance({ customFramePlacement }, true)
+        }
+        onClearCustomFrame={() =>
+          updateAppearance({ frameId: 'none', customFrameDataUrl: null }, true)
+        }
+        onAmbientEffectChange={(ambientEffect) =>
+          updateAppearance({ ambientEffect }, true)
+        }
+        onBatterySaverChange={(batterySaver) =>
+          updateAppearance({ batterySaver }, true)
+        }
+        onHeaderGreetingChange={(headerGreeting) =>
+          updateAppearance({ headerGreeting })
+        }
+        onShowHeaderGreetingChange={(showHeaderGreeting) =>
+          updateAppearance({ showHeaderGreeting }, true)
+        }
+        onFontPresetChange={(fontPreset) => updateAppearance({ fontPreset }, true)}
+        onDensityChange={(density) => updateAppearance({ density }, true)}
         onMoveWidget={moveWidgetOrder}
         onToggleVisibility={toggleWidgetVisibility}
         onCompleteOnboarding={completeOnboarding}
@@ -320,6 +397,14 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
         tertiaryText={pillTertiaryText}
         focusText={pomodoro.isRunning ? pomodoro.formattedTime : null}
         onTogglePanel={() => setPanelOpen((prev) => !prev)}
+      />
+
+      <WallpaperCropperModal
+        open={Boolean(cropperSourceUrl)}
+        sourceUrl={cropperSourceUrl}
+        initialScrim={appearance.wallpaperScrim}
+        onClose={handleCloseCropper}
+        onApply={handleApplyCrop}
       />
 
       <AddWidgetDrawer

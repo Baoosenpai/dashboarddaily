@@ -11,6 +11,7 @@ import {
 } from '@/lib/schemas/api';
 import {
   apiErrorResponse,
+  cdnCacheHeaders,
   enforceApiRateLimit,
 } from '@/lib/security/api-guards';
 
@@ -82,13 +83,18 @@ export async function GET(
   const days = queryParsed.data.days;
   const cacheKey = `${roundedLat.toFixed(2)},${roundedLon.toFixed(2)},days=${days}`;
 
+  const requestedRefresh = request.nextUrl.searchParams.get('refresh') === '1';
+
   const cached = weatherCache.getEntry(cacheKey);
-  if (cached && cached.fresh) {
-    return NextResponse.json({
-      data: cached.value,
-      updatedAt: new Date(cached.createdAt).toISOString(),
-      source: 'cache',
-    });
+  if (cached && cached.fresh && !requestedRefresh) {
+    return NextResponse.json(
+      {
+        data: cached.value,
+        updatedAt: new Date(cached.createdAt).toISOString(),
+        source: 'cache',
+      },
+      { headers: cdnCacheHeaders(900) },
+    );
   }
 
   const openMeteoUrl = new URL('https://api.open-meteo.com/v1/forecast');
@@ -180,21 +186,32 @@ export async function GET(
     });
 
     const entry = weatherCache.set(cacheKey, payload);
-    return NextResponse.json({
-      data: payload,
-      updatedAt: new Date(entry.createdAt).toISOString(),
-      source: 'live',
-    });
+    return NextResponse.json(
+      {
+        data: payload,
+        updatedAt: new Date(entry.createdAt).toISOString(),
+        source: 'live',
+      },
+      { headers: cdnCacheHeaders(900, { forceRefresh: requestedRefresh }) },
+    );
   } catch (error) {
     if (cached) {
-      return NextResponse.json({
-        data: cached.value,
-        updatedAt: new Date(cached.createdAt).toISOString(),
-        source: 'stale-cache',
-        stale: true,
-        warning:
-          'Không thể kết nối Open-Meteo lúc này; đang hiển thị dữ liệu thời tiết đã lưu gần nhất.',
-      });
+      return NextResponse.json(
+        {
+          data: cached.value,
+          updatedAt: new Date(cached.createdAt).toISOString(),
+          source: 'stale-cache',
+          stale: true,
+          warning:
+            'Không thể kết nối Open-Meteo lúc này; đang hiển thị dữ liệu thời tiết đã lưu gần nhất.',
+        },
+        {
+          headers: cdnCacheHeaders(900, {
+            forceRefresh: requestedRefresh,
+            stale: true,
+          }),
+        },
+      );
     }
 
     if (error instanceof SafeFetchError) {

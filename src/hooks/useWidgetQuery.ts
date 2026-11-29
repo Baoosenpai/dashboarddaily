@@ -15,10 +15,18 @@ export interface WidgetQueryMeta {
   warning?: string;
 }
 
+export const WIDGET_REFRESH_INTERVALS_MS = {
+  stocks: 10 * 60 * 1000,
+  gold: 15 * 60 * 1000,
+  weather: 15 * 60 * 1000,
+  petrolimex: 60 * 60 * 1000,
+} as const;
+
 export interface UseWidgetQueryOptions {
   url: string | null;
   enabled?: boolean;
   loadingDelayMs?: number;
+  refreshIntervalMs?: number;
 }
 
 export interface UseWidgetQueryResult<T> {
@@ -37,6 +45,7 @@ interface SharedQueryRecord {
   meta: WidgetQueryMeta | null;
   error: string | null;
   errorCode: ApiErrorCode | null;
+  lastFetchedAt: number | null;
   inFlight: Promise<void> | null;
   listeners: Set<() => void>;
 }
@@ -51,6 +60,7 @@ function getOrCreateRecord(url: string): SharedQueryRecord {
     meta: null,
     error: null,
     errorCode: null,
+    lastFetchedAt: null,
     inFlight: null,
     listeners: new Set(),
   };
@@ -72,6 +82,7 @@ export function useWidgetQuery<T>({
   url,
   enabled = true,
   loadingDelayMs = 200,
+  refreshIntervalMs,
 }: UseWidgetQueryOptions): UseWidgetQueryResult<T> {
   const initialRecord = url ? sharedQueryStore.get(url) : undefined;
 
@@ -111,7 +122,12 @@ export function useWidgetQuery<T>({
   }, []);
 
   const executeFetch = useCallback(
-    (targetUrl: string, force = false): Promise<void> => {
+    (
+      targetUrl: string,
+      options?: { force?: boolean; silent?: boolean },
+    ): Promise<void> => {
+      const force = options?.force ?? false;
+      const silent = options?.silent ?? false;
       const record = getOrCreateRecord(targetUrl);
 
       if (delayTimerRef.current !== null) {
@@ -119,19 +135,23 @@ export function useWidgetQuery<T>({
         delayTimerRef.current = null;
       }
 
-      if (record.inFlight && !force) {
+      if (record.inFlight && (!force || silent)) {
         return record.inFlight;
       }
 
-      delayTimerRef.current = setTimeout(() => {
-        if (!mountedRef.current) return;
-        setIsFetching(true);
-        if (record.data === null) {
-          setIsLoading(true);
-        } else {
-          setIsRefreshing(true);
-        }
-      }, loadingDelayMs);
+      record.lastFetchedAt = Date.now();
+
+      if (!silent) {
+        delayTimerRef.current = setTimeout(() => {
+          if (!mountedRef.current) return;
+          setIsFetching(true);
+          if (record.data === null) {
+            setIsLoading(true);
+          } else {
+            setIsRefreshing(true);
+          }
+        }, loadingDelayMs);
+      }
 
       const promise = fetch(targetUrl, {
         method: 'GET',
@@ -143,11 +163,13 @@ export function useWidgetQuery<T>({
             | ApiErrorResponse;
 
           if (!response.ok || 'error' in payload) {
-            const errObj = 'error' in payload ? payload.error : null;
-            record.error =
-              errObj?.message ?? `Không thể tải dữ liệu (HTTP ${response.status}).`;
-            record.errorCode = errObj?.code ?? 'UPSTREAM_ERROR';
-            notifyRecordListeners(record);
+            if (!silent || record.data === null) {
+              const errObj = 'error' in payload ? payload.error : null;
+              record.error =
+                errObj?.message ?? `Không thể tải dữ liệu (HTTP ${response.status}).`;
+              record.errorCode = errObj?.code ?? 'UPSTREAM_ERROR';
+              notifyRecordListeners(record);
+            }
             return;
           }
 
@@ -164,12 +186,14 @@ export function useWidgetQuery<T>({
         })
         .catch((err: unknown) => {
           if (err instanceof DOMException && err.name === 'AbortError') return;
-          record.error =
-            err instanceof Error && err.message
-              ? err.message
-              : 'Lỗi kết nối máy chủ nội bộ.';
-          record.errorCode = 'UPSTREAM_ERROR';
-          notifyRecordListeners(record);
+          if (!silent || record.data === null) {
+            record.error =
+              err instanceof Error && err.message
+                ? err.message
+                : 'Lỗi kết nối máy chủ nội bộ.';
+            record.errorCode = 'UPSTREAM_ERROR';
+            notifyRecordListeners(record);
+          }
         })
         .finally(() => {
           record.inFlight = null;
@@ -213,9 +237,59 @@ export function useWidgetQuery<T>({
     };
   }, [url, enabled, executeFetch, syncFromStore]);
 
+  // Smart visibility-aware auto-refresh
+  useEffect(() => {
+    if (
+      !url ||
+      !enabled ||
+      typeof refreshIntervalMs !== 'number' ||
+      !Number.isFinite(refreshIntervalMs) ||
+      refreshIntervalMs <= 0
+    ) {
+      return;
+    }
+
+    const triggerSilentRefreshIfDue = () => {
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState !== 'visible'
+      ) {
+        return;
+      }
+      const record = sharedQueryStore.get(url);
+      if (record?.inFlight) {
+        return;
+      }
+      const lastAt = record?.lastFetchedAt ?? null;
+      if (lastAt !== null && Date.now() - lastAt < refreshIntervalMs) {
+        return;
+      }
+      void executeFetch(url, { force: true, silent: true });
+    };
+
+    const intervalId = setInterval(triggerSilentRefreshIfDue, refreshIntervalMs);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        triggerSilentRefreshIfDue();
+      }
+    };
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+
+    return () => {
+      clearInterval(intervalId);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
+    };
+  }, [url, enabled, refreshIntervalMs, executeFetch]);
+
   const refetch = useCallback(async () => {
     if (!url || !enabled) return;
-    await executeFetch(url, true);
+    await executeFetch(url, { force: true, silent: false });
   }, [url, enabled, executeFetch]);
 
   return {

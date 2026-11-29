@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BackdropStage } from '@/components/hud/BackdropStage';
+import { PanelBackdrop } from '@/components/hud/PanelBackdrop';
 import { useDashboard } from '@/hooks/useDashboard';
 import { MAX_WALLPAPER_FILE_BYTES } from '@/lib/security/validators';
 import { PcPriceTrackerWidget } from '@/widgets/pc-price-tracker/PcPriceTrackerWidget';
@@ -41,9 +41,9 @@ describe('Security UI boundary checks', () => {
     ).toBeNull();
   });
 
-  it('rejects untrusted external URLs or SVG data URLs in BackdropStage wallpaperUrl', () => {
+  it('rejects untrusted external URLs or SVG data URLs in PanelBackdrop wallpaperUrl', () => {
     const { rerender } = render(
-      <BackdropStage
+      <PanelBackdrop
         bgMode="wallpaper"
         wallpaperUrl="https://attacker.example/tracking-pixel.png"
       />,
@@ -54,7 +54,7 @@ describe('Security UI boundary checks', () => {
     );
 
     rerender(
-      <BackdropStage
+      <PanelBackdrop
         bgMode="wallpaper"
         wallpaperUrl="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="
       />,
@@ -65,7 +65,7 @@ describe('Security UI boundary checks', () => {
     );
 
     rerender(
-      <BackdropStage
+      <PanelBackdrop
         bgMode="wallpaper"
         wallpaperUrl="data:image/png;base64,iVBORw0KGgo="
       />,

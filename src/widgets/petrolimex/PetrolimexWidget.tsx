@@ -3,7 +3,10 @@
 import { useEffect, useMemo } from 'react';
 import { AlertCircle, RotateCcw } from 'lucide-react';
 import { useWidgetShell } from '@/components/grid/WidgetShell';
-import { useWidgetQuery } from '@/hooks/useWidgetQuery';
+import {
+  WIDGET_REFRESH_INTERVALS_MS,
+  useWidgetQuery,
+} from '@/hooks/useWidgetQuery';
 import type { WidgetComponentProps } from '@/lib/registry/types';
 import type { PetrolimexPayload } from '@/lib/schemas/api';
 import type { PetrolimexConfig } from '@/lib/schemas/widgets';
@@ -23,6 +26,7 @@ export function PetrolimexWidget({
   const { data, meta, error, isLoading, refetch } =
     useWidgetQuery<PetrolimexPayload>({
       url: '/api/petrolimex',
+      refreshIntervalMs: WIDGET_REFRESH_INTERVALS_MS.petrolimex,
     });
 
   useEffect(() => {

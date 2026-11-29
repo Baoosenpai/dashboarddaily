@@ -194,7 +194,7 @@ export const petrolimexCache: MemoryTtlCache<PetrolimexPayload> =
   globalForDashboardCache.__petrolimexCache ??
   new MemoryTtlCache<PetrolimexPayload>({
     maxEntries: 5,
-    ttlMs: 30 * MINUTE_MS,
+    ttlMs: 2 * HOUR_MS,
     staleWindowMs: 7 * DAY_MS,
   });
 
