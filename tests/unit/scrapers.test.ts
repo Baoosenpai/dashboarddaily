@@ -327,6 +327,103 @@ describe('Petrolimex, Gold, Stocks, PC Price scrapers, domain helpers, and API r
     expect(seedBody.data.brands).toHaveLength(SEED_GOLD_SNAPSHOT.brands.length);
   });
 
+  it('handles rowspan tables without shifting buy/sell columns into product names and excludes WTI/Brent/Oil/Silver/FX sidebars', () => {
+    const complexGoldHtml = `
+      <html><body>
+        <aside class="sidebar">
+          <table>
+            <thead><tr><th>Hàng hóa</th><th>Giá</th><th>Thay đổi</th></tr></thead>
+            <tbody>
+              <tr><td>Dầu WTI</td><td>70.25</td><td>71.10</td></tr>
+              <tr><td>Dầu Brent</td><td>74.80</td><td>75.20</td></tr>
+              <tr><td>Bạc nguyên liệu</td><td>2.950.000</td><td>3.050.000</td></tr>
+            </tbody>
+          </table>
+        </aside>
+
+        <table>
+          <caption>Tỷ giá ngoại tệ</caption>
+          <thead><tr><th>Mã</th><th>Mua vào</th><th>Bán ra</th></tr></thead>
+          <tbody>
+            <tr><td>USD</td><td>25,300</td><td>25,450</td></tr>
+            <tr><td>EUR</td><td>26,900</td><td>27,200</td></tr>
+          </tbody>
+        </table>
+
+        <table>
+          <caption>Bảng giá vàng SJC hôm nay (đ/chỉ)</caption>
+          <thead>
+            <tr>
+              <th>Khu vực</th>
+              <th>Loại vàng</th>
+              <th>Mua vào</th>
+              <th>Bán ra</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td rowspan="3">Hà Nội</td>
+              <td>Vàng miếng SJC 1L - 10L</td>
+              <td>13.100.000</td>
+              <td>13.300.000</td>
+            </tr>
+            <tr>
+              <td>Nhẫn SJC 99,99% 1 chỉ, 2 chỉ, 5 chỉ</td>
+              <td>12.950.000</td>
+              <td>13.150.000</td>
+            </tr>
+            <tr>
+              <td>Bạc miếng SJC</td>
+              <td>2.100.000</td>
+              <td>2.300.000</td>
+            </tr>
+            <tr>
+              <td>Nhẫn tròn trơn Bảo Tín Minh Châu</td>
+              <td>13.020.000</td>
+              <td>13.220.000</td>
+            </tr>
+            <tr>
+              <td>Dầu thô WTI Spot</td>
+              <td>72.40</td>
+              <td>73.00</td>
+            </tr>
+          </tbody>
+        </table>
+      </body></html>
+    `;
+
+    const parsed = parseGoldBrandHtml(complexGoldHtml, 'sjc');
+    expect(parsed.items).toHaveLength(3);
+    expect(parsed.items).toEqual([
+      {
+        name: 'Vàng miếng SJC 1L - 10L',
+        buyPrice: 13100000,
+        sellPrice: 13300000,
+        unit: 'đ/chỉ',
+      },
+      {
+        name: 'Nhẫn SJC 99,99% 1 chỉ, 2 chỉ, 5 chỉ',
+        buyPrice: 12950000,
+        sellPrice: 13150000,
+        unit: 'đ/chỉ',
+      },
+      {
+        name: 'Nhẫn tròn trơn Bảo Tín Minh Châu',
+        buyPrice: 13020000,
+        sellPrice: 13220000,
+        unit: 'đ/chỉ',
+      },
+    ]);
+
+    // Không bao giờ lấy nhầm chuỗi số giá thành tên sản phẩm hoặc lẫn WTI/Brent/Dầu/Bạc/USD/EUR
+    for (const row of parsed.items) {
+      expect(row.name).not.toMatch(/^[\d.,]+$/);
+      expect(row.name).not.toMatch(/wti|brent|dầu|bạc|usd|eur/i);
+      expect(row.buyPrice).not.toBeNull();
+      expect(row.sellPrice).not.toBeNull();
+    }
+  });
+
   it('normalizes VN/US stock symbols, parses Yahoo v8 chart JSON, and enforces max(3) on /api/stocks', async () => {
     expect(normalizeYahooStockSymbol('^vnindex')).toEqual({
       displaySymbol: '^VNINDEX',

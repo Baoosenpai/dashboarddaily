@@ -1,4 +1,3 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
-// Sau khi deploy lên Vercel, chỉ cần đổi dòng này sang:
-// https://<domain-cua-ban>.vercel.app/embed
-const DASHBOARD_EMBED_URL = 'http://localhost:3000/embed';
+// Trỏ tới trang /embed trên Vercel (khi chạy local dev có thể tạm đổi về 'http://localhost:3000/embed')
+const DASHBOARD_EMBED_URL = 'https://dashboarddaily.vercel.app/embed';

@@ -175,11 +175,97 @@ function parseLocaleDecimal(rawToken: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function detectUnitHint($: cheerio.CheerioAPI): DetectedGoldUnit {
+const MIN_DOMESTIC_GOLD_VND_CHI = 2_000_000;
+const MAX_DOMESTIC_GOLD_VND_CHI = 50_000_000;
+
+function hasExcludedAssetKeyword(rawText: string): boolean {
+  const lower = normalizeWhitespace(rawText).toLowerCase();
+  const ascii = stripVietnameseAccents(lower);
+
+  if (
+    /(?:^|[^\p{L}])(?:dầu|bạc)(?=$|[^\p{L}])/iu.test(lower) ||
+    /dầu\s*thô|xăng\s*dầu|bạc\s*(?:nguyên\s*liệu|miếng|thỏi)/i.test(lower)
+  ) {
+    return true;
+  }
+
+  return /\b(?:wti|brent|crude|oil|silver|xag|usd|eur|gbp|jpy|aud|cad|chf|cny|krw|sgd|thb|ty gia|ngoai te|ngoai hoi|dau tho|dau wti|dau brent|xang dau|bac nguyen lieu|bac mieng|bac thoi|bitcoin|btc)\b/i.test(
+    ascii,
+  ) || /xau\s*\/\s*usd/i.test(ascii);
+}
+
+function hasExcludedWorldSnippetKeyword(rawText: string): boolean {
+  const lower = normalizeWhitespace(rawText).toLowerCase();
+  const ascii = stripVietnameseAccents(lower);
+
+  if (/(?:^|[^\p{L}])(?:dầu|bạc)(?=$|[^\p{L}])/iu.test(lower)) {
+    return true;
+  }
+
+  return /\b(?:wti|brent|crude|silver|xag|eur|gbp|jpy|ty gia|ngoai te|usd\/vnd|bitcoin|btc)\b/i.test(
+    ascii,
+  );
+}
+
+function isNumericOrPlaceholderCell(rawCell: string): boolean {
+  const text = normalizeWhitespace(rawCell);
+  if (!text) return true;
+
+  const ascii = stripVietnameseAccents(text).toLowerCase();
+  if (/^(?:-|—|–|--|n\/a|lien he|chu y)$/.test(ascii)) {
+    return true;
+  }
+
+  const strippedUnits = text
+    .replace(
+      /\s*(?:vn[dđ]|đ|\$|usd|triệu|trieu|nghìn|nghin|ngàn|ngan|\/\s*(?:chỉ|chi|lượng|luong))\s*$/gi,
+      '',
+    )
+    .trim();
+
+  return /^[+-]?\s*\d[\d.,\s]*%?$/.test(strippedUnits);
+}
+
+function isValidDomesticGoldPrice(price: number | null): price is number {
+  return (
+    price !== null &&
+    Number.isFinite(price) &&
+    price >= MIN_DOMESTIC_GOLD_VND_CHI &&
+    price <= MAX_DOMESTIC_GOLD_VND_CHI
+  );
+}
+
+function isMainGoldProductName(name: string): boolean {
+  const ascii = stripVietnameseAccents(normalizeWhitespace(name)).toLowerCase();
+  if (hasExcludedAssetKeyword(name)) {
+    return false;
+  }
+  if (
+    /^(?:loai vang|san pham|khu vuc|stt|thuong hieu|mien bac|mien nam|mien trung|ha noi|tp\.?\s*hcm|da nang)$/i.test(
+      ascii,
+    )
+  ) {
+    return false;
+  }
+  if (
+    /\b(?:nu trang|trang suc|nguyen lieu)\b/i.test(ascii) &&
+    !/\b(?:nhan|mieng|kim gia bao|rong thang long|vrtl|sjc)\b/i.test(ascii)
+  ) {
+    return false;
+  }
+  return /(?:sjc|mieng|nhan|kim gia bao|tieu kim cat|rong thang long|vrtl|btmc|btmh|bao tin|tron tron|ep vi|9999|999\.9|99,99|24k|vang)/i.test(
+    ascii,
+  );
+}
+
+function detectUnitHintFromSelection(
+  $: cheerio.CheerioAPI,
+  scope: CheerioSelection,
+): DetectedGoldUnit {
   const snippets: string[] = [];
-  $('caption, h1, h2, h3, .note, .unit, .don-vi, th, p').each((_idx, el) => {
+  scope.find('caption, h1, h2, h3, .note, .unit, .don-vi, th, p').each((_idx, el) => {
     const text = normalizeWhitespace($(el).text());
-    if (text.length > 0 && text.length <= 220) {
+    if (text.length > 0 && text.length <= 220 && !hasExcludedAssetKeyword(text)) {
       snippets.push(stripVietnameseAccents(text).toLowerCase());
     }
   });
@@ -204,6 +290,10 @@ function detectUnitHint($: cheerio.CheerioAPI): DetectedGoldUnit {
     return 'vnd_luong';
   }
   return 'unknown';
+}
+
+function detectUnitHint($: cheerio.CheerioAPI): DetectedGoldUnit {
+  return detectUnitHintFromSelection($, $.root());
 }
 
 /**
@@ -375,6 +465,9 @@ export function parseWorldGoldHtml(html: string): WorldGold {
 
   $('table tr').each((_idx, row) => {
     const rowText = normalizeWhitespace($(row).text());
+    if (hasExcludedWorldSnippetKeyword(rowText)) {
+      return;
+    }
     const ascii = stripVietnameseAccents(rowText).toLowerCase();
     if (
       rowText.length > 0 &&
@@ -390,6 +483,9 @@ export function parseWorldGoldHtml(html: string): WorldGold {
     '[data-world-gold], .world-gold, .gia-vang-the-gioi, .ticker, .gold-world, h1, h2, h3, p, div',
   ).each((_idx, el) => {
     const text = normalizeWhitespace($(el).text());
+    if (hasExcludedWorldSnippetKeyword(text)) {
+      return;
+    }
     const ascii = stripVietnameseAccents(text).toLowerCase();
     if (
       text.length > 0 &&
@@ -414,6 +510,9 @@ export function parseWorldGoldHtml(html: string): WorldGold {
 }
 
 interface ColumnMap {
+  headerCount: number;
+  hasBuySellHeader: boolean;
+  headerSummaryAscii: string;
   nameIdx: number;
   buyIdx: number;
   sellIdx: number;
@@ -422,33 +521,57 @@ interface ColumnMap {
 
 type CheerioSelection = ReturnType<cheerio.CheerioAPI>;
 
-function detectTableColumns($: cheerio.CheerioAPI, table: CheerioSelection): ColumnMap {
-  const headerCells = table
-    .find('thead tr')
-    .first()
-    .find('th, td')
-    .map((_idx, el) => stripVietnameseAccents(normalizeWhitespace($(el).text())).toLowerCase())
-    .get();
+function expandRowCells(
+  rowEl: Parameters<cheerio.CheerioAPI>[0],
+  $: cheerio.CheerioAPI,
+): Array<{ text: string; colspan: number; rowspan: number; tagName: string }> {
+  return $(rowEl)
+    .children('td, th')
+    .toArray()
+    .map((el) => {
+      const node = $(el);
+      const rawColspan = Number.parseInt(node.attr('colspan') ?? '1', 10);
+      const rawRowspan = Number.parseInt(node.attr('rowspan') ?? '1', 10);
+      return {
+        text: normalizeWhitespace(node.text()),
+        colspan: Number.isFinite(rawColspan) && rawColspan > 1 ? rawColspan : 1,
+        rowspan: Number.isFinite(rawRowspan) && rawRowspan > 1 ? rawRowspan : 1,
+        tagName: el.tagName.toLowerCase(),
+      };
+    });
+}
 
-  const fallbackRowCells =
-    headerCells.length > 0
-      ? headerCells
-      : table
-          .find('tr')
-          .first()
-          .find('th')
-          .map((_idx, el) =>
-            stripVietnameseAccents(normalizeWhitespace($(el).text())).toLowerCase(),
-          )
-          .get();
+function detectTableColumns($: cheerio.CheerioAPI, table: CheerioSelection): ColumnMap {
+  const theadRow = table.find('thead tr').first();
+  const headerTr = theadRow.length > 0 ? theadRow : table.find('tr').first();
+  const expandedHeader =
+    headerTr.length > 0 && headerTr.find('th').length > 0
+      ? expandRowCells(headerTr[0]!, $)
+      : [];
+
+  const headerLabels: string[] = [];
+  for (const cell of expandedHeader) {
+    const normalized = stripVietnameseAccents(cell.text).toLowerCase();
+    for (let c = 0; c < cell.colspan; c += 1) {
+      headerLabels.push(normalized);
+    }
+  }
 
   let nameIdx = 0;
   let buyIdx = -1;
   let sellIdx = -1;
   const skipIndices = new Set<number>();
 
-  fallbackRowCells.forEach((label, idx) => {
-    if (/(?:loai|san pham|ten|khu vuc|hang)/i.test(label)) {
+  headerLabels.forEach((label, idx) => {
+    if (/^(?:st?t|#|thu tu)$/i.test(label)) {
+      skipIndices.add(idx);
+      return;
+    }
+    if (/(?:loai|san pham|ten)/i.test(label)) {
+      nameIdx = idx;
+      return;
+    }
+    if (/(?:khu vuc|hang|thuong hieu)/i.test(label) && nameIdx === 0) {
       nameIdx = idx;
       return;
     }
@@ -465,7 +588,136 @@ function detectTableColumns($: cheerio.CheerioAPI, table: CheerioSelection): Col
     }
   });
 
-  return { nameIdx, buyIdx, sellIdx, skipIndices };
+  return {
+    headerCount: headerLabels.length,
+    hasBuySellHeader: buyIdx !== -1 && sellIdx !== -1,
+    headerSummaryAscii: headerLabels.join(' | '),
+    nameIdx,
+    buyIdx,
+    sellIdx,
+    skipIndices,
+  };
+}
+
+function scoreGoldTable($: cheerio.CheerioAPI, table: CheerioSelection): number {
+  if (table.closest('aside, .sidebar, #sidebar, .box-sidebar, .right-bar').length > 0) {
+    return -100;
+  }
+
+  const captionText = normalizeWhitespace(table.find('caption').text());
+  const prevHeading = normalizeWhitespace(
+    table.prevAll('h1, h2, h3, .title, .heading').first().text(),
+  );
+  const contextText = `${captionText} ${prevHeading}`.trim();
+  const contextAscii = stripVietnameseAccents(contextText).toLowerCase();
+
+  if (
+    hasExcludedAssetKeyword(captionText) ||
+    /\b(?:ty gia|ngoai te|dau tho|xang dau|gia bac)\b/i.test(contextAscii)
+  ) {
+    return -100;
+  }
+
+  const colMap = detectTableColumns($, table);
+  if (hasExcludedAssetKeyword(colMap.headerSummaryAscii)) {
+    return -100;
+  }
+
+  let goldLikeRows = 0;
+  let excludedRows = 0;
+  table.find('tr').each((_idx, tr) => {
+    const rowText = normalizeWhitespace($(tr).text());
+    if (!rowText) return;
+    if (hasExcludedAssetKeyword(rowText)) {
+      excludedRows += 1;
+      return;
+    }
+    const ascii = stripVietnameseAccents(rowText).toLowerCase();
+    if (/(?:sjc|nhan|mieng|kim gia bao|tieu kim cat|rong thang long|vrtl|9999|999\.9|btmc|btmh|vang)/i.test(ascii)) {
+      goldLikeRows += 1;
+    }
+  });
+
+  if (goldLikeRows === 0) {
+    return -50;
+  }
+  if (excludedRows > goldLikeRows) {
+    return -50;
+  }
+
+  let score = goldLikeRows * 10 - excludedRows * 15;
+  if (colMap.hasBuySellHeader) score += 20;
+  if (/vang|sjc|bao tin|kim gia bao|rong thang long/i.test(contextAscii)) {
+    score += 10;
+  }
+  return score;
+}
+
+function extractPricesAfter(
+  cells: readonly string[],
+  startIdx: number,
+  unitHint: DetectedGoldUnit,
+  skipIndices?: ReadonlySet<number>,
+): { buyPrice: number | null; sellPrice: number | null } {
+  const prices: number[] = [];
+  for (let i = startIdx; i < cells.length; i += 1) {
+    if (skipIndices?.has(i)) continue;
+    const raw = cells[i]!;
+    const parsed = normalizeGoldPriceToVndChi(raw, unitHint);
+    if (isValidDomesticGoldPrice(parsed)) {
+      prices.push(parsed);
+      if (prices.length === 2) break;
+    }
+  }
+  return {
+    buyPrice: prices[0] ?? null,
+    sellPrice: prices[1] ?? null,
+  };
+}
+
+function resolveRowByContentRoles(
+  rawCells: readonly string[],
+  unitHint: DetectedGoldUnit,
+): { cleanName: string; buyPrice: number | null; sellPrice: number | null } | null {
+  let firstPriceIdx = -1;
+  for (let i = 0; i < rawCells.length; i += 1) {
+    if (isNumericOrPlaceholderCell(rawCells[i]!)) {
+      const candidate = normalizeGoldPriceToVndChi(rawCells[i]!, unitHint);
+      if (isValidDomesticGoldPrice(candidate)) {
+        firstPriceIdx = i;
+        break;
+      }
+    }
+  }
+
+  if (firstPriceIdx === -1) {
+    return null;
+  }
+
+  // Among descriptive cells before the first price, choose the product label (closest non-numeric text cell to price columns)
+  let productName = '';
+  for (let i = firstPriceIdx - 1; i >= 0; i -= 1) {
+    const cell = rawCells[i]!;
+    if (!isNumericOrPlaceholderCell(cell)) {
+      productName = cell;
+      break;
+    }
+  }
+
+  if (!productName || isNumericOrPlaceholderCell(productName)) {
+    return null;
+  }
+
+  const { buyPrice, sellPrice } = extractPricesAfter(rawCells, firstPriceIdx, unitHint);
+  if (buyPrice === null && sellPrice === null) {
+    return null;
+  }
+
+  return {
+    cleanName: productName,
+    buyPrice,
+    sellPrice,
+  };
 }
 
 function scoreGoldRowPriority(name: string, brandId: GoldBrandId): number {
@@ -484,58 +736,153 @@ export function parseGoldBrandHtml(
   sourceUrl: string = BRAND_META[brandId].primaryUrl,
 ): GoldBrandPrices {
   const $ = cheerio.load(html);
-  const unitHint = detectUnitHint($);
-  const rowsByName = new Map<string, GoldPriceRow>();
+  const pageUnitHint = detectUnitHint($);
+  const candidateRows: GoldPriceRow[] = [];
+  const seenNames = new Set<string>();
 
+  const candidateTables: Array<{ table: CheerioSelection; score: number }> = [];
   $('table').each((_tableIdx, tableEl) => {
     const table = $(tableEl);
+    const score = scoreGoldTable($, table);
+    if (score > 0) {
+      candidateTables.push({ table, score });
+    }
+  });
+
+  // Prioritize the main gold price table(s); ignore secondary low-scoring side boxes
+  candidateTables.sort((a, b) => b.score - a.score);
+  const topScore = candidateTables[0]?.score ?? 0;
+  const selectedTables = candidateTables.filter((entry) => entry.score >= topScore * 0.5);
+
+  for (const { table } of selectedTables) {
     const colMap = detectTableColumns($, table);
+    const tableUnitHint = detectUnitHintFromSelection($, table);
+    const unitHint = tableUnitHint !== 'unknown' ? tableUnitHint : pageUnitHint;
+    const activeRowSpans: Array<{ remaining: number; text: string } | undefined> = [];
 
     table.find('tr').each((_rowIdx, rowEl) => {
-      const cells = $(rowEl)
-        .find('td')
-        .map((_cellIdx, cell) => normalizeWhitespace($(cell).text()))
-        .get();
-
-      if (cells.length < 2) {
+      if ($(rowEl).closest('thead').length > 0) {
         return;
       }
 
-      const rawName = cells[colMap.nameIdx] ?? cells[0] ?? '';
-      const cleanName = normalizeWhitespace(rawName);
-      if (!cleanName || /^(?:loại vàng|sản phẩm|khu vực|st?t)$/i.test(cleanName)) {
+      const cellNodes = expandRowCells(rowEl, $);
+      if (cellNodes.length === 0) {
         return;
       }
 
+      // Skip pure header row inside <tbody> (all <th> and no numeric prices)
+      const allTh = cellNodes.every((c) => c.tagName === 'th');
+      if (allTh) {
+        return;
+      }
+
+      const rawCells = cellNodes.map((c) => c.text);
+      const rowJoinedText = rawCells.join(' ');
+      if (hasExcludedAssetKeyword(rowJoinedText)) {
+        // Still advance active rowspans cleanly before skipping row
+        for (let col = 0; col < activeRowSpans.length; col += 1) {
+          const span = activeRowSpans[col];
+          if (span && span.remaining > 0) {
+            span.remaining -= 1;
+            if (span.remaining <= 0) activeRowSpans[col] = undefined;
+          }
+        }
+        return;
+      }
+
+      // Reconstruct logical columns taking active rowspans + colspans into account
+      const gridCells: string[] = [];
+      let colCursor = 0;
+      const consumePendingSpans = () => {
+        while (activeRowSpans[colCursor] && activeRowSpans[colCursor]!.remaining > 0) {
+          const span = activeRowSpans[colCursor]!;
+          gridCells[colCursor] = span.text;
+          span.remaining -= 1;
+          if (span.remaining <= 0) {
+            activeRowSpans[colCursor] = undefined;
+          }
+          colCursor += 1;
+        }
+      };
+
+      for (const cell of cellNodes) {
+        consumePendingSpans();
+        for (let c = 0; c < cell.colspan; c += 1) {
+          gridCells[colCursor] = cell.text;
+          if (cell.rowspan > 1) {
+            activeRowSpans[colCursor] = {
+              remaining: cell.rowspan - 1,
+              text: cell.text,
+            };
+          }
+          colCursor += 1;
+        }
+      }
+      consumePendingSpans();
+
+      if (rawCells.length < 2) {
+        return;
+      }
+
+      let cleanName = '';
       let buyPrice: number | null = null;
       let sellPrice: number | null = null;
 
-      if (colMap.buyIdx !== -1 || colMap.sellIdx !== -1) {
-        if (colMap.buyIdx !== -1 && cells[colMap.buyIdx] !== undefined) {
-          buyPrice = normalizeGoldPriceToVndChi(cells[colMap.buyIdx]!, unitHint);
+      const isRowUnshifted =
+        colMap.headerCount > 0 && gridCells.length >= colMap.headerCount;
+      const mappedName =
+        isRowUnshifted && gridCells[colMap.nameIdx]
+          ? gridCells[colMap.nameIdx]!
+          : '';
+
+      // Use colMap directly ONLY when row length matches headers cleanly AND mappedName is valid product text
+      if (
+        isRowUnshifted &&
+        mappedName &&
+        !isNumericOrPlaceholderCell(mappedName) &&
+        (colMap.buyIdx !== -1 || colMap.sellIdx !== -1)
+      ) {
+        cleanName = mappedName;
+        const rawBuy =
+          colMap.buyIdx !== -1 && gridCells[colMap.buyIdx] !== undefined
+            ? normalizeGoldPriceToVndChi(gridCells[colMap.buyIdx]!, unitHint)
+            : null;
+        const rawSell =
+          colMap.sellIdx !== -1 && gridCells[colMap.sellIdx] !== undefined
+            ? normalizeGoldPriceToVndChi(gridCells[colMap.sellIdx]!, unitHint)
+            : null;
+        buyPrice = isValidDomesticGoldPrice(rawBuy) ? rawBuy : null;
+        sellPrice = isValidDomesticGoldPrice(rawSell) ? rawSell : null;
+      }
+
+      // Rowspan-shifted row (fewer <td> than headers) or fallback column alignment: infer product text + next 2 prices
+      if (!cleanName || (buyPrice === null && sellPrice === null)) {
+        const byRole = resolveRowByContentRoles(rawCells, unitHint);
+        if (!byRole) {
+          return;
         }
-        if (colMap.sellIdx !== -1 && cells[colMap.sellIdx] !== undefined) {
-          sellPrice = normalizeGoldPriceToVndChi(cells[colMap.sellIdx]!, unitHint);
-        }
-      } else {
-        const prices: number[] = [];
-        cells.forEach((cell, idx) => {
-          if (idx === colMap.nameIdx || colMap.skipIndices.has(idx)) return;
-          const parsed = normalizeGoldPriceToVndChi(cell, unitHint);
-          if (parsed !== null) {
-            prices.push(parsed);
-          }
-        });
-        buyPrice = prices[0] ?? null;
-        sellPrice = prices[1] ?? null;
+        cleanName = byRole.cleanName;
+        buyPrice = byRole.buyPrice;
+        sellPrice = byRole.sellPrice;
+      }
+
+      cleanName = normalizeWhitespace(cleanName);
+      if (
+        !cleanName ||
+        isNumericOrPlaceholderCell(cleanName) ||
+        hasExcludedAssetKeyword(cleanName) ||
+        /^(?:loại vàng|sản phẩm|khu vực|st?t)$/i.test(cleanName)
+      ) {
+        return;
       }
 
       if (buyPrice === null && sellPrice === null) {
         return;
       }
 
-      if (!rowsByName.has(cleanName)) {
-        rowsByName.set(cleanName, {
+      if (!seenNames.has(cleanName)) {
+        seenNames.add(cleanName);
+        candidateRows.push({
           name: cleanName,
           buyPrice,
           sellPrice,
@@ -543,9 +890,12 @@ export function parseGoldBrandHtml(
         });
       }
     });
-  });
+  }
 
-  const sortedRows = Array.from(rowsByName.values())
+  const mainRows = candidateRows.filter((row) => isMainGoldProductName(row.name));
+  const filteredRows = mainRows.length > 0 ? mainRows : candidateRows;
+
+  const sortedRows = [...filteredRows]
     .sort(
       (a, b) =>
         scoreGoldRowPriority(a.name, brandId) -
