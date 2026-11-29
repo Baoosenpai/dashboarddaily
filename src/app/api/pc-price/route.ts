@@ -3,54 +3,42 @@ import { pcPriceCache } from '@/lib/cache/ttl-cache';
 import { SafeFetchError, assertSafeExternalUrl } from '@/lib/http/safe-fetch';
 import {
   PcPriceRequestSchema,
-  type ApiErrorCode,
   type ApiErrorResponse,
   type ApiSuccessResponse,
   type PcPricePayload,
 } from '@/lib/schemas/api';
+import {
+  MAX_PC_PRICE_REQUEST_BYTES,
+  apiErrorResponse,
+  enforceApiRateLimit,
+  readJsonBodyWithLimit,
+} from '@/lib/security/api-guards';
 import { scrapePcPrice } from '@/lib/scrapers/pc-price';
 
 export const dynamic = 'force-dynamic';
 
-function errorResponse(
-  code: ApiErrorCode,
-  message: string,
-  status: number,
-  details?: unknown,
-): NextResponse<ApiErrorResponse> {
-  return NextResponse.json(
-    {
-      error: {
-        code,
-        message,
-        ...(details !== undefined ? { details } : {}),
-      },
-    },
-    { status },
-  );
-}
-
 export async function POST(
   request: NextRequest,
 ): Promise<NextResponse<ApiSuccessResponse<PcPricePayload> | ApiErrorResponse>> {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return errorResponse(
-      'VALIDATION_ERROR',
-      'Nội dung yêu cầu không phải JSON hợp lệ.',
-      400,
-    );
+  const rateLimited = enforceApiRateLimit(request, 'pc-price');
+  if (rateLimited) {
+    return rateLimited;
   }
 
-  const parsed = PcPriceRequestSchema.safeParse(body);
+  const bodyResult = await readJsonBodyWithLimit(
+    request,
+    MAX_PC_PRICE_REQUEST_BYTES,
+  );
+  if (!bodyResult.ok) {
+    return bodyResult.response;
+  }
+
+  const parsed = PcPriceRequestSchema.safeParse(bodyResult.data);
   if (!parsed.success) {
-    return errorResponse(
+    return apiErrorResponse(
       'VALIDATION_ERROR',
       'URL sản phẩm không hợp lệ.',
       400,
-      parsed.error.issues,
     );
   }
 
@@ -59,9 +47,9 @@ export async function POST(
     safeUrl = await assertSafeExternalUrl(parsed.data.url);
   } catch (error) {
     if (error instanceof SafeFetchError) {
-      return errorResponse(error.code, error.message, 400);
+      return apiErrorResponse(error.code, error.message, 400);
     }
-    return errorResponse('SSRF_BLOCKED', 'URL không đạt kiểm tra bảo mật.', 400);
+    return apiErrorResponse('SSRF_BLOCKED', 'URL không đạt kiểm tra bảo mật.', 400);
   }
 
   const cacheKey = safeUrl.toString();
@@ -97,21 +85,21 @@ export async function POST(
 
     if (error instanceof SafeFetchError) {
       if (error.code === 'BLOCKED_OR_DYNAMIC') {
-        return errorResponse('BLOCKED_OR_DYNAMIC', error.message, 422);
+        return apiErrorResponse('BLOCKED_OR_DYNAMIC', error.message, 422);
       }
       if (error.code === 'SSRF_BLOCKED' || error.code === 'VALIDATION_ERROR') {
-        return errorResponse(error.code, error.message, 400);
+        return apiErrorResponse(error.code, error.message, 400);
       }
       if (error.code === 'PAYLOAD_TOO_LARGE') {
-        return errorResponse(error.code, error.message, 413);
+        return apiErrorResponse(error.code, error.message, 413);
       }
       if (error.code === 'UPSTREAM_TIMEOUT') {
-        return errorResponse(error.code, error.message, 504);
+        return apiErrorResponse(error.code, error.message, 504);
       }
-      return errorResponse(error.code, error.message, 502);
+      return apiErrorResponse(error.code, error.message, 502);
     }
 
-    return errorResponse(
+    return apiErrorResponse(
       'UPSTREAM_ERROR',
       'Không thể lấy giá sản phẩm từ URL đã cung cấp.',
       502,

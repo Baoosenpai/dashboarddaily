@@ -19,6 +19,7 @@ import type {
   LoadDashboardResult,
   TemplateId,
 } from '@/lib/storage/repository';
+import { hasForbiddenObjectKeys } from '@/lib/security/validators';
 
 export const DASHBOARD_STORAGE_KEY = 'vn_dashboard_doc_v1';
 export const DASHBOARD_CORRUPTED_BACKUP_KEY = 'vn_dashboard_corrupted_backup';
@@ -60,6 +61,10 @@ function parseStoredDashboard(raw: string): DashboardDocument | null {
   try {
     parsedJson = JSON.parse(raw);
   } catch {
+    return null;
+  }
+
+  if (hasForbiddenObjectKeys(parsedJson)) {
     return null;
   }
 

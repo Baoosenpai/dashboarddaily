@@ -122,7 +122,7 @@ export function CustomizerTray({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
                   onChange={handleFileChange}
                   aria-label="Tải ảnh nền riêng"
                   className="sr-only"

@@ -1,6 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { goldCache } from '@/lib/cache/ttl-cache';
-import type { ApiSuccessResponse, GoldPayload } from '@/lib/schemas/api';
+import type {
+  ApiErrorResponse,
+  ApiSuccessResponse,
+  GoldPayload,
+} from '@/lib/schemas/api';
+import {
+  FORCE_REFRESH_COOLDOWN_MS,
+  enforceApiRateLimit,
+} from '@/lib/security/api-guards';
 import { SEED_GOLD_SNAPSHOT, fetchLiveGold } from '@/lib/scrapers/gold';
 
 export const dynamic = 'force-dynamic';
@@ -9,11 +17,19 @@ const GOLD_CACHE_KEY = 'gold:latest';
 
 export async function GET(
   request: NextRequest,
-): Promise<NextResponse<ApiSuccessResponse<GoldPayload>>> {
-  const forceRefresh = request.nextUrl.searchParams.get('refresh') === '1';
-  const cached = goldCache.getEntry(GOLD_CACHE_KEY);
+): Promise<NextResponse<ApiSuccessResponse<GoldPayload> | ApiErrorResponse>> {
+  const rateLimited = enforceApiRateLimit(request, 'gold');
+  if (rateLimited) {
+    return rateLimited;
+  }
 
-  if (cached && cached.fresh && !forceRefresh) {
+  const requestedRefresh = request.nextUrl.searchParams.get('refresh') === '1';
+  const cached = goldCache.getEntry(GOLD_CACHE_KEY);
+  const allowForceRefresh =
+    requestedRefresh &&
+    (!cached || Date.now() - cached.createdAt >= FORCE_REFRESH_COOLDOWN_MS);
+
+  if (cached && cached.fresh && !allowForceRefresh) {
     return NextResponse.json({
       data: cached.value,
       updatedAt: new Date(cached.createdAt).toISOString(),

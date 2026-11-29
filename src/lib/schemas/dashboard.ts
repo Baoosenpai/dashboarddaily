@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isSafeRasterDataUrl } from '@/lib/security/validators';
 import { WidgetTypeSchema } from './widgets';
 
 export const MAX_WALLPAPER_STORAGE_CHARS = 350_000;
@@ -50,6 +51,10 @@ export const DashboardAppearanceSchema = z.object({
   customWallpaperDataUrl: z
     .string()
     .max(MAX_WALLPAPER_STORAGE_CHARS)
+    .refine((val) => isSafeRasterDataUrl(val), {
+      message:
+        'Ảnh nền phải là Data URL ảnh raster hợp lệ (PNG, JPG, WebP, GIF hoặc AVIF).',
+    })
     .nullable()
     .default(null),
   glassAlpha: z.number().min(0.45).max(0.92).default(0.72),

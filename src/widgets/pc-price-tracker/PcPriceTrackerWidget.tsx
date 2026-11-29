@@ -17,6 +17,7 @@ import {
   type PcPartItem,
   type PcPriceTrackerConfig,
 } from '@/lib/schemas/widgets';
+import { isHttpsUrl } from '@/lib/security/validators';
 
 function formatVnd(amount: number): string {
   return `${new Intl.NumberFormat('vi-VN').format(amount)} đ`;
@@ -425,6 +426,8 @@ export function PcPriceTrackerWidget({
 
               const isItemLoading = Boolean(loadingMap[item.id]);
               const isManualOpen = manualEditingId === item.id;
+              const safeItemUrl =
+                item.url && isHttpsUrl(item.url) ? item.url : null;
 
               return (
                 <div key={item.id} className="space-y-2 py-2.5 first:pt-1 last:pb-1">
@@ -434,9 +437,9 @@ export function PcPriceTrackerWidget({
                         <span className="truncate text-xs font-semibold text-[var(--text-primary)]">
                           {item.name}
                         </span>
-                        {item.url ? (
+                        {safeItemUrl ? (
                           <a
-                            href={item.url}
+                            href={safeItemUrl}
                             target="_blank"
                             rel="noopener noreferrer"
                             aria-label={`Mở trang sản phẩm ${item.name}`}

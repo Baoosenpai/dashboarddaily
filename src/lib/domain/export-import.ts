@@ -9,6 +9,7 @@ import {
   type ResponsiveLayouts,
 } from '@/lib/schemas/dashboard';
 import type { WidgetType } from '@/lib/schemas/widgets';
+import { hasForbiddenObjectKeys } from '@/lib/security/validators';
 
 export const MAX_DASHBOARD_IMPORT_BYTES = 512 * 1024;
 
@@ -37,7 +38,7 @@ function extractDashboardDocument(
   }
 
   if (
-    'schemaVersion' in parsedJson &&
+    Object.hasOwn(parsedJson, 'schemaVersion') &&
     parsedJson.schemaVersion !== 1
   ) {
     return {
@@ -47,7 +48,8 @@ function extractDashboardDocument(
   }
 
   const looksLikeEnvelope =
-    'document' in parsedJson || parsedJson.app === 'vn-life-dashboard';
+    Object.hasOwn(parsedJson, 'document') ||
+    parsedJson.app === 'vn-life-dashboard';
 
   if (looksLikeEnvelope) {
     const envelopeResult = DashboardExportEnvelopeSchema.safeParse(parsedJson);
@@ -104,6 +106,13 @@ export function parseDashboardImport(
     };
   }
 
+  if (hasForbiddenObjectKeys(parsedJson)) {
+    return {
+      ok: false,
+      error: 'Tệp JSON chứa khóa thuộc tính bị cấm hoặc cấu trúc lồng quá sâu.',
+    };
+  }
+
   const extracted = extractDashboardDocument(parsedJson);
   if (!extracted.ok) {
     return extracted;
@@ -146,7 +155,7 @@ export function parseDashboardImport(
   for (const bp of BreakpointSchema.options as Breakpoint[]) {
     const items = doc.layouts[bp];
     for (const item of items) {
-      if (!(item.i in doc.widgets)) {
+      if (!Object.hasOwn(doc.widgets, item.i)) {
         warnings.push(
           `Đã bỏ qua mục bố cục "${item.i}" ở màn hình ${bp} vì widget không tồn tại.`,
         );

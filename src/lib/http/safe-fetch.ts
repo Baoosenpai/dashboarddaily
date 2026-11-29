@@ -1,5 +1,8 @@
 import * as dns from 'node:dns/promises';
-import { isIP } from 'node:net';
+import * as https from 'node:https';
+import { isIP, type LookupFunction } from 'node:net';
+import type { Transform } from 'node:stream';
+import * as zlib from 'node:zlib';
 import type { ApiErrorCode } from '@/lib/schemas/api';
 
 export interface DnsLookupAddress {
@@ -23,6 +26,7 @@ export interface SafeFetchOptions {
   headers?: Record<string, string>;
   fetchFn?: typeof fetch;
   lookup?: DnsLookupFn;
+  httpsRequestFn?: typeof https.request;
 }
 
 export interface SafeFetchResult {
@@ -292,10 +296,15 @@ function isBlockedHostname(hostname: string): boolean {
   );
 }
 
-export async function assertSafeExternalUrl(
+interface ValidatedExternalTarget {
+  url: URL;
+  resolvedAddresses: DnsLookupAddress[];
+}
+
+async function resolveAndValidateExternalUrl(
   rawUrl: string,
   opts?: AssertSafeUrlOptions,
-): Promise<URL> {
+): Promise<ValidatedExternalTarget> {
   if (typeof rawUrl !== 'string' || rawUrl.trim() === '' || rawUrl.length > 2048) {
     throw new SafeFetchError('VALIDATION_ERROR', 'URL không hợp lệ hoặc quá dài.');
   }
@@ -345,14 +354,18 @@ export async function assertSafeExternalUrl(
     );
   }
 
-  if (isIP(cleanHost) !== 0) {
+  const literalFamily = isIP(cleanHost);
+  if (literalFamily !== 0) {
     if (isBlockedIpAddress(cleanHost)) {
       throw new SafeFetchError(
         'SSRF_BLOCKED',
         'Không được phép truy cập địa chỉ IP nội bộ hoặc hạn chế.',
       );
     }
-    return parsed;
+    return {
+      url: parsed,
+      resolvedAddresses: [{ address: cleanHost, family: literalFamily }],
+    };
   }
 
   const lookupFn: DnsLookupFn = opts?.lookup ?? dns.lookup;
@@ -382,7 +395,62 @@ export async function assertSafeExternalUrl(
     }
   }
 
-  return parsed;
+  return {
+    url: parsed,
+    resolvedAddresses: records,
+  };
+}
+
+export async function assertSafeExternalUrl(
+  rawUrl: string,
+  opts?: AssertSafeUrlOptions,
+): Promise<URL> {
+  const { url } = await resolveAndValidateExternalUrl(rawUrl, opts);
+  return url;
+}
+
+/**
+ * Returns a Node socket lookup function pinned exclusively to already-validated IPs,
+ * preventing DNS rebinding TOCTOU between assertSafeExternalUrl and TCP connect.
+ */
+export function buildPinnedDnsLookup(
+  addresses: readonly DnsLookupAddress[],
+): LookupFunction {
+  const normalized = addresses.map((entry) => ({
+    address: entry.address,
+    family: isIP(entry.address) === 6 ? 6 : 4,
+  }));
+
+  return (_hostname, options, callback) => {
+    if (normalized.length === 0) {
+      callback(new Error('No pinned IP addresses available'), '', 4);
+      return;
+    }
+
+    if (
+      typeof options === 'object' &&
+      options !== null &&
+      'all' in options &&
+      options.all === true
+    ) {
+      (
+        callback as unknown as (
+          err: NodeJS.ErrnoException | null,
+          addrs: Array<{ address: string; family: number }>,
+        ) => void
+      )(null, normalized);
+      return;
+    }
+
+    const requestedFamily =
+      typeof options === 'number' ? options : options?.family;
+    const selected =
+      requestedFamily && requestedFamily !== 0
+        ? normalized.find((item) => item.family === requestedFamily) ?? normalized[0]!
+        : normalized[0]!;
+
+    callback(null, selected.address, selected.family);
+  };
 }
 
 async function readStreamWithLimit(
@@ -445,6 +513,273 @@ function isAbortOrTimeoutError(error: unknown): boolean {
   return name === 'TimeoutError' || name === 'AbortError';
 }
 
+function mapRequestFailure(error: unknown, signal: AbortSignal): SafeFetchError {
+  if (error instanceof SafeFetchError) {
+    return error;
+  }
+  if (signal.aborted || isAbortOrTimeoutError(error)) {
+    return new SafeFetchError(
+      'UPSTREAM_TIMEOUT',
+      'Kết nối tới máy chủ nguồn vượt quá thời gian chờ 8 giây.',
+      504,
+    );
+  }
+  return new SafeFetchError(
+    'UPSTREAM_ERROR',
+    'Không thể kết nối tới máy chủ nguồn.',
+    502,
+  );
+}
+
+interface PinnedResponseData {
+  status: number;
+  location: string | null;
+  contentType: string | null;
+  text: string;
+}
+
+function createDecompressStream(contentEncoding: string): Transform | null {
+  if (!contentEncoding || contentEncoding === 'identity') {
+    return null;
+  }
+  if (contentEncoding === 'gzip' || contentEncoding === 'x-gzip') {
+    return zlib.createGunzip();
+  }
+  if (contentEncoding === 'deflate') {
+    return zlib.createInflate();
+  }
+  if (contentEncoding === 'br') {
+    return zlib.createBrotliDecompress();
+  }
+  return null;
+}
+
+async function pinnedHttpsGet(
+  safeUrl: URL,
+  resolvedAddresses: readonly DnsLookupAddress[],
+  opts: {
+    headers: Record<string, string>;
+    signal: AbortSignal;
+    maxBytes: number;
+    requestFn?: typeof https.request;
+  },
+): Promise<PinnedResponseData> {
+  if (opts.signal.aborted) {
+    throw new SafeFetchError(
+      'UPSTREAM_TIMEOUT',
+      'Kết nối tới máy chủ nguồn vượt quá thời gian chờ 8 giây.',
+      504,
+    );
+  }
+
+  const requestFn = opts.requestFn ?? https.request;
+  const rawHost = safeUrl.hostname.replace(/^\[|\]$/g, '');
+
+  return new Promise<PinnedResponseData>((resolve, reject) => {
+    let settled = false;
+    const resolveOnce = (value: PinnedResponseData) => {
+      if (!settled) {
+        settled = true;
+        resolve(value);
+      }
+    };
+    const rejectOnce = (error: SafeFetchError) => {
+      if (!settled) {
+        settled = true;
+        reject(error);
+      }
+    };
+
+    const req = requestFn(
+      {
+        protocol: 'https:',
+        hostname: rawHost,
+        port: 443,
+        path: `${safeUrl.pathname}${safeUrl.search}`,
+        method: 'GET',
+        headers: {
+          'Accept-Encoding': 'gzip, deflate, br',
+          ...opts.headers,
+        },
+        agent: false,
+        signal: opts.signal,
+        lookup: buildPinnedDnsLookup(resolvedAddresses),
+        ...(isIP(rawHost) === 0 ? { servername: rawHost } : {}),
+      },
+      (res) => {
+        const status = res.statusCode ?? 0;
+        const locationHeader = res.headers.location;
+        const location =
+          typeof locationHeader === 'string'
+            ? locationHeader
+            : Array.isArray(locationHeader)
+              ? (locationHeader[0] ?? null)
+              : null;
+        const contentTypeHeader = res.headers['content-type'];
+        const contentType =
+          typeof contentTypeHeader === 'string' ? contentTypeHeader : null;
+
+        if (REDIRECT_STATUSES.has(status)) {
+          res.destroy();
+          resolveOnce({ status, location, contentType, text: '' });
+          return;
+        }
+
+        const contentLengthRaw = res.headers['content-length'];
+        if (typeof contentLengthRaw === 'string') {
+          const contentLength = Number(contentLengthRaw);
+          if (Number.isFinite(contentLength) && contentLength > opts.maxBytes) {
+            res.destroy();
+            rejectOnce(
+              new SafeFetchError(
+                'PAYLOAD_TOO_LARGE',
+                `Dữ liệu phản hồi vượt quá giới hạn ${opts.maxBytes} bytes.`,
+                413,
+              ),
+            );
+            return;
+          }
+        }
+
+        const contentEncoding =
+          String(res.headers['content-encoding'] ?? '')
+            .split(',')[0]
+            ?.trim()
+            .toLowerCase() ?? '';
+        const decompress = createDecompressStream(contentEncoding);
+
+        let rawBytes = 0;
+        let decodedBytes = 0;
+        const decoder = new TextDecoder('utf-8');
+        let text = '';
+
+        const failPayloadTooLarge = () => {
+          res.destroy();
+          decompress?.destroy();
+          rejectOnce(
+            new SafeFetchError(
+              'PAYLOAD_TOO_LARGE',
+              `Dữ liệu phản hồi vượt quá giới hạn ${opts.maxBytes} bytes.`,
+              413,
+            ),
+          );
+        };
+
+        res.on('error', (err) => {
+          decompress?.destroy();
+          rejectOnce(
+            opts.signal.aborted || isAbortOrTimeoutError(err)
+              ? new SafeFetchError(
+                  'UPSTREAM_TIMEOUT',
+                  'Đọc dữ liệu từ máy chủ nguồn vượt quá thời gian chờ.',
+                  504,
+                )
+              : new SafeFetchError(
+                  'UPSTREAM_ERROR',
+                  'Lỗi khi đọc nội dung phản hồi từ máy chủ nguồn.',
+                  502,
+                ),
+          );
+        });
+
+        res.on('close', () => {
+          if (!settled && !res.complete) {
+            decompress?.destroy();
+            rejectOnce(
+              opts.signal.aborted
+                ? new SafeFetchError(
+                    'UPSTREAM_TIMEOUT',
+                    'Đọc dữ liệu từ máy chủ nguồn vượt quá thời gian chờ.',
+                    504,
+                  )
+                : new SafeFetchError(
+                    'UPSTREAM_ERROR',
+                    'Kết nối tới máy chủ nguồn bị ngắt giữa chừng.',
+                    502,
+                  ),
+            );
+          }
+        });
+
+        if (decompress) {
+          res.on('data', (chunk: Buffer) => {
+            rawBytes += chunk.byteLength;
+            if (rawBytes > opts.maxBytes) {
+              failPayloadTooLarge();
+            }
+          });
+
+          decompress.on('data', (chunk: Buffer) => {
+            decodedBytes += chunk.byteLength;
+            if (decodedBytes > opts.maxBytes) {
+              failPayloadTooLarge();
+              return;
+            }
+            text += decoder.decode(chunk, { stream: true });
+          });
+
+          decompress.on('end', () => {
+            text += decoder.decode();
+            resolveOnce({ status, location, contentType, text });
+          });
+
+          decompress.on('error', (err) => {
+            res.destroy();
+            rejectOnce(
+              opts.signal.aborted || isAbortOrTimeoutError(err)
+                ? new SafeFetchError(
+                    'UPSTREAM_TIMEOUT',
+                    'Đọc dữ liệu từ máy chủ nguồn vượt quá thời gian chờ.',
+                    504,
+                  )
+                : new SafeFetchError(
+                    'UPSTREAM_ERROR',
+                    'Lỗi giải nén phản hồi từ máy chủ nguồn.',
+                    502,
+                  ),
+            );
+          });
+
+          decompress.on('close', () => {
+            if (!settled) {
+              res.destroy();
+              rejectOnce(
+                new SafeFetchError(
+                  'UPSTREAM_ERROR',
+                  'Luồng giải nén dữ liệu đóng bất thường.',
+                  502,
+                ),
+              );
+            }
+          });
+
+          res.pipe(decompress);
+        } else {
+          res.on('data', (chunk: Buffer) => {
+            decodedBytes += chunk.byteLength;
+            if (decodedBytes > opts.maxBytes) {
+              failPayloadTooLarge();
+              return;
+            }
+            text += decoder.decode(chunk, { stream: true });
+          });
+
+          res.on('end', () => {
+            text += decoder.decode();
+            resolveOnce({ status, location, contentType, text });
+          });
+        }
+      },
+    );
+
+    req.on('error', (err) => {
+      rejectOnce(mapRequestFailure(err, opts.signal));
+    });
+
+    req.end();
+  });
+}
+
 export async function safeFetchText(
   url: string,
   opts?: SafeFetchOptions,
@@ -452,15 +787,65 @@ export async function safeFetchText(
   const timeoutMs = opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxBytes = opts?.maxBytes ?? DEFAULT_MAX_BYTES;
   const maxRedirects = opts?.maxRedirects ?? DEFAULT_MAX_REDIRECTS;
-  const fetchFn = opts?.fetchFn ?? globalThis.fetch;
   const signal = AbortSignal.timeout(timeoutMs);
+
+  const hasInjectedFetch =
+    Boolean(opts?.fetchFn) ||
+    typeof (globalThis.fetch as { mock?: unknown } | undefined)?.mock === 'object';
+  const fetchFn = opts?.fetchFn ?? globalThis.fetch;
 
   let currentRawUrl = url;
 
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
-    const safeUrl = await assertSafeExternalUrl(currentRawUrl, {
-      lookup: opts?.lookup,
-    });
+    const { url: safeUrl, resolvedAddresses } =
+      await resolveAndValidateExternalUrl(currentRawUrl, {
+        lookup: opts?.lookup,
+      });
+
+    const requestHeaders: Record<string, string> = {
+      'User-Agent':
+        'Mozilla/5.0 (compatible; VnLifeDashboard/1.0; +https://localhost)',
+      Accept:
+        'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7',
+      ...opts?.headers,
+    };
+
+    if (!hasInjectedFetch) {
+      const pinned = await pinnedHttpsGet(safeUrl, resolvedAddresses, {
+        headers: requestHeaders,
+        signal,
+        maxBytes,
+        requestFn: opts?.httpsRequestFn,
+      });
+
+      if (REDIRECT_STATUSES.has(pinned.status)) {
+        if (!pinned.location) {
+          throw new SafeFetchError(
+            'UPSTREAM_ERROR',
+            'Máy chủ chuyển hướng nhưng thiếu tiêu đề Location.',
+            502,
+          );
+        }
+        if (hop >= maxRedirects) {
+          throw new SafeFetchError(
+            'UPSTREAM_ERROR',
+            `Vượt quá số lần chuyển hướng cho phép (${maxRedirects}).`,
+            502,
+          );
+        }
+        currentRawUrl = new URL(pinned.location, safeUrl).toString();
+        continue;
+      }
+
+      return {
+        ok: pinned.status >= 200 && pinned.status < 300,
+        status: pinned.status,
+        finalUrl: safeUrl.toString(),
+        contentType: pinned.contentType,
+        text: pinned.text,
+      };
+    }
 
     let response: Response;
     try {
@@ -468,31 +853,10 @@ export async function safeFetchText(
         method: 'GET',
         redirect: 'manual',
         signal,
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (compatible; VnLifeDashboard/1.0; +https://localhost)',
-          Accept:
-            'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
-          'Accept-Language': 'vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7',
-          ...opts?.headers,
-        },
+        headers: requestHeaders,
       });
     } catch (error) {
-      if (error instanceof SafeFetchError) {
-        throw error;
-      }
-      if (isAbortOrTimeoutError(error)) {
-        throw new SafeFetchError(
-          'UPSTREAM_TIMEOUT',
-          'Kết nối tới máy chủ nguồn vượt quá thời gian chờ 8 giây.',
-          504,
-        );
-      }
-      throw new SafeFetchError(
-        'UPSTREAM_ERROR',
-        'Không thể kết nối tới máy chủ nguồn.',
-        502,
-      );
+      throw mapRequestFailure(error, signal);
     }
 
     if (REDIRECT_STATUSES.has(response.status)) {

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { HttpsUrlSchema } from '@/lib/security/validators';
 
 export const ApiSourceSchema = z.enum([
   'live',
@@ -17,6 +18,7 @@ export const ApiErrorCodeSchema = z.enum([
   'PARSE_FAILED',
   'BLOCKED_OR_DYNAMIC',
   'PAYLOAD_TOO_LARGE',
+  'RATE_LIMITED',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 
@@ -88,12 +90,12 @@ export type PetrolimexPayload = z.infer<typeof PetrolimexPayloadSchema>;
 
 // --- 3. PC Price API (POST /api/pc-price) ---
 export const PcPriceRequestSchema = z.object({
-  url: z.string().url().max(2048),
+  url: HttpsUrlSchema,
 });
 export type PcPriceRequest = z.infer<typeof PcPriceRequestSchema>;
 
 export const PcPricePayloadSchema = z.object({
-  url: z.string().url(),
+  url: HttpsUrlSchema,
   shop: z.string(),
   productTitle: z.string().nullable(),
   price: z.number().int().positive(),
@@ -118,7 +120,7 @@ export type GoldPriceRow = z.infer<typeof GoldPriceRowSchema>;
 export const GoldBrandPricesSchema = z.object({
   brandId: GoldBrandIdSchema,
   brandName: z.string(),
-  sourceUrl: z.string(),
+  sourceUrl: HttpsUrlSchema,
   unit: z.string(),
   updatedLabel: z.string().optional(),
   stale: z.boolean().optional(),

@@ -14,6 +14,10 @@ import {
   type WidgetInstance,
 } from '@/lib/schemas/dashboard';
 import type { WidgetType } from '@/lib/schemas/widgets';
+import {
+  MAX_WALLPAPER_FILE_BYTES,
+  isSafeRasterDataUrl,
+} from '@/lib/security/validators';
 import { localDashboardRepository } from '@/lib/storage/local-storage-adapter';
 import type { TemplateId } from '@/lib/storage/repository';
 
@@ -33,22 +37,6 @@ const BREAKPOINT_COLS: Record<Breakpoint, number> = {
 
 const BREAKPOINTS: readonly Breakpoint[] = ['lg', 'md', 'sm', 'xs', 'xxs'];
 const SAVE_DEBOUNCE_MS = 250;
-
-const ALLOWED_WALLPAPER_MIME_PREFIXES = [
-  'data:image/png;base64,',
-  'data:image/jpeg;base64,',
-  'data:image/jpg;base64,',
-  'data:image/webp;base64,',
-  'data:image/gif;base64,',
-  'data:image/avif;base64,',
-];
-
-function isSafeRasterDataUrl(dataUrl: string): boolean {
-  const lower = dataUrl.toLowerCase();
-  return ALLOWED_WALLPAPER_MIME_PREFIXES.some((prefix) =>
-    lower.startsWith(prefix),
-  );
-}
 
 function createInstanceId(type: WidgetType): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -210,6 +198,14 @@ export function useDashboard() {
       if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') {
         setNotice({
           message: 'Vui lòng chọn tệp ảnh hợp lệ (PNG, JPG, WebP, AVIF hoặc GIF).',
+          tone: 'error',
+        });
+        return;
+      }
+
+      if (file.size > MAX_WALLPAPER_FILE_BYTES) {
+        setNotice({
+          message: 'Tệp ảnh vượt quá giới hạn tối đa 5 MB.',
           tone: 'error',
         });
         return;

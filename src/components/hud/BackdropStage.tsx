@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { AppearanceBgMode } from '@/lib/schemas/dashboard';
+import { isSafeRasterDataUrl } from '@/lib/security/validators';
 
 export interface BackdropStageProps {
   bgMode: AppearanceBgMode;
@@ -14,9 +15,11 @@ export function BackdropStage({ bgMode, wallpaperUrl }: BackdropStageProps) {
   const [failedWallpaperUrl, setFailedWallpaperUrl] = useState<string | null>(
     null,
   );
+  const safeCustomWallpaper =
+    wallpaperUrl && isSafeRasterDataUrl(wallpaperUrl) ? wallpaperUrl : null;
   const resolvedWallpaper =
-    wallpaperUrl && wallpaperUrl !== failedWallpaperUrl
-      ? wallpaperUrl
+    safeCustomWallpaper && safeCustomWallpaper !== failedWallpaperUrl
+      ? safeCustomWallpaper
       : DEFAULT_WALLPAPER_URL;
 
   return (

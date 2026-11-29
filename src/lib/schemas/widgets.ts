@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { HttpsUrlSchema } from '@/lib/security/validators';
 
 export const WidgetTypeSchema = z.enum([
   'weather',
@@ -81,7 +82,7 @@ export type PersonalMetricsConfig = z.infer<typeof PersonalMetricsConfigSchema>;
 export const PcPartItemSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1).max(120),
-  url: z.string().url().max(2048).optional(),
+  url: HttpsUrlSchema.optional(),
   shop: z.string().max(60).optional(),
   targetPrice: z.number().int().positive().optional(),
   manualPrice: z.number().int().positive().optional(),

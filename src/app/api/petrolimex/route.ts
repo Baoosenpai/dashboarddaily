@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { petrolimexCache } from '@/lib/cache/ttl-cache';
 import type {
+  ApiErrorResponse,
   ApiSuccessResponse,
   PetrolimexPayload,
 } from '@/lib/schemas/api';
+import {
+  FORCE_REFRESH_COOLDOWN_MS,
+  enforceApiRateLimit,
+} from '@/lib/security/api-guards';
 import {
   SEED_PETROLIMEX_SNAPSHOT,
   fetchLivePetrolimex,
@@ -15,11 +20,19 @@ const PETROLIMEX_CACHE_KEY = 'petrolimex:latest';
 
 export async function GET(
   request: NextRequest,
-): Promise<NextResponse<ApiSuccessResponse<PetrolimexPayload>>> {
-  const forceRefresh = request.nextUrl.searchParams.get('refresh') === '1';
-  const cached = petrolimexCache.getEntry(PETROLIMEX_CACHE_KEY);
+): Promise<NextResponse<ApiSuccessResponse<PetrolimexPayload> | ApiErrorResponse>> {
+  const rateLimited = enforceApiRateLimit(request, 'petrolimex');
+  if (rateLimited) {
+    return rateLimited;
+  }
 
-  if (cached && cached.fresh && !forceRefresh) {
+  const requestedRefresh = request.nextUrl.searchParams.get('refresh') === '1';
+  const cached = petrolimexCache.getEntry(PETROLIMEX_CACHE_KEY);
+  const allowForceRefresh =
+    requestedRefresh &&
+    (!cached || Date.now() - cached.createdAt >= FORCE_REFRESH_COOLDOWN_MS);
+
+  if (cached && cached.fresh && !allowForceRefresh) {
     return NextResponse.json({
       data: cached.value,
       updatedAt: new Date(cached.createdAt).toISOString(),

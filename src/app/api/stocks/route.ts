@@ -4,12 +4,16 @@ import { SafeFetchError } from '@/lib/http/safe-fetch';
 import {
   StocksPayloadSchema,
   StocksQuerySchema,
-  type ApiErrorCode,
   type ApiErrorResponse,
   type ApiSuccessResponse,
   type StockQuoteItem,
   type StocksPayload,
 } from '@/lib/schemas/api';
+import {
+  FORCE_REFRESH_COOLDOWN_MS,
+  apiErrorResponse,
+  enforceApiRateLimit,
+} from '@/lib/security/api-guards';
 import {
   fetchYahooStockQuote,
   normalizeYahooStockSymbol,
@@ -17,29 +21,16 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-function errorResponse(
-  code: ApiErrorCode,
-  message: string,
-  status: number,
-  details?: unknown,
-): NextResponse<ApiErrorResponse> {
-  return NextResponse.json(
-    {
-      error: {
-        code,
-        message,
-        ...(details !== undefined ? { details } : {}),
-      },
-    },
-    { status },
-  );
-}
-
 export async function GET(
   request: NextRequest,
 ): Promise<NextResponse<ApiSuccessResponse<StocksPayload> | ApiErrorResponse>> {
+  const rateLimited = enforceApiRateLimit(request, 'stocks');
+  if (rateLimited) {
+    return rateLimited;
+  }
+
   const rawSymbols = request.nextUrl.searchParams.get('symbols') ?? '';
-  const forceRefresh = request.nextUrl.searchParams.get('refresh') === '1';
+  const requestedRefresh = request.nextUrl.searchParams.get('refresh') === '1';
 
   const splitSymbols = Array.from(
     new Set(
@@ -52,11 +43,10 @@ export async function GET(
 
   const parsedQuery = StocksQuerySchema.safeParse({ symbols: splitSymbols });
   if (!parsedQuery.success) {
-    return errorResponse(
+    return apiErrorResponse(
       'VALIDATION_ERROR',
       'Danh sách mã chứng khoán phải có từ 1 đến 3 mã hợp lệ.',
       400,
-      parsedQuery.error.issues,
     );
   }
 
@@ -73,8 +63,11 @@ export async function GET(
     symbols.map(async (rawSymbol) => {
       const { displaySymbol, yahooSymbol } = normalizeYahooStockSymbol(rawSymbol);
       const cached = stockCache.getEntry(yahooSymbol);
+      const allowForceRefresh =
+        requestedRefresh &&
+        (!cached || Date.now() - cached.createdAt >= FORCE_REFRESH_COOLDOWN_MS);
 
-      if (cached && cached.fresh && !forceRefresh) {
+      if (cached && cached.fresh && !allowForceRefresh) {
         anyCached = true;
         oldestTimestampMs = Math.min(oldestTimestampMs, cached.createdAt);
         items.push({ ...cached.value, symbol: displaySymbol });
@@ -117,9 +110,9 @@ export async function GET(
   if (items.length === 0) {
     if (lastError instanceof SafeFetchError) {
       const status = lastError.code === 'UPSTREAM_TIMEOUT' ? 504 : 502;
-      return errorResponse(lastError.code, lastError.message, status);
+      return apiErrorResponse(lastError.code, lastError.message, status);
     }
-    return errorResponse(
+    return apiErrorResponse(
       'UPSTREAM_ERROR',
       'Không thể tải dữ liệu chứng khoán từ Yahoo Finance.',
       502,

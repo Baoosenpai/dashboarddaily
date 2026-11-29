@@ -5,11 +5,14 @@ import { SafeFetchError, safeFetchText } from '@/lib/http/safe-fetch';
 import {
   WeatherPayloadSchema,
   WeatherQuerySchema,
-  type ApiErrorCode,
   type ApiErrorResponse,
   type ApiSuccessResponse,
   type WeatherPayload,
 } from '@/lib/schemas/api';
+import {
+  apiErrorResponse,
+  enforceApiRateLimit,
+} from '@/lib/security/api-guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,27 +37,14 @@ const OpenMeteoResponseSchema = z.object({
   }),
 });
 
-function errorResponse(
-  code: ApiErrorCode,
-  message: string,
-  status: number,
-  details?: unknown,
-): NextResponse<ApiErrorResponse> {
-  return NextResponse.json(
-    {
-      error: {
-        code,
-        message,
-        ...(details !== undefined ? { details } : {}),
-      },
-    },
-    { status },
-  );
-}
-
 export async function GET(
   request: NextRequest,
 ): Promise<NextResponse<ApiSuccessResponse<WeatherPayload> | ApiErrorResponse>> {
+  const rateLimited = enforceApiRateLimit(request, 'weather');
+  if (rateLimited) {
+    return rateLimited;
+  }
+
   const { searchParams } = request.nextUrl;
   const rawLat = searchParams.get('lat');
   const rawLon = searchParams.get('lon');
@@ -66,7 +56,7 @@ export async function GET(
     rawLon === null ||
     rawLon.trim() === ''
   ) {
-    return errorResponse(
+    return apiErrorResponse(
       'VALIDATION_ERROR',
       'Thiếu tham số tọa độ lat hoặc lon.',
       400,
@@ -80,11 +70,10 @@ export async function GET(
   });
 
   if (!queryParsed.success) {
-    return errorResponse(
+    return apiErrorResponse(
       'VALIDATION_ERROR',
       'Tham số tọa độ hoặc số ngày dự báo không hợp lệ.',
       400,
-      queryParsed.error.issues,
     );
   }
 
@@ -215,10 +204,10 @@ export async function GET(
           : error.code === 'PAYLOAD_TOO_LARGE'
             ? 413
             : 502;
-      return errorResponse(error.code, error.message, status);
+      return apiErrorResponse(error.code, error.message, status);
     }
 
-    return errorResponse(
+    return apiErrorResponse(
       'UPSTREAM_ERROR',
       'Không thể tải dữ liệu thời tiết từ Open-Meteo.',
       502,
