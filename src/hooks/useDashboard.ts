@@ -27,8 +27,13 @@ import {
   hasValidRasterImageMagicBytes,
   isSafeRasterDataUrl,
 } from '@/lib/security/validators';
+import { extensionDashboardRepository } from '@/lib/storage/extension-storage-adapter';
 import { localDashboardRepository } from '@/lib/storage/local-storage-adapter';
 import type { TemplateId } from '@/lib/storage/repository';
+
+export interface UseDashboardOptions {
+  mode?: 'standalone' | 'embed';
+}
 
 export interface DashboardNotice {
   message: string;
@@ -59,7 +64,15 @@ function getLayoutBottom(items: readonly GridLayoutItem[]): number {
   return items.reduce((maxY, item) => Math.max(maxY, item.y + item.h), 0);
 }
 
-export function useDashboard() {
+export function useDashboard(options?: UseDashboardOptions) {
+  const mode = options?.mode ?? 'standalone';
+  const repository = useMemo(
+    () =>
+      mode === 'embed'
+        ? extensionDashboardRepository
+        : localDashboardRepository,
+    [mode],
+  );
   const [document, setDocument] = useState<DashboardDocument | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [notice, setNotice] = useState<DashboardNotice | null>(null);
@@ -98,31 +111,34 @@ export function useDashboard() {
     const pending = pendingDocRef.current;
     if (pending) {
       pendingDocRef.current = null;
-      void localDashboardRepository.saveDocument(pending).catch(() => {
+      void repository.saveDocument(pending).catch(() => {
         // Best-effort flush during unload
       });
     }
-  }, []);
+  }, [repository]);
 
-  const scheduleSave = useCallback((nextDoc: DashboardDocument) => {
-    pendingDocRef.current = nextDoc;
-    if (saveTimerRef.current !== null) {
-      clearTimeout(saveTimerRef.current);
-    }
-    saveTimerRef.current = setTimeout(() => {
-      saveTimerRef.current = null;
-      const toPersist = pendingDocRef.current;
-      pendingDocRef.current = null;
-      if (toPersist) {
-        void localDashboardRepository.saveDocument(toPersist).catch(() => {
-          setNotice({
-            message: 'Không thể lưu cấu hình dashboard vào bộ nhớ trình duyệt.',
-            tone: 'error',
-          });
-        });
+  const scheduleSave = useCallback(
+    (nextDoc: DashboardDocument) => {
+      pendingDocRef.current = nextDoc;
+      if (saveTimerRef.current !== null) {
+        clearTimeout(saveTimerRef.current);
       }
-    }, SAVE_DEBOUNCE_MS);
-  }, []);
+      saveTimerRef.current = setTimeout(() => {
+        saveTimerRef.current = null;
+        const toPersist = pendingDocRef.current;
+        pendingDocRef.current = null;
+        if (toPersist) {
+          void repository.saveDocument(toPersist).catch(() => {
+            setNotice({
+              message: 'Không thể lưu cấu hình dashboard vào bộ nhớ trình duyệt.',
+              tone: 'error',
+            });
+          });
+        }
+      }, SAVE_DEBOUNCE_MS);
+    },
+    [repository],
+  );
 
   const commitDocument = useCallback(
     (nextDoc: DashboardDocument, immediate = false) => {
@@ -134,7 +150,7 @@ export function useDashboard() {
           saveTimerRef.current = null;
         }
         pendingDocRef.current = null;
-        void localDashboardRepository.saveDocument(nextDoc).catch(() => {
+        void repository.saveDocument(nextDoc).catch(() => {
           setNotice({
             message: 'Không thể lưu cấu hình dashboard vào bộ nhớ trình duyệt.',
             tone: 'error',
@@ -144,13 +160,13 @@ export function useDashboard() {
         scheduleSave(nextDoc);
       }
     },
-    [scheduleSave],
+    [repository, scheduleSave],
   );
 
   useEffect(() => {
     let active = true;
 
-    void localDashboardRepository
+    void repository
       .loadDocument()
       .then((result) => {
         if (!active) return;
@@ -192,7 +208,7 @@ export function useDashboard() {
       }
       flushPendingSave();
     };
-  }, [flushPendingSave]);
+  }, [flushPendingSave, repository]);
 
   const dismissNotice = useCallback(() => {
     pushNotice(null);
@@ -629,7 +645,7 @@ export function useDashboard() {
       }
       pendingDocRef.current = null;
 
-      const freshDoc = await localDashboardRepository.resetToTemplate(templateId);
+      const freshDoc = await repository.resetToTemplate(templateId);
       const prevAppearance = resolveDashboardAppearance(current);
 
       const mergedDoc: DashboardDocument = {
@@ -642,7 +658,7 @@ export function useDashboard() {
         },
       };
 
-      await localDashboardRepository.saveDocument(mergedDoc);
+      await repository.saveDocument(mergedDoc);
       docRef.current = mergedDoc;
       setDocument(mergedDoc);
       setNotice({
@@ -651,7 +667,7 @@ export function useDashboard() {
         canUndo: Boolean(current),
       });
     },
-    [],
+    [repository],
   );
 
   const completeOnboarding = useCallback(

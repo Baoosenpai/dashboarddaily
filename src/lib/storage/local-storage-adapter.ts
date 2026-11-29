@@ -56,7 +56,7 @@ function getBrowserStorage(): Storage | null {
   }
 }
 
-function parseStoredDashboard(raw: string): DashboardDocument | null {
+export function parseStoredDashboard(raw: string): DashboardDocument | null {
   let parsedJson: unknown;
   try {
     parsedJson = JSON.parse(raw);

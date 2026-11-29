@@ -3,7 +3,7 @@
   "name": "VN Life Dashboard",
   "version": "1.0.0",
   "description": "Thanh phụ Corner HUD 432px theo dõi thời tiết, giá vàng, xăng dầu, chứng khoán, điện EVN và Pomodoro Focus.",
-  "permissions": ["sidePanel"],
+  "permissions": ["sidePanel", "storage"],
   "icons": {
     "16": "icons/icon-16.png",
     "48": "icons/icon-48.png",

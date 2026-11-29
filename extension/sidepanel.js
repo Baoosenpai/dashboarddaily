@@ -1,4 +1,4 @@
-/* global DASHBOARD_EMBED_URL */
+/* global DASHBOARD_EMBED_URL, chrome */
 
 const frame = document.getElementById('hud-frame');
 const statusOverlay = document.getElementById('status-overlay');
@@ -7,8 +7,136 @@ const statusMessage = document.getElementById('status-message');
 const retryButton = document.getElementById('retry-btn');
 const targetUrlLabel = document.getElementById('target-url');
 
+const DEFAULT_DASHBOARD_STORAGE_KEY = 'vn_dashboard_doc_v1';
+const ALLOWED_STORAGE_KEYS = new Set([
+  DEFAULT_DASHBOARD_STORAGE_KEY,
+  'vn_dashboard_corrupted_backup',
+]);
+
 let activeAbortController = null;
 let loadTimeoutId = null;
+
+function getExpectedEmbedOrigin() {
+  const raw =
+    typeof DASHBOARD_EMBED_URL === 'string' ? DASHBOARD_EMBED_URL.trim() : '';
+  if (!isAllowedEmbedUrl(raw)) {
+    return null;
+  }
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return null;
+  }
+}
+
+function sendStorageReply(source, targetOrigin, payload) {
+  if (!source || typeof source.postMessage !== 'function') {
+    return;
+  }
+  source.postMessage(payload, targetOrigin);
+}
+
+async function handleFrameMessage(event) {
+  const expectedOrigin = getExpectedEmbedOrigin();
+  if (!expectedOrigin || event.origin !== expectedOrigin) {
+    return;
+  }
+  if (!frame || event.source !== frame.contentWindow) {
+    return;
+  }
+
+  const data = event.data;
+  if (!data || typeof data !== 'object') {
+    return;
+  }
+
+  const { type, requestId } = data;
+  if (typeof requestId !== 'string' || !requestId || requestId.length > 128) {
+    return;
+  }
+
+  if (
+    type !== 'HUD_STORAGE_GET' &&
+    type !== 'HUD_STORAGE_SET' &&
+    type !== 'HUD_STORAGE_REMOVE'
+  ) {
+    return;
+  }
+
+  if (typeof chrome === 'undefined' || !chrome.storage?.local) {
+    sendStorageReply(event.source, event.origin, {
+      type: 'HUD_STORAGE_RESULT',
+      requestId,
+      ok: false,
+      error: 'STORAGE_UNAVAILABLE',
+    });
+    return;
+  }
+
+  try {
+    if (type === 'HUD_STORAGE_GET') {
+      const key =
+        typeof data.key === 'string' && ALLOWED_STORAGE_KEYS.has(data.key)
+          ? data.key
+          : DEFAULT_DASHBOARD_STORAGE_KEY;
+      const stored = await chrome.storage.local.get(key);
+      sendStorageReply(event.source, event.origin, {
+        type: 'HUD_STORAGE_RESULT',
+        requestId,
+        ok: true,
+        value: stored[key] ?? null,
+      });
+      return;
+    }
+
+    if (type === 'HUD_STORAGE_SET') {
+      const key =
+        typeof data.key === 'string' && ALLOWED_STORAGE_KEYS.has(data.key)
+          ? data.key
+          : null;
+      if (!key || typeof data.value !== 'string' || data.value.length > 1_048_576) {
+        sendStorageReply(event.source, event.origin, {
+          type: 'HUD_STORAGE_RESULT',
+          requestId,
+          ok: false,
+          error: 'INVALID_PAYLOAD',
+        });
+        return;
+      }
+      await chrome.storage.local.set({ [key]: data.value });
+      sendStorageReply(event.source, event.origin, {
+        type: 'HUD_STORAGE_RESULT',
+        requestId,
+        ok: true,
+      });
+      return;
+    }
+
+    const rawKeys = Array.isArray(data.keys)
+      ? data.keys
+      : typeof data.key === 'string'
+        ? [data.key]
+        : [DEFAULT_DASHBOARD_STORAGE_KEY];
+    const safeKeys = rawKeys.filter(
+      (k) => typeof k === 'string' && ALLOWED_STORAGE_KEYS.has(k),
+    );
+    if (safeKeys.length > 0) {
+      await chrome.storage.local.remove(safeKeys);
+    }
+    sendStorageReply(event.source, event.origin, {
+      type: 'HUD_STORAGE_RESULT',
+      requestId,
+      ok: true,
+    });
+  } catch {
+    sendStorageReply(event.source, event.origin, {
+      type: 'HUD_STORAGE_RESULT',
+      requestId,
+      ok: false,
+      error: 'STORAGE_FAILED',
+    });
+  }
+}
 
 function isAllowedEmbedUrl(rawUrl) {
   try {
@@ -142,6 +270,10 @@ frame.addEventListener('error', () => {
 retryButton.addEventListener('click', () => {
   retryButton.disabled = true;
   void connectDashboard();
+});
+
+window.addEventListener('message', (event) => {
+  void handleFrameMessage(event);
 });
 
 window.addEventListener('offline', () => {

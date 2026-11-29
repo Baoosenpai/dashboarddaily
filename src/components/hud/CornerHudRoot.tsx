@@ -89,7 +89,7 @@ export function CornerHudRoot({
     uploadCustomFrameFile,
     moveWidgetOrder,
     toggleWidgetVisibility,
-  } = useDashboard();
+  } = useDashboard({ mode });
 
   const [panelOpen, setPanelOpen] = useState(defaultOpen);
   const [addDrawerOpen, setAddDrawerOpen] = useState(false);

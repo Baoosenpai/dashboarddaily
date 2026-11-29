@@ -479,7 +479,7 @@ describe('Security hardening verification', () => {
     };
 
     expect(manifest.manifest_version).toBe(3);
-    expect(manifest.permissions).toEqual(['sidePanel']);
+    expect(manifest.permissions).toEqual(['sidePanel', 'storage']);
     expect(manifest.host_permissions).toBeUndefined();
     expect(manifest.action?.default_popup).toBeUndefined();
     expect(manifest.background?.service_worker).toBe('background.js');
@@ -503,6 +503,12 @@ describe('Security hardening verification', () => {
     const backgroundJs = fs.readFileSync(path.join(extRoot, 'background.js'), 'utf8');
     expect(backgroundJs).toContain('openPanelOnActionClick: true');
     expect(backgroundJs).not.toContain('openPanelOnActionIconClick');
+
+    const sidepanelJs = fs.readFileSync(path.join(extRoot, 'sidepanel.js'), 'utf8');
+    expect(sidepanelJs).toContain('event.origin !== expectedOrigin');
+    expect(sidepanelJs).toContain('HUD_STORAGE_GET');
+    expect(sidepanelJs).toContain('HUD_STORAGE_SET');
+    expect(sidepanelJs).toContain('HUD_STORAGE_REMOVE');
 
     const sidepanelHtml = fs.readFileSync(
       path.join(extRoot, 'sidepanel.html'),

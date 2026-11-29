@@ -424,6 +424,67 @@ describe('Petrolimex, Gold, Stocks, PC Price scrapers, domain helpers, and API r
     }
   });
 
+  it('preserves SJC gold rows in Bạc Liêu province while still excluding genuine silver (Bạc) rows', () => {
+    const bacLieuHtml = `
+      <html><body>
+        <table>
+          <caption>Bảng giá vàng SJC theo khu vực (đ/chỉ)</caption>
+          <thead>
+            <tr>
+              <th>Khu vực</th>
+              <th>Loại vàng</th>
+              <th>Mua vào</th>
+              <th>Bán ra</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>TP.HCM</td>
+              <td>Vàng miếng SJC 1L - 10L</td>
+              <td>13.100.000</td>
+              <td>13.300.000</td>
+            </tr>
+            <tr>
+              <td>Bạc Liêu</td>
+              <td>Vàng SJC Bạc Liêu</td>
+              <td>13.090.000</td>
+              <td>13.290.000</td>
+            </tr>
+            <tr>
+              <td>Bạc Liêu</td>
+              <td>13.080.000</td>
+              <td>13.280.000</td>
+            </tr>
+            <tr>
+              <td>Bạc Liêu</td>
+              <td>Bạc nguyên liệu 999</td>
+              <td>2.150.000</td>
+              <td>2.250.000</td>
+            </tr>
+          </tbody>
+        </table>
+      </body></html>
+    `;
+
+    const parsed = parseGoldBrandHtml(bacLieuHtml, 'sjc');
+    expect(parsed.items.map((item) => item.name)).toEqual([
+      'Vàng miếng SJC 1L - 10L',
+      'Vàng SJC Bạc Liêu',
+      'Bạc Liêu',
+    ]);
+    expect(parsed.items[1]).toMatchObject({
+      buyPrice: 13090000,
+      sellPrice: 13290000,
+    });
+    expect(parsed.items[2]).toMatchObject({
+      buyPrice: 13080000,
+      sellPrice: 13280000,
+    });
+    expect(
+      parsed.items.some((item) => /nguyên liệu/i.test(item.name)),
+    ).toBe(false);
+  });
+
   it('normalizes VN/US stock symbols, parses Yahoo v8 chart JSON, and enforces max(3) on /api/stocks', async () => {
     expect(normalizeYahooStockSymbol('^vnindex')).toEqual({
       displaySymbol: '^VNINDEX',

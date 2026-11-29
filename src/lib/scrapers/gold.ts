@@ -178,8 +178,12 @@ function parseLocaleDecimal(rawToken: string): number | null {
 const MIN_DOMESTIC_GOLD_VND_CHI = 2_000_000;
 const MAX_DOMESTIC_GOLD_VND_CHI = 50_000_000;
 
+function stripSafeVietnamesePlaceNames(rawText: string): string {
+  return rawText.replace(/\bbạc\s+liêu\b/gi, ' ').replace(/\bbac\s+lieu\b/gi, ' ');
+}
+
 function hasExcludedAssetKeyword(rawText: string): boolean {
-  const lower = normalizeWhitespace(rawText).toLowerCase();
+  const lower = normalizeWhitespace(stripSafeVietnamesePlaceNames(rawText)).toLowerCase();
   const ascii = stripVietnameseAccents(lower);
 
   if (
@@ -195,7 +199,7 @@ function hasExcludedAssetKeyword(rawText: string): boolean {
 }
 
 function hasExcludedWorldSnippetKeyword(rawText: string): boolean {
-  const lower = normalizeWhitespace(rawText).toLowerCase();
+  const lower = normalizeWhitespace(stripSafeVietnamesePlaceNames(rawText)).toLowerCase();
   const ascii = stripVietnameseAccents(lower);
 
   if (/(?:^|[^\p{L}])(?:dầu|bạc)(?=$|[^\p{L}])/iu.test(lower)) {
@@ -235,26 +239,11 @@ function isValidDomesticGoldPrice(price: number | null): price is number {
   );
 }
 
-function isMainGoldProductName(name: string): boolean {
+function isLowKaratJewelryOrRawRow(name: string): boolean {
   const ascii = stripVietnameseAccents(normalizeWhitespace(name)).toLowerCase();
-  if (hasExcludedAssetKeyword(name)) {
-    return false;
-  }
-  if (
-    /^(?:loai vang|san pham|khu vuc|stt|thuong hieu|mien bac|mien nam|mien trung|ha noi|tp\.?\s*hcm|da nang)$/i.test(
-      ascii,
-    )
-  ) {
-    return false;
-  }
-  if (
+  return (
     /\b(?:nu trang|trang suc|nguyen lieu)\b/i.test(ascii) &&
     !/\b(?:nhan|mieng|kim gia bao|rong thang long|vrtl|sjc)\b/i.test(ascii)
-  ) {
-    return false;
-  }
-  return /(?:sjc|mieng|nhan|kim gia bao|tieu kim cat|rong thang long|vrtl|btmc|btmh|bao tin|tron tron|ep vi|9999|999\.9|99,99|24k|vang)/i.test(
-    ascii,
   );
 }
 
@@ -892,8 +881,10 @@ export function parseGoldBrandHtml(
     });
   }
 
-  const mainRows = candidateRows.filter((row) => isMainGoldProductName(row.name));
-  const filteredRows = mainRows.length > 0 ? mainRows : candidateRows;
+  const nonJewelryRows = candidateRows.filter(
+    (row) => !isLowKaratJewelryOrRawRow(row.name),
+  );
+  const filteredRows = nonJewelryRows.length > 0 ? nonJewelryRows : candidateRows;
 
   const sortedRows = [...filteredRows]
     .sort(
