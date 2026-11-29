@@ -111,7 +111,7 @@ export const GoldPriceRowSchema = z.object({
   name: z.string().min(1),
   buyPrice: z.number().nonnegative().nullable(),
   sellPrice: z.number().nonnegative().nullable(),
-  unit: z.string().default('VNĐ/lượng'),
+  unit: z.string().default('đ/chỉ'),
 });
 export type GoldPriceRow = z.infer<typeof GoldPriceRowSchema>;
 

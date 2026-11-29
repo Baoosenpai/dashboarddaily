@@ -15,7 +15,7 @@ import { getCssVarsForAppearance } from '@/lib/hud/appearance';
 import {
   extractRon95Price,
   formatExamCountdownShort,
-  formatGoldWorldSummary,
+  formatGoldDomesticSummary,
   type LiveSummaryTelemetry,
 } from '@/lib/hud/summaries';
 import type {
@@ -26,6 +26,7 @@ import type {
 } from '@/lib/schemas/api';
 import {
   ExamCountdownConfigSchema,
+  GoldPriceConfigSchema,
   PetrolimexConfigSchema,
   StockWatchlistConfigSchema,
   WeatherConfigSchema,
@@ -123,6 +124,7 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
     examsList,
     petrolimexRegion,
     hasGoldWidget,
+    goldBrand,
     hasExamWidget,
     stocksUrl,
   } = useMemo(() => {
@@ -172,12 +174,18 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
           }).toString()}`
         : null;
 
+    const gParsed = goldWidget
+      ? GoldPriceConfigSchema.safeParse(goldWidget.config)
+      : null;
+    const selectedGoldBrand = gParsed?.success ? gParsed.data.selectedBrand : 'all';
+
     return {
       weatherUrl: `/api/weather?${params.toString()}`,
       weatherUnit: unit as 'celsius' | 'fahrenheit',
       examsList: exams,
       petrolimexRegion: region as 1 | 2,
       hasGoldWidget: Boolean(goldWidget),
+      goldBrand: selectedGoldBrand,
       hasExamWidget: Boolean(examWidget),
       stocksUrl: nextStocksUrl,
     };
@@ -237,16 +245,16 @@ export function CornerHudRoot({ defaultOpen = true }: CornerHudRootProps) {
       petrolimexRegion === 2 ? 1 : petrolimexRegion, // Mini Pill prioritizes E10 RON95 Vùng 1
     );
     return price !== null
-      ? `E10 ${new Intl.NumberFormat('vi-VN').format(price)} đ`
-      : 'E10 -- đ';
+      ? `E10 ${new Intl.NumberFormat('vi-VN').format(price)} đ/lít`
+      : 'E10 -- đ/lít';
   }, [petrolimexQuery.data, petrolimexRegion]);
 
   const pillTertiaryText = useMemo(() => {
     if (hasGoldWidget || (!hasExamWidget && goldQuery.data)) {
-      return formatGoldWorldSummary(goldQuery.data, true);
+      return formatGoldDomesticSummary(goldQuery.data, goldBrand);
     }
     return formatExamCountdownShort(examsList, nowMs);
-  }, [hasGoldWidget, hasExamWidget, goldQuery.data, examsList, nowMs]);
+  }, [hasGoldWidget, hasExamWidget, goldQuery.data, goldBrand, examsList, nowMs]);
 
   const cssVars = useMemo(
     () => getCssVarsForAppearance(appearance) as CSSProperties,

@@ -8,11 +8,11 @@ import type {
  * Biểu giá bán lẻ điện sinh hoạt 5 bậc theo Quyết định 2892/QĐ-BCT (áp dụng từ 01/11/2026).
  */
 export const EVN_5_TIER_RATES: readonly EvnTierRate[] = [
-  { tier: 1, label: 'Bậc 1 (0–100 kWh)', minKwh: 0, maxKwh: 100, limitKwh: 100, unitPrice: 1901 },
-  { tier: 2, label: 'Bậc 2 (101–200 kWh)', minKwh: 101, maxKwh: 200, limitKwh: 100, unitPrice: 2289 },
-  { tier: 3, label: 'Bậc 3 (201–400 kWh)', minKwh: 201, maxKwh: 400, limitKwh: 200, unitPrice: 2894 },
-  { tier: 4, label: 'Bậc 4 (401–700 kWh)', minKwh: 401, maxKwh: 700, limitKwh: 300, unitPrice: 3456 },
-  { tier: 5, label: 'Bậc 5 (701+ kWh)', minKwh: 701, maxKwh: null, limitKwh: null, unitPrice: 3844 },
+  { tier: 1, label: 'Bậc 1 (0–100 số)', minKwh: 0, maxKwh: 100, limitKwh: 100, unitPrice: 1901 },
+  { tier: 2, label: 'Bậc 2 (101–200 số)', minKwh: 101, maxKwh: 200, limitKwh: 100, unitPrice: 2289 },
+  { tier: 3, label: 'Bậc 3 (201–400 số)', minKwh: 201, maxKwh: 400, limitKwh: 200, unitPrice: 2894 },
+  { tier: 4, label: 'Bậc 4 (401–700 số)', minKwh: 401, maxKwh: 700, limitKwh: 300, unitPrice: 3456 },
+  { tier: 5, label: 'Bậc 5 (701+ số)', minKwh: 701, maxKwh: null, limitKwh: null, unitPrice: 3844 },
 ];
 
 const KWH_PRECISION_SCALE = 1_000_000;

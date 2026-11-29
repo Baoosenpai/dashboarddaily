@@ -8,8 +8,8 @@ import type { WidgetComponentProps } from '@/lib/registry/types';
 import type { PetrolimexPayload } from '@/lib/schemas/api';
 import type { PetrolimexConfig } from '@/lib/schemas/widgets';
 
-function formatVnd(amount: number): string {
-  return `${new Intl.NumberFormat('vi-VN').format(amount)} đ`;
+function formatFuelPrice(amount: number): string {
+  return `${new Intl.NumberFormat('vi-VN').format(amount)} đ/lít`;
 }
 
 export function PetrolimexWidget({
@@ -212,10 +212,10 @@ export function PetrolimexWidget({
       ) : (
         <table className="w-full border-collapse text-xs">
           <thead>
-            <tr className="border-b border-[var(--border-subtle)] text-[var(--text-secondary)]">
+            <tr className="border-b border-[var(--border-subtle)] text-zinc-400">
               <th className="py-1.5 text-left font-medium">Mặt hàng</th>
               <th className="py-1.5 text-right font-medium">
-                Đơn giá ({data.unit})
+                Đơn giá (đ/{data.unit})
               </th>
             </tr>
           </thead>
@@ -227,8 +227,8 @@ export function PetrolimexWidget({
                   <td className="py-2 pr-2 font-medium text-[var(--text-primary)]">
                     {item.name}
                   </td>
-                  <td className="tabular-nums py-2 text-right font-semibold text-[var(--text-primary)]">
-                    {formatVnd(price)}
+                  <td className="tabular-nums whitespace-nowrap py-2 text-right font-semibold text-white">
+                    {formatFuelPrice(price)}
                   </td>
                 </tr>
               );

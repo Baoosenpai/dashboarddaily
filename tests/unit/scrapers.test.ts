@@ -25,6 +25,7 @@ import {
 } from '@/lib/domain/weather-presets';
 import {
   SEED_GOLD_SNAPSHOT,
+  normalizeGoldPriceToVndChi,
   parseGoldBrandHtml,
   parseWorldGoldHtml,
 } from '@/lib/scrapers/gold';
@@ -238,7 +239,7 @@ describe('Petrolimex, Gold, Stocks, PC Price scrapers, domain helpers, and API r
           <thead><tr><th>Loại vàng</th><th>Mua vào (VNĐ/lượng)</th><th>Bán ra (VNĐ/lượng)</th></tr></thead>
           <tbody>
             <tr><td>Nhẫn tròn trơn Vàng Rồng Thăng Long</td><td>84,280,000</td><td>85,380,000</td></tr>
-            <tr><td>Vàng miếng SJC</td><td>84,000,000</td><td>86,500,000</td></tr>
+            <tr><td>Vàng miếng SJC</td><td>132,000,000</td><td>134,500,000</td></tr>
           </tbody>
         </table>
       </body></html>
@@ -248,26 +249,37 @@ describe('Petrolimex, Gold, Stocks, PC Price scrapers, domain helpers, and API r
         <table>
           <thead><tr><th>Loại vàng SJC</th><th>Mua vào</th><th>Bán ra</th></tr></thead>
           <tbody>
-            <tr><td>SJC 1L - 10L</td><td>84,000,000</td><td>86,500,000</td></tr>
-            <tr><td>Nhẫn tròn trơn SJC 9999</td><td>83,800,000</td><td>85,100,000</td></tr>
+            <tr><td>SJC 1L - 10L</td><td>12,950,000</td><td>13,200,000</td></tr>
+            <tr><td>Nhẫn tròn trơn SJC 9999</td><td>18,450,000</td><td>18,750,000</td></tr>
           </tbody>
         </table>
       </body></html>
     `;
 
+    // Kiểm tra chuẩn hóa đ/chỉ: > 50tr chia 10, 10-25tr/chỉ giữ nguyên không chia nhầm
+    expect(normalizeGoldPriceToVndChi('132,000,000')).toBe(13200000);
+    expect(normalizeGoldPriceToVndChi('12,950,000')).toBe(12950000);
+    expect(normalizeGoldPriceToVndChi('24,800,000')).toBe(24800000);
+
     const btmh = parseGoldBrandHtml(btmhHtml, 'btmh');
+    expect(btmh.unit).toBe('đ/chỉ');
     expect(btmh.items[0]).toMatchObject({
       name: 'Nhẫn ép vỉ Kim Gia Bảo 999.9',
-      buyPrice: 84200000,
-      sellPrice: 85300000,
-      unit: 'VNĐ/lượng',
+      buyPrice: 8420000,
+      sellPrice: 8530000,
+      unit: 'đ/chỉ',
     });
 
     const btmc = parseGoldBrandHtml(btmcHtml, 'btmc');
-    expect(btmc.items[0]?.buyPrice).toBe(84280000);
+    expect(btmc.unit).toBe('đ/chỉ');
+    expect(btmc.items[0]?.buyPrice).toBe(8428000);
+    expect(btmc.items[1]?.buyPrice).toBe(13200000);
 
     const sjc = parseGoldBrandHtml(sjcHtml, 'sjc');
-    expect(sjc.items[0]?.sellPrice).toBe(86500000);
+    expect(sjc.unit).toBe('đ/chỉ');
+    expect(sjc.items[0]?.buyPrice).toBe(12950000);
+    expect(sjc.items[0]?.sellPrice).toBe(13200000);
+    expect(sjc.items[1]?.buyPrice).toBe(18450000);
 
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')

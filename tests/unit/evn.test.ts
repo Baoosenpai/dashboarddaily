@@ -2,9 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { EVN_5_TIER_RATES, calculateEvn5Tier } from '@/lib/domain/evn';
 
 describe('EVN 5-tier electricity calculator (QĐ 2892/QĐ-BCT - 01/11/2026)', () => {
-  it('defines exact 5-tier unit prices', () => {
+  it('defines exact 5-tier unit prices with số labels', () => {
     expect(EVN_5_TIER_RATES.map((t) => t.unitPrice)).toEqual([
       1901, 2289, 2894, 3456, 3844,
+    ]);
+    expect(EVN_5_TIER_RATES.map((t) => t.label)).toEqual([
+      'Bậc 1 (0–100 số)',
+      'Bậc 2 (101–200 số)',
+      'Bậc 3 (201–400 số)',
+      'Bậc 4 (401–700 số)',
+      'Bậc 5 (701+ số)',
     ]);
   });
 

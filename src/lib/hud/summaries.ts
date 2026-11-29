@@ -10,12 +10,14 @@ import type { WidgetInstance } from '@/lib/schemas/dashboard';
 import {
   EvnCalculatorConfigSchema,
   ExamCountdownConfigSchema,
+  GoldPriceConfigSchema,
   PcPriceTrackerConfigSchema,
   PersonalMetricsConfigSchema,
   PetrolimexConfigSchema,
   StockWatchlistConfigSchema,
   WeatherConfigSchema,
   type ExamItem,
+  type GoldPriceConfig,
 } from '@/lib/schemas/widgets';
 
 export interface LiveSummaryTelemetry {
@@ -28,6 +30,10 @@ export interface LiveSummaryTelemetry {
 
 function formatVndCompact(amount: number): string {
   return `${new Intl.NumberFormat('vi-VN').format(amount)} đ`;
+}
+
+function formatFuelPerLitre(amount: number): string {
+  return `${new Intl.NumberFormat('vi-VN').format(amount)} đ/lít`;
 }
 
 function formatTempSummary(
@@ -86,6 +92,45 @@ export function extractRon95Price(
   return region === 2 ? preferred.zone2Price : preferred.zone1Price;
 }
 
+export function formatMillionPerChi(amount: number): string {
+  const millions = amount / 1_000_000;
+  return new Intl.NumberFormat('vi-VN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 3,
+  }).format(millions);
+}
+
+const GOLD_BRAND_SHORT_LABEL: Record<'btmh' | 'btmc' | 'sjc', string> = {
+  btmh: 'BTMH',
+  btmc: 'BTMC',
+  sjc: 'SJC',
+};
+
+export function formatGoldDomesticSummary(
+  gold: GoldPayload | null | undefined,
+  selectedBrand: GoldPriceConfig['selectedBrand'] = 'all',
+): string {
+  if (!gold || gold.brands.length === 0) {
+    return 'Vàng -- tr/chỉ';
+  }
+
+  const preferredOrder =
+    selectedBrand === 'all' ? (['sjc', 'btmc', 'btmh'] as const) : [selectedBrand, 'sjc', 'btmc', 'btmh'] as const;
+
+  for (const brandId of preferredOrder) {
+    const brand = gold.brands.find((b) => b.brandId === brandId);
+    const primaryRow = brand?.items.find(
+      (item) => (item.sellPrice ?? item.buyPrice) !== null,
+    );
+    const price = primaryRow?.sellPrice ?? primaryRow?.buyPrice ?? null;
+    if (brand && price !== null) {
+      return `${GOLD_BRAND_SHORT_LABEL[brand.brandId]} ${formatMillionPerChi(price)} tr/chỉ`;
+    }
+  }
+
+  return 'Vàng -- tr/chỉ';
+}
+
 export function formatGoldWorldSummary(
   gold: GoldPayload | null | undefined,
   compact = false,
@@ -142,11 +187,13 @@ export function getWidgetSummaryText(
       const parsed = PetrolimexConfigSchema.safeParse(instance.config);
       const region = parsed.success ? parsed.data.region : 1;
       const price = extractRon95Price(telemetry.petrolimex, region);
-      return price !== null ? `E10 RON95 · ${formatVndCompact(price)}` : 'E10 RON95 · -- đ';
+      return price !== null ? `E10 · ${formatFuelPerLitre(price)}` : 'E10 · -- đ/lít';
     }
 
     case 'gold-price': {
-      return formatGoldWorldSummary(telemetry.gold);
+      const parsed = GoldPriceConfigSchema.safeParse(instance.config);
+      const selectedBrand = parsed.success ? parsed.data.selectedBrand : 'all';
+      return formatGoldDomesticSummary(telemetry.gold, selectedBrand);
     }
 
     case 'stock-watchlist': {
@@ -168,7 +215,7 @@ export function getWidgetSummaryText(
             : 0
           : cfg.kwh;
       const res = calculateEvn5Tier(kwh, cfg.vatRate);
-      return formatVndCompact(res.totalWithVat);
+      return `${formatVndCompact(res.totalWithVat)} · ${new Intl.NumberFormat('vi-VN').format(res.totalKwh)} số`;
     }
 
     case 'personal-metrics': {

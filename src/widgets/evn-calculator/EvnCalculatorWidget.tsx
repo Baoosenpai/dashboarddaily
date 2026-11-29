@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { Calculator } from 'lucide-react';
 import { calculateEvn5Tier } from '@/lib/domain/evn';
 import type { WidgetComponentProps } from '@/lib/registry/types';
 import type { EvnCalculatorConfig } from '@/lib/schemas/widgets';
@@ -18,31 +19,140 @@ export function EvnCalculatorWidget({
   config,
   onConfigChange,
 }: WidgetComponentProps<EvnCalculatorConfig>) {
-  const meterError =
-    config.inputMode === 'meter' && config.meterEnd < config.meterStart
-      ? 'Chỉ số cuối phải lớn hơn hoặc bằng chỉ số đầu.'
-      : null;
+  const [prevConfig, setPrevConfig] = useState(config);
+  const [draftMode, setDraftMode] = useState<'total' | 'meter'>(
+    config.inputMode,
+  );
+  const [draftKwhText, setDraftKwhText] = useState(String(config.kwh));
+  const [draftMeterStartText, setDraftMeterStartText] = useState(
+    String(config.meterStart),
+  );
+  const [draftMeterEndText, setDraftMeterEndText] = useState(
+    String(config.meterEnd),
+  );
+  const [validationError, setValidationError] = useState<string | null>(null);
+
+  const kwhInputRef = useRef<HTMLInputElement | null>(null);
+  const meterStartRef = useRef<HTMLInputElement | null>(null);
+  const meterEndRef = useRef<HTMLInputElement | null>(null);
+
+  // Sync draft fields when committed config changes externally (e.g. reset / template / import)
+  if (
+    prevConfig.inputMode !== config.inputMode ||
+    prevConfig.kwh !== config.kwh ||
+    prevConfig.meterStart !== config.meterStart ||
+    prevConfig.meterEnd !== config.meterEnd
+  ) {
+    setPrevConfig(config);
+    setDraftMode(config.inputMode);
+    setDraftKwhText(String(config.kwh));
+    setDraftMeterStartText(String(config.meterStart));
+    setDraftMeterEndText(String(config.meterEnd));
+    setValidationError(null);
+  }
 
   const effectiveKwh = useMemo(() => {
+    if (validationError) {
+      return 0;
+    }
     if (config.inputMode === 'meter') {
       return config.meterEnd >= config.meterStart
         ? config.meterEnd - config.meterStart
         : 0;
     }
     return config.kwh >= 0 ? config.kwh : 0;
-  }, [config.inputMode, config.kwh, config.meterStart, config.meterEnd]);
+  }, [
+    validationError,
+    config.inputMode,
+    config.kwh,
+    config.meterStart,
+    config.meterEnd,
+  ]);
 
   const result = useMemo(
     () => calculateEvn5Tier(effectiveKwh, config.vatRate),
     [effectiveKwh, config.vatRate],
   );
 
+  const isDirty = useMemo(() => {
+    if (draftMode !== config.inputMode) return true;
+    if (draftMode === 'total') {
+      return draftKwhText.trim() !== String(config.kwh);
+    }
+    return (
+      draftMeterStartText.trim() !== String(config.meterStart) ||
+      draftMeterEndText.trim() !== String(config.meterEnd)
+    );
+  }, [
+    draftMode,
+    draftKwhText,
+    draftMeterStartText,
+    draftMeterEndText,
+    config.inputMode,
+    config.kwh,
+    config.meterStart,
+    config.meterEnd,
+  ]);
+
+  const handleCalculate = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setValidationError(null);
+
+    if (draftMode === 'total') {
+      const trimmed = draftKwhText.trim();
+      const parsed = trimmed === '' ? Number.NaN : Number(trimmed);
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1_000_000) {
+        setValidationError('Vui lòng nhập tổng số điện hợp lệ (0–1.000.000 số).');
+        kwhInputRef.current?.focus();
+        return;
+      }
+      const nextConfig: EvnCalculatorConfig = {
+        ...config,
+        inputMode: 'total',
+        kwh: parsed,
+      };
+      setPrevConfig(nextConfig);
+      onConfigChange(nextConfig);
+      return;
+    }
+
+    const startTrimmed = draftMeterStartText.trim();
+    const endTrimmed = draftMeterEndText.trim();
+    const startVal = startTrimmed === '' ? Number.NaN : Number(startTrimmed);
+    const endVal = endTrimmed === '' ? Number.NaN : Number(endTrimmed);
+
+    if (!Number.isFinite(startVal) || startVal < 0 || startVal > 10_000_000) {
+      setValidationError('Chỉ số cũ không hợp lệ (0–10.000.000 số).');
+      meterStartRef.current?.focus();
+      return;
+    }
+    if (!Number.isFinite(endVal) || endVal < 0 || endVal > 10_000_000) {
+      setValidationError('Chỉ số mới không hợp lệ (0–10.000.000 số).');
+      meterEndRef.current?.focus();
+      return;
+    }
+    if (endVal < startVal) {
+      setValidationError('Chỉ số mới phải lớn hơn hoặc bằng chỉ số cũ.');
+      meterEndRef.current?.focus();
+      return;
+    }
+
+    const nextConfig: EvnCalculatorConfig = {
+      ...config,
+      inputMode: 'meter',
+      meterStart: startVal,
+      meterEnd: endVal,
+    };
+    setPrevConfig(nextConfig);
+    onConfigChange(nextConfig);
+  };
+
   const kwhInputId = `evn-kwh-${instanceId}`;
   const meterStartId = `evn-start-${instanceId}`;
   const meterEndId = `evn-end-${instanceId}`;
 
   return (
-    <div className="flex flex-col gap-3 min-w-0">
+    <div className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div
           role="group"
@@ -51,24 +161,30 @@ export function EvnCalculatorWidget({
         >
           <button
             type="button"
-            onClick={() => onConfigChange({ ...config, inputMode: 'total' })}
-            aria-pressed={config.inputMode === 'total'}
-            className={`rounded px-2.5 text-xs font-medium ${
-              config.inputMode === 'total'
-                ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                : 'text-[var(--text-secondary)]'
+            onClick={() => {
+              setDraftMode('total');
+              setValidationError(null);
+            }}
+            aria-pressed={draftMode === 'total'}
+            className={`rounded px-2.5 text-xs font-medium transition-colors active:scale-[0.97] ${
+              draftMode === 'total'
+                ? 'bg-[var(--bg-surface)] text-white'
+                : 'text-zinc-400 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white'
             }`}
           >
-            Tổng kWh
+            Tổng số điện
           </button>
           <button
             type="button"
-            onClick={() => onConfigChange({ ...config, inputMode: 'meter' })}
-            aria-pressed={config.inputMode === 'meter'}
-            className={`rounded px-2.5 text-xs font-medium ${
-              config.inputMode === 'meter'
-                ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                : 'text-[var(--text-secondary)]'
+            onClick={() => {
+              setDraftMode('meter');
+              setValidationError(null);
+            }}
+            aria-pressed={draftMode === 'meter'}
+            className={`rounded px-2.5 text-xs font-medium transition-colors active:scale-[0.97] ${
+              draftMode === 'meter'
+                ? 'bg-[var(--bg-surface)] text-white'
+                : 'text-zinc-400 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white'
             }`}
           >
             Chỉ số công tơ
@@ -84,12 +200,16 @@ export function EvnCalculatorWidget({
             <button
               key={rate}
               type="button"
-              onClick={() => onConfigChange({ ...config, vatRate: rate })}
+              onClick={() => {
+                const nextConfig = { ...config, vatRate: rate };
+                setPrevConfig(nextConfig);
+                onConfigChange(nextConfig);
+              }}
               aria-pressed={config.vatRate === rate}
-              className={`tabular-nums rounded px-2 text-xs font-medium ${
+              className={`tabular-nums rounded px-2 text-xs font-medium transition-colors active:scale-[0.97] ${
                 config.vatRate === rate
-                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                  : 'text-[var(--text-secondary)]'
+                  ? 'bg-[var(--bg-surface)] text-white'
+                  : 'text-zinc-400 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white'
               }`}
             >
               VAT {rate}%
@@ -98,111 +218,144 @@ export function EvnCalculatorWidget({
         </div>
       </div>
 
-      {config.inputMode === 'total' ? (
-        <div>
-          <label
-            htmlFor={kwhInputId}
-            className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
-          >
-            Sản lượng điện tiêu thụ (kWh)
-          </label>
-          <input
-            id={kwhInputId}
-            type="number"
-            min={0}
-            max={1_000_000}
-            step={1}
-            value={config.kwh}
-            onChange={(event) => {
-              const val = Number(event.target.value);
-              onConfigChange({
-                ...config,
-                kwh: Number.isFinite(val) && val >= 0 ? Math.min(val, 1_000_000) : 0,
-              });
-            }}
-            className="tabular-nums h-8 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-sm font-medium text-[var(--text-primary)]"
-          />
-        </div>
-      ) : (
-        <div className="space-y-1.5">
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label
-                htmlFor={meterStartId}
-                className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
-              >
-                Chỉ số đầu (kWh)
-              </label>
+      <form onSubmit={handleCalculate} className="space-y-2">
+        {draftMode === 'total' ? (
+          <div>
+            <label
+              htmlFor={kwhInputId}
+              className="mb-1 block text-xs font-medium text-zinc-400"
+            >
+              Tổng số điện (số)
+            </label>
+            <div className="flex items-center gap-2">
               <input
-                id={meterStartId}
+                ref={kwhInputRef}
+                id={kwhInputId}
                 type="number"
                 min={0}
-                max={10_000_000}
-                value={config.meterStart}
+                max={1_000_000}
+                step="any"
+                value={draftKwhText}
                 onChange={(event) => {
-                  const val = Number(event.target.value);
-                  onConfigChange({
-                    ...config,
-                    meterStart:
-                      Number.isFinite(val) && val >= 0 ? Math.min(val, 10_000_000) : 0,
-                  });
+                  setDraftKwhText(event.target.value);
+                  if (validationError) setValidationError(null);
                 }}
-                className="tabular-nums h-8 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-sm text-[var(--text-primary)]"
+                className="tabular-nums h-8 min-w-0 flex-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-sm font-medium text-white"
               />
-            </div>
-
-            <div>
-              <label
-                htmlFor={meterEndId}
-                className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+              <button
+                type="submit"
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-fg)] transition-[transform,opacity] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-90"
               >
-                Chỉ số cuối (kWh)
-              </label>
-              <input
-                id={meterEndId}
-                type="number"
-                min={0}
-                max={10_000_000}
-                value={config.meterEnd}
-                onChange={(event) => {
-                  const val = Number(event.target.value);
-                  onConfigChange({
-                    ...config,
-                    meterEnd:
-                      Number.isFinite(val) && val >= 0 ? Math.min(val, 10_000_000) : 0,
-                  });
-                }}
-                className="tabular-nums h-8 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-sm text-[var(--text-primary)]"
-              />
+                <Calculator className="h-3.5 w-3.5" strokeWidth={2} />
+                <span>Tính tiền điện</span>
+              </button>
             </div>
           </div>
+        ) : (
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label
+                  htmlFor={meterStartId}
+                  className="mb-1 block text-xs font-medium text-zinc-400"
+                >
+                  Chỉ số cũ (số)
+                </label>
+                <input
+                  ref={meterStartRef}
+                  id={meterStartId}
+                  type="number"
+                  min={0}
+                  max={10_000_000}
+                  step="any"
+                  value={draftMeterStartText}
+                  onChange={(event) => {
+                    setDraftMeterStartText(event.target.value);
+                    if (validationError) setValidationError(null);
+                  }}
+                  className="tabular-nums h-8 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-sm text-white"
+                />
+              </div>
 
-          {meterError ? (
-            <p role="alert" className="text-xs text-red-600 dark:text-red-400">
-              {meterError}
-            </p>
-          ) : (
-            <p className="tabular-nums text-xs text-[var(--text-secondary)]">
-              Sản lượng tính toán: <span className="font-semibold text-[var(--text-primary)]">{formatNumber(effectiveKwh)} kWh</span>
-            </p>
-          )}
-        </div>
-      )}
+              <div>
+                <label
+                  htmlFor={meterEndId}
+                  className="mb-1 block text-xs font-medium text-zinc-400"
+                >
+                  Chỉ số mới (số)
+                </label>
+                <input
+                  ref={meterEndRef}
+                  id={meterEndId}
+                  type="number"
+                  min={0}
+                  max={10_000_000}
+                  step="any"
+                  value={draftMeterEndText}
+                  onChange={(event) => {
+                    setDraftMeterEndText(event.target.value);
+                    if (validationError) setValidationError(null);
+                  }}
+                  className="tabular-nums h-8 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-sm text-white"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <p className="tabular-nums text-xs text-zinc-400">
+                Đã dùng:{' '}
+                <span className="font-semibold text-white">
+                  {formatNumber(effectiveKwh)} số
+                </span>
+              </p>
+              <button
+                type="submit"
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-fg)] transition-[transform,opacity] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-90"
+              >
+                <Calculator className="h-3.5 w-3.5" strokeWidth={2} />
+                <span>Tính tiền điện</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {validationError ? (
+          <p role="alert" className="text-xs text-red-400">
+            {validationError}
+          </p>
+        ) : isDirty ? (
+          <p className="text-[11px] text-zinc-400">
+            Bấm &ldquo;Tính tiền điện&rdquo; hoặc nhấn Enter để cập nhật kết quả.
+          </p>
+        ) : null}
+      </form>
 
       <div className="flex items-baseline justify-between gap-3 border-y border-[var(--border-subtle)] py-2.5">
         <div>
-          <span className="block text-xs text-[var(--text-secondary)]">
+          <span className="block text-xs text-zinc-400">
             Tổng thanh toán (gồm VAT {result.vatRate}%)
           </span>
           <span
             data-testid="evn-total-amount"
-            className="tabular-nums text-xl font-semibold tracking-tight text-[var(--text-primary)]"
+            className="tabular-nums text-xl font-semibold tracking-tight text-white"
           >
             {formatVnd(result.totalWithVat)}
           </span>
+          <span
+            data-testid="evn-avg-unit-price"
+            className="tabular-nums mt-0.5 block text-[11px] text-zinc-400"
+          >
+            Giá bình quân:{' '}
+            <span className="font-medium text-zinc-200">
+              {formatNumber(result.effectiveUnitPrice)} đ/số
+            </span>
+          </span>
         </div>
 
-        <div className="text-right text-xs text-[var(--text-secondary)]">
+        <div className="text-right text-xs text-zinc-400">
+          <div className="tabular-nums">
+            Tiêu thụ: {formatNumber(result.totalKwh)} số
+          </div>
           <div className="tabular-nums">
             Trước thuế: {formatVnd(result.subtotalBeforeVat)}
           </div>
@@ -214,11 +367,11 @@ export function EvnCalculatorWidget({
 
       <table className="w-full border-collapse text-xs">
         <thead>
-          <tr className="border-b border-[var(--border-subtle)] text-[var(--text-secondary)]">
+          <tr className="border-b border-[var(--border-subtle)] text-[11px] text-zinc-400">
             <th className="py-1 text-left font-medium">Bậc thang</th>
-            <th className="py-1 text-right font-medium">kWh</th>
-            <th className="hidden py-1 text-right font-medium @xs:table-cell">Đơn giá</th>
-            <th className="py-1 text-right font-medium">Thành tiền</th>
+            <th className="py-1 text-right font-medium whitespace-nowrap">Số điện</th>
+            <th className="py-1 text-right font-medium whitespace-nowrap">Đơn giá</th>
+            <th className="py-1 text-right font-medium whitespace-nowrap">Thành tiền</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-[var(--border-subtle)]">
@@ -228,17 +381,17 @@ export function EvnCalculatorWidget({
               className={
                 tier.kwhUsed > 0
                   ? 'text-[var(--text-primary)]'
-                  : 'text-[var(--text-secondary)] opacity-60'
+                  : 'text-zinc-400 opacity-60'
               }
             >
               <td className="py-1.5 pr-2 font-medium">{tier.label}</td>
-              <td className="tabular-nums py-1.5 text-right">
-                {formatNumber(tier.kwhUsed)}
+              <td className="tabular-nums whitespace-nowrap py-1.5 text-right">
+                {formatNumber(tier.kwhUsed)} số
               </td>
-              <td className="tabular-nums hidden py-1.5 text-right @xs:table-cell">
-                {formatNumber(tier.unitPrice)}
+              <td className="tabular-nums whitespace-nowrap py-1.5 pl-1.5 text-right text-[11px]">
+                {formatNumber(tier.unitPrice)} đ/số
               </td>
-              <td className="tabular-nums py-1.5 text-right font-medium">
+              <td className="tabular-nums whitespace-nowrap py-1.5 pl-1.5 text-right font-medium">
                 {formatVnd(tier.subtotal)}
               </td>
             </tr>

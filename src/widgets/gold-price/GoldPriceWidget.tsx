@@ -4,6 +4,7 @@ import { useEffect, useMemo } from 'react';
 import { AlertCircle, RotateCcw } from 'lucide-react';
 import { useWidgetShell } from '@/components/grid/WidgetShell';
 import { useWidgetQuery } from '@/hooks/useWidgetQuery';
+import { formatMillionPerChi } from '@/lib/hud/summaries';
 import type { WidgetComponentProps } from '@/lib/registry/types';
 import type { GoldBrandId, GoldPayload } from '@/lib/schemas/api';
 import type { GoldPriceConfig } from '@/lib/schemas/widgets';
@@ -15,9 +16,9 @@ const BRAND_TABS: ReadonlyArray<{ id: 'all' | GoldBrandId; label: string }> = [
   { id: 'sjc', label: 'SJC' },
 ];
 
-function formatVndGold(amount: number | null): string {
+function formatMillionGold(amount: number | null): string {
   if (amount === null) return '--';
-  return new Intl.NumberFormat('vi-VN').format(amount);
+  return `${formatMillionPerChi(amount)} tr/chỉ`;
 }
 
 function formatUsdSpot(price: number): string {
@@ -114,29 +115,45 @@ export function GoldPriceWidget({
           ? 'text-red-400'
           : 'text-[var(--text-secondary)]';
 
+  const spotlightBrand =
+    (config.selectedBrand !== 'all'
+      ? data.brands.find((b) => b.brandId === config.selectedBrand)
+      : data.brands.find((b) => b.brandId === 'sjc')) ?? data.brands[0];
+  const spotlightRow = spotlightBrand?.items[0];
+
   return (
     <div className="flex min-w-0 flex-col gap-2.5">
-      {/* World Spot XAU/USD Row */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-medium text-[var(--text-secondary)]">
-            Thế giới (XAU/USD)
-          </span>
-          {data.world.stale ? (
-            <span className="rounded border border-amber-800/70 bg-amber-950/50 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
-              Lưu tạm
+      {/* Domestic Gold Highlight (triệu đồng / chỉ) */}
+      {spotlightBrand && spotlightRow ? (
+        <div
+          data-testid="gold-domestic-spotlight"
+          className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-subtle)] pb-2"
+        >
+          <div className="min-w-0">
+            <span className="block text-xs font-medium text-zinc-400">
+              Trong nước ({spotlightBrand.brandName})
             </span>
-          ) : null}
+            <span className="block truncate text-[11px] text-zinc-400">
+              {spotlightRow.name}
+            </span>
+          </div>
+          <div className="text-right">
+            <span className="tabular-nums text-sm font-semibold text-white">
+              {spotlightRow.sellPrice !== null
+                ? `${formatMillionPerChi(spotlightRow.sellPrice)} triệu/chỉ`
+                : spotlightRow.buyPrice !== null
+                  ? `${formatMillionPerChi(spotlightRow.buyPrice)} triệu/chỉ`
+                  : '--'}
+            </span>
+            {spotlightRow.buyPrice !== null && spotlightRow.sellPrice !== null ? (
+              <span className="tabular-nums block text-[11px] text-zinc-400">
+                Mua {formatMillionPerChi(spotlightRow.buyPrice)} · Bán{' '}
+                {formatMillionPerChi(spotlightRow.sellPrice)} tr/chỉ
+              </span>
+            ) : null}
+          </div>
         </div>
-        <div className="flex items-baseline gap-2">
-          <span className="tabular-nums text-sm font-semibold text-[var(--text-primary)]">
-            {formatUsdSpot(data.world.priceUsd)}
-          </span>
-          <span className={`tabular-nums text-xs font-semibold ${pctTone}`}>
-            {formatSignedPercent(pct)}
-          </span>
-        </div>
-      </div>
+      ) : null}
 
       {isGlobalStale ? (
         <div className="flex items-center justify-between gap-2 rounded-md border border-amber-900/60 bg-amber-950/40 px-2.5 py-1.5 text-xs text-amber-300">
@@ -204,30 +221,37 @@ export function GoldPriceWidget({
                   </span>
                 ) : null}
               </div>
-              <span className="shrink-0 text-[11px] text-[var(--text-secondary)]">
-                {brand.unit}
+              <span className="shrink-0 text-[11px] text-zinc-400">
+                Đơn vị: triệu đồng/chỉ
               </span>
             </div>
 
             <table className="w-full border-collapse text-xs">
               <thead>
-                <tr className="border-b border-white/10 text-[11px] text-[var(--text-secondary)]">
+                <tr className="border-b border-white/10 text-[11px] text-zinc-400">
                   <th className="py-1 text-left font-medium">Loại vàng</th>
-                  <th className="py-1 text-right font-medium">Mua vào</th>
-                  <th className="py-1 text-right font-medium">Bán ra</th>
+                  <th className="py-1 text-right font-medium whitespace-nowrap">
+                    Mua vào (tr/chỉ)
+                  </th>
+                  <th className="py-1 text-right font-medium whitespace-nowrap">
+                    Bán ra (tr/chỉ)
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
                 {brand.items.slice(0, 4).map((row) => (
                   <tr key={row.name}>
-                    <td className="max-w-[165px] truncate py-1.5 pr-2 text-[var(--text-primary)]" title={row.name}>
+                    <td
+                      className="max-w-[140px] truncate py-1.5 pr-2 text-[var(--text-primary)]"
+                      title={row.name}
+                    >
                       {row.name}
                     </td>
-                    <td className="tabular-nums py-1.5 pl-2 text-right font-medium text-[var(--text-primary)]">
-                      {formatVndGold(row.buyPrice)}
+                    <td className="tabular-nums whitespace-nowrap py-1.5 pl-1.5 text-right text-[11px] font-medium text-[var(--text-primary)]">
+                      {formatMillionGold(row.buyPrice)}
                     </td>
-                    <td className="tabular-nums py-1.5 pl-2 text-right font-semibold text-[var(--text-primary)]">
-                      {formatVndGold(row.sellPrice)}
+                    <td className="tabular-nums whitespace-nowrap py-1.5 pl-1.5 text-right text-[11px] font-semibold text-white">
+                      {formatMillionGold(row.sellPrice)}
                     </td>
                   </tr>
                 ))}
@@ -235,6 +259,15 @@ export function GoldPriceWidget({
             </table>
           </div>
         ))}
+      </div>
+
+      {/* Subtle World Reference Footer */}
+      <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2 text-[11px] text-zinc-400">
+        <span>Tham khảo thế giới (XAU/USD)</span>
+        <span className="tabular-nums">
+          {formatUsdSpot(data.world.priceUsd)}{' '}
+          <span className={pctTone}>{formatSignedPercent(pct)}</span>
+        </span>
       </div>
     </div>
   );

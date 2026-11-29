@@ -96,13 +96,13 @@ function mockApiFetch() {
                 brandId: 'btmh',
                 brandName: 'Bảo Tín Mạnh Hải',
                 sourceUrl: 'https://webgia.com/gia-vang/bao-tin-manh-hai/',
-                unit: 'VNĐ/lượng',
+                unit: 'đ/chỉ',
                 items: [
                   {
                     name: 'Nhẫn ép vỉ Kim Gia Bảo 999.9',
-                    buyPrice: 84200000,
-                    sellPrice: 85300000,
-                    unit: 'VNĐ/lượng',
+                    buyPrice: 8420000,
+                    sellPrice: 8530000,
+                    unit: 'đ/chỉ',
                   },
                 ],
               },
@@ -110,13 +110,13 @@ function mockApiFetch() {
                 brandId: 'btmc',
                 brandName: 'Bảo Tín Minh Châu',
                 sourceUrl: 'https://webgia.com/gia-vang/bao-tin-minh-chau/',
-                unit: 'VNĐ/lượng',
+                unit: 'đ/chỉ',
                 items: [
                   {
                     name: 'Nhẫn tròn trơn Vàng Rồng Thăng Long',
-                    buyPrice: 84280000,
-                    sellPrice: 85380000,
-                    unit: 'VNĐ/lượng',
+                    buyPrice: 8428000,
+                    sellPrice: 8538000,
+                    unit: 'đ/chỉ',
                   },
                 ],
               },
@@ -124,13 +124,13 @@ function mockApiFetch() {
                 brandId: 'sjc',
                 brandName: 'SJC',
                 sourceUrl: 'https://webgia.com/gia-vang/sjc/',
-                unit: 'VNĐ/lượng',
+                unit: 'đ/chỉ',
                 items: [
                   {
                     name: 'Vàng miếng SJC 1L - 10L',
-                    buyPrice: 84000000,
-                    sellPrice: 86500000,
-                    unit: 'VNĐ/lượng',
+                    buyPrice: 8400000,
+                    sellPrice: 8650000,
+                    unit: 'đ/chỉ',
                   },
                 ],
               },
@@ -223,8 +223,8 @@ describe('Glassy Corner HUD (432px)', () => {
 
     await waitFor(() => {
       expect(miniPill).toHaveTextContent('25°C');
-      expect(miniPill).toHaveTextContent('E10 21.050 đ');
-      expect(miniPill).toHaveTextContent('XAU $2,649');
+      expect(miniPill).toHaveTextContent('E10 21.050 đ/lít');
+      expect(miniPill).toHaveTextContent('SJC 8,65 tr/chỉ');
     });
 
     // Thu gọn về Mini Pill bằng nút -
@@ -290,14 +290,14 @@ describe('Glassy Corner HUD (432px)', () => {
       expect(screen.getByTestId('active-widget-count')).toHaveTextContent('6 bật');
     });
 
-    // Tóm tắt bên ngoài: Giá vàng XAU, Xăng E10 RON95 và Chứng khoán
+    // Tóm tắt bên ngoài: Giá vàng trong nước (triệu/chỉ), Xăng E10 đ/lít và Chứng khoán
     await waitFor(() => {
       expect(
         screen.getByTestId('accordion-widget-w-gold-1'),
-      ).toHaveTextContent(/XAU \$2,649/i);
+      ).toHaveTextContent('SJC 8,65 tr/chỉ');
       expect(
         screen.getByTestId('accordion-widget-w-petrolimex-1'),
-      ).toHaveTextContent('E10 RON95 · 21.050 đ');
+      ).toHaveTextContent('E10 · 21.050 đ/lít');
       expect(
         screen.getByTestId('accordion-widget-w-stocks-1'),
       ).toHaveTextContent('^VNINDEX +0.52%');
@@ -306,9 +306,12 @@ describe('Glassy Corner HUD (432px)', () => {
     const saved = JSON.parse(window.localStorage.getItem(DASHBOARD_STORAGE_KEY)!);
     expect(saved.hasCompletedOnboarding).toBe(true);
 
-    // Bung widget Giá vàng -> xem 3 thương hiệu BTMH, BTMC, SJC
+    // Bung widget Giá vàng -> xem giá trong nước theo triệu đồng/chỉ cho 3 thương hiệu BTMH, BTMC, SJC
     fireEvent.click(screen.getByRole('button', { name: /Giá vàng/i }));
     await waitFor(() => {
+      expect(screen.getByTestId('gold-domestic-spotlight')).toHaveTextContent(
+        '8,65 triệu/chỉ',
+      );
       expect(
         screen.getByRole('heading', { name: 'Bảo Tín Mạnh Hải' }),
       ).toBeInTheDocument();
@@ -316,6 +319,15 @@ describe('Glassy Corner HUD (432px)', () => {
         screen.getByRole('heading', { name: 'Bảo Tín Minh Châu' }),
       ).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: 'SJC' })).toBeInTheDocument();
+      expect(screen.getByText('8,42 tr/chỉ')).toBeInTheDocument();
+    });
+
+    // Bung widget Giá xăng dầu -> xem đơn vị đ/lít
+    fireEvent.click(screen.getByRole('button', { name: /Giá xăng dầu/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('accordion-body-w-petrolimex-1'),
+      ).toHaveTextContent('21.050 đ/lít');
     });
 
     // Bung widget Mã chứng khoán -> đang đủ 3/3 mã, preset thứ 4 (HPG) bị khóa không cho thêm quá 3
@@ -459,6 +471,14 @@ describe('Glassy Corner HUD (432px)', () => {
     expect(evnBody).toHaveAttribute('aria-hidden', 'false');
     expect(evnCard).toHaveClass('border-white/15');
     expect(screen.getByTestId('evn-total-amount')).toBeInTheDocument();
+
+    // Nhập số điện mới và bấm "Tính tiền điện" -> cập nhật cả tổng tiền lẫn dòng tóm tắt bên ngoài
+    fireEvent.change(screen.getByLabelText(/Tổng số điện \(số\)/i), {
+      target: { value: '100' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Tính tiền điện' }));
+    expect(screen.getByTestId('evn-total-amount')).toHaveTextContent('205.308 đ');
+    expect(evnCard).toHaveTextContent('205.308 đ · 100 số');
 
     // Mở tất cả / Thu gọn tất cả
     fireEvent.click(screen.getByRole('button', { name: 'Mở tất cả thẻ' }));

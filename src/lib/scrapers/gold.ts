@@ -52,21 +52,21 @@ export const SEED_GOLD_SNAPSHOT: GoldPayload = {
       brandId: 'btmh',
       brandName: 'Bảo Tín Mạnh Hải',
       sourceUrl: GOLD_SOURCE_URLS.btmh,
-      unit: 'VNĐ/lượng',
+      unit: 'đ/chỉ',
       updatedLabel: 'Dữ liệu tham chiếu',
       stale: true,
       items: [
         {
           name: 'Nhẫn ép vỉ Kim Gia Bảo 999.9',
-          buyPrice: 84200000,
-          sellPrice: 85300000,
-          unit: 'VNĐ/lượng',
+          buyPrice: 8420000,
+          sellPrice: 8530000,
+          unit: 'đ/chỉ',
         },
         {
           name: 'Vàng miếng SJC',
-          buyPrice: 84000000,
-          sellPrice: 86500000,
-          unit: 'VNĐ/lượng',
+          buyPrice: 8400000,
+          sellPrice: 8650000,
+          unit: 'đ/chỉ',
         },
       ],
     },
@@ -74,21 +74,21 @@ export const SEED_GOLD_SNAPSHOT: GoldPayload = {
       brandId: 'btmc',
       brandName: 'Bảo Tín Minh Châu',
       sourceUrl: GOLD_SOURCE_URLS.btmc,
-      unit: 'VNĐ/lượng',
+      unit: 'đ/chỉ',
       updatedLabel: 'Dữ liệu tham chiếu',
       stale: true,
       items: [
         {
           name: 'Nhẫn tròn trơn Vàng Rồng Thăng Long',
-          buyPrice: 84280000,
-          sellPrice: 85380000,
-          unit: 'VNĐ/lượng',
+          buyPrice: 8428000,
+          sellPrice: 8538000,
+          unit: 'đ/chỉ',
         },
         {
           name: 'Vàng miếng SJC',
-          buyPrice: 84000000,
-          sellPrice: 86500000,
-          unit: 'VNĐ/lượng',
+          buyPrice: 8400000,
+          sellPrice: 8650000,
+          unit: 'đ/chỉ',
         },
       ],
     },
@@ -96,21 +96,21 @@ export const SEED_GOLD_SNAPSHOT: GoldPayload = {
       brandId: 'sjc',
       brandName: 'SJC',
       sourceUrl: GOLD_SOURCE_URLS.sjc,
-      unit: 'VNĐ/lượng',
+      unit: 'đ/chỉ',
       updatedLabel: 'Dữ liệu tham chiếu',
       stale: true,
       items: [
         {
           name: 'Vàng miếng SJC 1L - 10L',
-          buyPrice: 84000000,
-          sellPrice: 86500000,
-          unit: 'VNĐ/lượng',
+          buyPrice: 8400000,
+          sellPrice: 8650000,
+          unit: 'đ/chỉ',
         },
         {
           name: 'Nhẫn SJC 99,99% 1 chỉ, 2 chỉ, 5 chỉ',
-          buyPrice: 83800000,
-          sellPrice: 85100000,
-          unit: 'VNĐ/lượng',
+          buyPrice: 8380000,
+          sellPrice: 8510000,
+          unit: 'đ/chỉ',
         },
       ],
     },
@@ -123,6 +123,7 @@ type DetectedGoldUnit =
   | 'nghin_luong'
   | 'nghin_chi'
   | 'trieu_luong'
+  | 'trieu_chi'
   | 'unknown';
 
 function normalizeWhitespace(value: string): string {
@@ -190,6 +191,9 @@ function detectUnitHint($: cheerio.CheerioAPI): DetectedGoldUnit {
   if (/(?:nghin|ngan)(?:\s*dong)?\s*\/?\s*luong/.test(combined)) {
     return 'nghin_luong';
   }
+  if (/trieu(?:\s*dong)?\s*\/?\s*chi/.test(combined)) {
+    return 'trieu_chi';
+  }
   if (/trieu(?:\s*dong)?\s*\/?\s*luong/.test(combined)) {
     return 'trieu_luong';
   }
@@ -202,9 +206,14 @@ function detectUnitHint($: cheerio.CheerioAPI): DetectedGoldUnit {
   return 'unknown';
 }
 
-function normalizeGoldPriceToVndLuong(
+/**
+ * Chuẩn hóa giá vàng về đơn vị VNĐ/chỉ (đ/chỉ).
+ * - Nếu nguồn niêm yết theo lượng (> 50.000.000 đ) -> tự chia 10 về đ/chỉ.
+ * - Nếu nguồn đã niêm yết sẵn theo chỉ (khoảng 1.500.000 - 50.000.000 đ/chỉ, như webgia.com 10-25tr/chỉ) -> giữ nguyên.
+ */
+export function normalizeGoldPriceToVndChi(
   rawCell: string,
-  unitHint: DetectedGoldUnit,
+  unitHint: DetectedGoldUnit = 'unknown',
 ): number | null {
   const text = normalizeWhitespace(rawCell);
   if (
@@ -231,40 +240,57 @@ function normalizeGoldPriceToVndLuong(
     return null;
   }
 
-  // Magnitude takes precedence when unmistakably VNĐ/lượng
-  if (rawValue >= 15_000_000) {
-    return Math.round(rawValue);
+  // Per-lượng values (> 50,000,000 đ) -> convert to đ/chỉ by dividing by 10
+  if (rawValue > 50_000_000) {
+    return Math.round(rawValue / 10);
   }
-  if (rawValue >= 1_500_000 && rawValue < 15_000_000) {
-    // Price per chỉ in VNĐ -> convert to lượng (1 lượng = 10 chỉ)
-    return Math.round(rawValue * 10);
+  // Already in đ/chỉ (1,500,000 .. 50,000,000, e.g. 10-25 triệu đ/chỉ on webgia.com) -> keep as-is
+  if (rawValue >= 1_500_000) {
+    return Math.round(rawValue);
   }
 
   switch (unitHint) {
     case 'vnd_luong':
-      return rawValue >= 15_000_000
-        ? Math.round(rawValue)
-        : rawValue >= 30_000 && rawValue < 500_000
+      return rawValue >= 45_000 && rawValue < 500_000
+        ? Math.round(rawValue * 100)
+        : rawValue >= 3_000 && rawValue < 45_000
           ? Math.round(rawValue * 1_000)
-          : rawValue >= 3_000 && rawValue < 30_000
-            ? Math.round(rawValue * 10_000)
-            : Math.round(rawValue);
+          : Math.round(rawValue);
     case 'vnd_chi':
-      return Math.round(rawValue * 10);
+      return rawValue >= 3_000 && rawValue < 45_000
+        ? Math.round(rawValue * 1_000)
+        : Math.round(rawValue);
     case 'nghin_luong':
-      return rawValue < 1_000_000 ? Math.round(rawValue * 1_000) : Math.round(rawValue);
+      return rawValue < 1_000_000
+        ? Math.round(rawValue * 100)
+        : Math.round(rawValue / 10);
     case 'nghin_chi':
-      return rawValue < 100_000 ? Math.round(rawValue * 10_000) : Math.round(rawValue);
+      return rawValue < 100_000
+        ? Math.round(rawValue * 1_000)
+        : Math.round(rawValue);
     case 'trieu_luong':
-      return rawValue < 1_000 ? Math.round(rawValue * 1_000_000) : Math.round(rawValue);
+      return rawValue < 1_000
+        ? Math.round(rawValue * 100_000)
+        : Math.round(rawValue / 10);
+    case 'trieu_chi':
+      return rawValue < 100
+        ? Math.round(rawValue * 1_000_000)
+        : Math.round(rawValue);
     case 'unknown':
-      if (rawValue >= 30_000 && rawValue < 500_000) {
+      if (rawValue >= 45_000 && rawValue < 500_000) {
+        // Nghìn/lượng (VD: 84,200 hoặc 129,500) -> 8,420,000 / 12,950,000 đ/chỉ
+        return Math.round(rawValue * 100);
+      }
+      if (rawValue >= 3_000 && rawValue < 45_000) {
+        // Nghìn/chỉ (VD: 8,420 hoặc 12,950 hoặc 18,450) -> đ/chỉ
         return Math.round(rawValue * 1_000);
       }
-      if (rawValue >= 3_000 && rawValue < 30_000) {
-        return Math.round(rawValue * 10_000);
-      }
       if (rawValue >= 30 && rawValue < 500) {
+        // Triệu/lượng (VD: 84.20 hoặc 129.50) -> đ/chỉ
+        return Math.round(rawValue * 100_000);
+      }
+      if (rawValue >= 3 && rawValue < 30) {
+        // Triệu/chỉ (VD: 12.95) -> đ/chỉ
         return Math.round(rawValue * 1_000_000);
       }
       return null;
@@ -486,16 +512,16 @@ export function parseGoldBrandHtml(
 
       if (colMap.buyIdx !== -1 || colMap.sellIdx !== -1) {
         if (colMap.buyIdx !== -1 && cells[colMap.buyIdx] !== undefined) {
-          buyPrice = normalizeGoldPriceToVndLuong(cells[colMap.buyIdx]!, unitHint);
+          buyPrice = normalizeGoldPriceToVndChi(cells[colMap.buyIdx]!, unitHint);
         }
         if (colMap.sellIdx !== -1 && cells[colMap.sellIdx] !== undefined) {
-          sellPrice = normalizeGoldPriceToVndLuong(cells[colMap.sellIdx]!, unitHint);
+          sellPrice = normalizeGoldPriceToVndChi(cells[colMap.sellIdx]!, unitHint);
         }
       } else {
         const prices: number[] = [];
         cells.forEach((cell, idx) => {
           if (idx === colMap.nameIdx || colMap.skipIndices.has(idx)) return;
-          const parsed = normalizeGoldPriceToVndLuong(cell, unitHint);
+          const parsed = normalizeGoldPriceToVndChi(cell, unitHint);
           if (parsed !== null) {
             prices.push(parsed);
           }
@@ -513,7 +539,7 @@ export function parseGoldBrandHtml(
           name: cleanName,
           buyPrice,
           sellPrice,
-          unit: 'VNĐ/lượng',
+          unit: 'đ/chỉ',
         });
       }
     });
@@ -538,7 +564,7 @@ export function parseGoldBrandHtml(
     brandId,
     brandName: BRAND_META[brandId].brandName,
     sourceUrl,
-    unit: 'VNĐ/lượng',
+    unit: 'đ/chỉ',
     updatedLabel: extractUpdatedLabel($),
     items: sortedRows,
   });
