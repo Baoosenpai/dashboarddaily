@@ -105,6 +105,61 @@ export const PcPricePayloadSchema = z.object({
 });
 export type PcPricePayload = z.infer<typeof PcPricePayloadSchema>;
 
+// --- 3b. PC Price Model Search API (GET /api/pc-price/search?model=...) ---
+export const PcSearchSourceIdSchema = z.enum([
+  'hoanghapc',
+  'anphatpc',
+  'memoryzone',
+  'gearvn',
+]);
+export type PcSearchSourceId = z.infer<typeof PcSearchSourceIdSchema>;
+
+export const PcSearchQueryModelSchema = z
+  .string()
+  .transform((val) =>
+    val
+      .replace(/[\u0000-\u001F\u007F]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim(),
+  )
+  .pipe(
+    z
+      .string()
+      .min(2, 'Tên model phải có từ 2 đến 100 ký tự.')
+      .max(100, 'Tên model phải có từ 2 đến 100 ký tự.'),
+  );
+
+export const PcSearchQuoteSchema = z.object({
+  sourceId: PcSearchSourceIdSchema,
+  sourceName: z.string().min(1),
+  matchedTitle: z.string().nullable(),
+  priceVnd: z.number().int().min(100_000).max(200_000_000).nullable(),
+  url: HttpsUrlSchema.nullable(),
+  status: z.enum(['ok', 'not_found', 'error']),
+});
+export type PcSearchQuote = z.infer<typeof PcSearchQuoteSchema>;
+
+export const PcSearchSummarySchema = z.object({
+  minPriceVnd: z.number().int().positive().nullable(),
+  maxPriceVnd: z.number().int().positive().nullable(),
+  spreadVnd: z.number().int().nonnegative().nullable(),
+  bestSourceName: z.string().nullable(),
+  matchedCount: z.number().int().min(0).max(3),
+});
+export type PcSearchSummary = z.infer<typeof PcSearchSummarySchema>;
+
+export const PcSearchResponseSchema = z.object({
+  model: z.string().min(2).max(100),
+  quotes: z.array(PcSearchQuoteSchema).max(3),
+  summary: PcSearchSummarySchema,
+  updatedAt: z.string(),
+  cached: z.boolean(),
+  stale: z.boolean().optional(),
+});
+export type PcSearchResponse = z.infer<typeof PcSearchResponseSchema>;
+
+export type PcSearchCacheEntry = Omit<PcSearchResponse, 'cached' | 'stale'>;
+
 // --- 4. Gold API (/api/gold) ---
 export const GoldBrandIdSchema = z.enum(['btmh', 'btmc', 'sjc']);
 export type GoldBrandId = z.infer<typeof GoldBrandIdSchema>;

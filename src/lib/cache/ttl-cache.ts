@@ -1,6 +1,7 @@
 import type {
   GoldPayload,
   PcPricePayload,
+  PcSearchCacheEntry,
   PetrolimexPayload,
   StockQuoteItem,
   WeatherPayload,
@@ -178,9 +179,13 @@ const globalForDashboardCache = globalThis as typeof globalThis & {
   __weatherCache?: MemoryTtlCache<WeatherPayload>;
   __petrolimexCache?: MemoryTtlCache<PetrolimexPayload>;
   __pcPriceCache?: MemoryTtlCache<PcPricePayload>;
+  __pcSearchCache?: MemoryTtlCache<PcSearchCacheEntry>;
   __goldCache?: MemoryTtlCache<GoldPayload>;
   __stockCache?: MemoryTtlCache<StockQuoteItem>;
 };
+
+export const PC_SEARCH_CACHE_TTL_MS = 6 * HOUR_MS;
+export const PC_SEARCH_STALE_WINDOW_MS = 7 * DAY_MS;
 
 export const weatherCache: MemoryTtlCache<WeatherPayload> =
   globalForDashboardCache.__weatherCache ??
@@ -206,6 +211,14 @@ export const pcPriceCache: MemoryTtlCache<PcPricePayload> =
     staleWindowMs: DAY_MS,
   });
 
+export const pcSearchCache: MemoryTtlCache<PcSearchCacheEntry> =
+  globalForDashboardCache.__pcSearchCache ??
+  new MemoryTtlCache<PcSearchCacheEntry>({
+    maxEntries: 200,
+    ttlMs: PC_SEARCH_CACHE_TTL_MS,
+    staleWindowMs: PC_SEARCH_STALE_WINDOW_MS,
+  });
+
 export const goldCache: MemoryTtlCache<GoldPayload> =
   globalForDashboardCache.__goldCache ??
   new MemoryTtlCache<GoldPayload>({
@@ -226,6 +239,7 @@ if (process.env.NODE_ENV !== 'production') {
   globalForDashboardCache.__weatherCache = weatherCache;
   globalForDashboardCache.__petrolimexCache = petrolimexCache;
   globalForDashboardCache.__pcPriceCache = pcPriceCache;
+  globalForDashboardCache.__pcSearchCache = pcSearchCache;
   globalForDashboardCache.__goldCache = goldCache;
   globalForDashboardCache.__stockCache = stockCache;
 }

@@ -258,9 +258,18 @@ export function getWidgetSummaryText(
       const items = parsed.success ? parsed.data.items : [];
       if (items.length === 0) return 'Chưa có linh kiện';
       const priced = items.find(
-        (item) => (item.lastKnownPrice ?? item.manualPrice) !== undefined,
+        (item) =>
+          (item.lastKnownPrice ?? item.manualPrice) !== undefined ||
+          (item.searchSummary?.minPriceVnd ?? null) !== null,
       );
       if (priced) {
+        if (
+          priced.lastStatus !== 'manual' &&
+          priced.searchSummary?.minPriceVnd &&
+          priced.searchSummary.matchedCount > 0
+        ) {
+          return `Từ ${formatVndCompact(priced.searchSummary.minPriceVnd)} · ${priced.searchSummary.matchedCount} nguồn`;
+        }
         const price =
           priced.lastStatus === 'manual'
             ? (priced.manualPrice ?? priced.lastKnownPrice)

@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom/vitest';
+import { useState } from 'react';
 import {
   act,
   cleanup,
@@ -14,6 +15,8 @@ import { ExportImportModal } from '@/components/layout/ExportImportModal';
 import { PcPriceTrackerWidget } from '@/widgets/pc-price-tracker/PcPriceTrackerWidget';
 import { clearWidgetQueryClientCache } from '@/hooks/useWidgetQuery';
 import { createDashboardFromTemplate } from '@/lib/domain/templates';
+import { getWidgetSummaryText } from '@/lib/hud/summaries';
+import type { PcPriceTrackerConfig } from '@/lib/schemas/widgets';
 import { DASHBOARD_STORAGE_KEY } from '@/lib/storage/local-storage-adapter';
 
 function mockApiFetch() {
@@ -821,7 +824,51 @@ describe('Glassy Corner HUD (432px)', () => {
     URL.revokeObjectURL = origRevokeObjectUrl;
   });
 
-  it('hỗ trợ Quick Presets trong PcPriceTrackerWidget để bấm là theo dõi ngay', () => {
+  it('hỗ trợ Quick Presets model trong PcPriceTrackerWidget để bấm là theo dõi ngay', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          model: 'Kingston Fury Beast 16GB DDR5',
+          quotes: [
+            {
+              sourceId: 'hoanghapc',
+              sourceName: 'Hoàng Hà PC',
+              matchedTitle: 'RAM Kingston Fury Beast 16GB DDR5 5600MHz',
+              priceVnd: 1_290_000,
+              url: 'https://hoanghapc.vn/ram-kingston-fury-beast-16gb-ddr5',
+              status: 'ok',
+            },
+            {
+              sourceId: 'anphatpc',
+              sourceName: 'An Phát PC',
+              matchedTitle: 'RAM Kingston Fury Beast 16GB DDR5',
+              priceVnd: 1_350_000,
+              url: 'https://www.anphatpc.com.vn/ram-kingston-fury-beast-16gb-ddr5.html',
+              status: 'ok',
+            },
+            {
+              sourceId: 'memoryzone',
+              sourceName: 'MemoryZone',
+              matchedTitle: 'RAM Desktop Kingston Fury Beast 16GB DDR5',
+              priceVnd: 1_320_000,
+              url: 'https://memoryzone.com.vn/ram-kingston-fury-beast-16gb-ddr5',
+              status: 'ok',
+            },
+          ],
+          summary: {
+            minPriceVnd: 1_290_000,
+            maxPriceVnd: 1_350_000,
+            spreadVnd: 60_000,
+            bestSourceName: 'Hoàng Hà PC',
+            matchedCount: 3,
+          },
+          updatedAt: '2026-11-30T10:00:00+07:00',
+          cached: false,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
     const onConfigChange = vi.fn();
     render(
       <PcPriceTrackerWidget
@@ -833,20 +880,125 @@ describe('Glassy Corner HUD (432px)', () => {
 
     expect(screen.getByTestId('pc-price-empty-state')).toBeInTheDocument();
     const ramPresetBtn = screen.getByRole('button', {
-      name: /RAM DDR5 16GB 5600MHz/i,
+      name: /Kingston Fury Beast 16GB DDR5/i,
     });
     expect(
-      screen.getByRole('button', { name: /SSD NVMe Gen4 1TB/i }),
+      screen.getByRole('button', { name: /Samsung 990 EVO 1TB/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: /RTX 4060 \/ 5060/i }),
+      screen.getByRole('button', { name: /RTX 4060 8GB/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Ryzen 5 7500F/i }),
     ).toBeInTheDocument();
 
     fireEvent.click(ramPresetBtn);
-    expect(onConfigChange).toHaveBeenCalledTimes(1);
+    expect(onConfigChange).toHaveBeenCalled();
     const saved = onConfigChange.mock.calls[0]?.[0];
     expect(saved.items).toHaveLength(1);
-    expect(saved.items[0]?.name).toBe('RAM DDR5 16GB 5600MHz');
+    expect(saved.items[0]?.name).toBe('Kingston Fury Beast 16GB DDR5');
+    expect(saved.items[0]?.mode).toBe('model');
+    expect(saved.items[0]?.modelQuery).toBe('Kingston Fury Beast 16GB DDR5');
     expect(saved.items[0]?.targetPrice).toBe(1_450_000);
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/pc-price/search?model=Kingston+Fury+Beast+16GB+DDR5',
+        expect.objectContaining({ method: 'GET', cache: 'no-store' }),
+      );
+    });
+  });
+
+  it('hiển thị bảng đối chiếu 3 nguồn giá tốt nhất, chênh lệch, badge đạt mục tiêu và summary khi tìm model', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          model: 'Samsung 990 EVO 1TB',
+          quotes: [
+            {
+              sourceId: 'memoryzone',
+              sourceName: 'MemoryZone',
+              matchedTitle: 'SSD Samsung 990 EVO 1TB PCIe Gen 4.0 x4',
+              priceVnd: 1_890_000,
+              url: 'https://memoryzone.com.vn/ssd-samsung-990-evo-1tb',
+              status: 'ok',
+            },
+            {
+              sourceId: 'hoanghapc',
+              sourceName: 'Hoàng Hà PC',
+              matchedTitle: 'Ổ cứng SSD Samsung 990 EVO 1TB NVMe M.2',
+              priceVnd: 1_990_000,
+              url: 'https://hoanghapc.vn/ssd-samsung-990-evo-1tb',
+              status: 'ok',
+            },
+            {
+              sourceId: 'anphatpc',
+              sourceName: 'An Phát PC',
+              matchedTitle: 'Ổ cứng SSD Samsung 990 EVO 1TB M.2 NVMe',
+              priceVnd: 2_050_000,
+              url: 'https://www.anphatpc.com.vn/ssd-samsung-990-evo-1tb.html',
+              status: 'ok',
+            },
+          ],
+          summary: {
+            minPriceVnd: 1_890_000,
+            maxPriceVnd: 2_050_000,
+            spreadVnd: 160_000,
+            bestSourceName: 'MemoryZone',
+            matchedCount: 3,
+          },
+          updatedAt: '2026-11-30T10:30:00+07:00',
+          cached: false,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    let latestConfig: PcPriceTrackerConfig = { items: [] };
+    function ControlledPcTracker() {
+      const [cfg, setCfg] = useState<PcPriceTrackerConfig>({ items: [] });
+      return (
+        <PcPriceTrackerWidget
+          instanceId="pc-model-search"
+          config={cfg}
+          onConfigChange={(next) => {
+            latestConfig = next;
+            setCfg(next);
+          }}
+        />
+      );
+    }
+
+    render(<ControlledPcTracker />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Tìm model linh kiện/i }));
+    fireEvent.change(screen.getByLabelText('Tên model linh kiện'), {
+      target: { value: 'Samsung 990 EVO 1TB' },
+    });
+    fireEvent.change(screen.getByLabelText(/Giá mục tiêu/i), {
+      target: { value: '1950000' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Tìm giá' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('MemoryZone')).toBeInTheDocument();
+      expect(screen.getByText('Hoàng Hà PC')).toBeInTheDocument();
+      expect(screen.getByText('An Phát PC')).toBeInTheDocument();
+    });
+
+    expect(screen.getByText('Giá tốt nhất')).toBeInTheDocument();
+    expect(screen.getByText('Đạt mục tiêu')).toBeInTheDocument();
+    expect(screen.getByText('3 nguồn')).toBeInTheDocument();
+    expect(screen.getByText(/Chênh lệch: 160\.000 đ/i)).toBeInTheDocument();
+
+    const summary = getWidgetSummaryText(
+      {
+        instanceId: 'pc-1',
+        type: 'pc-price-tracker',
+        config: latestConfig,
+      },
+      { weather: null, petrolimex: null, nowMs: null },
+    );
+    expect(summary).toMatch(/^Từ .*3 nguồn$/);
   });
 });

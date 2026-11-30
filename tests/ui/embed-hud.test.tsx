@@ -215,16 +215,16 @@ describe('CornerHudRoot embed mode (Chrome Side Panel)', () => {
       within(widgetList).getByRole('button', { name: /RAM & Linh kiện/i }),
     );
     expect(
-      screen.getByRole('button', { name: /RAM DDR5 16GB 5600MHz/i }),
+      screen.getByRole('button', { name: /Kingston Fury Beast 16GB DDR5/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: /RAM DDR5 32GB Kit/i }),
+      screen.getByRole('button', { name: /Samsung 990 EVO 1TB/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: /SSD NVMe Gen4 1TB/i }),
+      screen.getByRole('button', { name: /RTX 4060 8GB/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: /RTX 4060 \/ 5060/i }),
+      screen.getByRole('button', { name: /Ryzen 5 7500F/i }),
     ).toBeInTheDocument();
   });
 });

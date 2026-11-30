@@ -80,9 +80,30 @@ export const PersonalMetricsConfigSchema = z.object({
 export type PersonalMetricsConfig = z.infer<typeof PersonalMetricsConfigSchema>;
 
 // 6. Theo dõi giá linh kiện PC
+export const PcPartQuoteSnapshotSchema = z.object({
+  sourceId: z.enum(['hoanghapc', 'anphatpc', 'memoryzone', 'gearvn']),
+  sourceName: z.string().max(60),
+  matchedTitle: z.string().max(240).nullable(),
+  priceVnd: z.number().int().positive().nullable(),
+  url: HttpsUrlSchema.nullable(),
+  status: z.enum(['ok', 'not_found', 'error']),
+});
+export type PcPartQuoteSnapshot = z.infer<typeof PcPartQuoteSnapshotSchema>;
+
+export const PcPartSearchSummarySchema = z.object({
+  minPriceVnd: z.number().int().positive().nullable(),
+  maxPriceVnd: z.number().int().positive().nullable(),
+  spreadVnd: z.number().int().nonnegative().nullable(),
+  bestSourceName: z.string().max(60).nullable(),
+  matchedCount: z.number().int().min(0).max(3),
+});
+export type PcPartSearchSummary = z.infer<typeof PcPartSearchSummarySchema>;
+
 export const PcPartItemSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1).max(120),
+  mode: z.enum(['model', 'url']).optional(),
+  modelQuery: z.string().max(120).optional(),
   url: HttpsUrlSchema.optional(),
   shop: z.string().max(60).optional(),
   targetPrice: z.number().int().positive().optional(),
@@ -91,6 +112,8 @@ export const PcPartItemSchema = z.object({
   lastCheckedAt: z.string().datetime({ offset: true }).optional(),
   lastStatus: z.enum(['ok', 'blocked', 'error', 'manual']).optional(),
   lastStatusNote: z.string().max(200).optional(),
+  quotes: z.array(PcPartQuoteSnapshotSchema).max(3).optional(),
+  searchSummary: PcPartSearchSummarySchema.optional(),
 });
 export type PcPartItem = z.infer<typeof PcPartItemSchema>;
 

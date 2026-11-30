@@ -73,6 +73,32 @@ const SHOP_ADAPTERS: readonly ShopAdapter[] = [
     ],
     titleSelectors: ['h1.product-title', 'h1'],
   },
+  {
+    domain: 'hoanghapc.vn',
+    shopName: 'hoanghapc.vn',
+    priceSelectors: [
+      '.p-price',
+      '.pro-price',
+      '.giaban',
+      '.price-new',
+      '.pd-price',
+      '[data-price]',
+      '[itemprop="price"]',
+    ],
+    titleSelectors: ['h1.p-name', 'h1.product-title', 'h1'],
+  },
+  {
+    domain: 'cellphones.com.vn',
+    shopName: 'cellphones.com.vn',
+    priceSelectors: [
+      '.product__price--show',
+      '.tpt-box .special-price',
+      '.box-info__box-price .product__price--show',
+      '[data-price]',
+      '[itemprop="price"]',
+    ],
+    titleSelectors: ['.box-product-name h1', 'h1'],
+  },
 ];
 
 const CHALLENGE_MARKERS: readonly string[] = [
