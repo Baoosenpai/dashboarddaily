@@ -1001,4 +1001,97 @@ describe('Glassy Corner HUD (432px)', () => {
     );
     expect(summary).toMatch(/^Từ .*3 nguồn$/);
   });
+
+  it('cho phép bấm Test nguồn trong PcPriceTrackerWidget để kiểm tra trạng thái 9 shop qua /api/pc-price/health', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          sources: [
+            {
+              sourceId: 'anphatpc',
+              sourceName: 'An Phát PC',
+              tier: 'primary',
+              searchUrl: 'https://www.anphatpc.com.vn/tim?scat_id=&q=RTX%204060%208GB',
+              status: 'ok',
+              errorCode: null,
+              httpStatus: 200,
+              latencyMs: 145,
+              candidatesFound: 4,
+              matchedTitle: 'VGA ASUS Dual RTX 4060 8GB',
+              priceVnd: 7_890_000,
+              productUrl: 'https://www.anphatpc.com.vn/rtx-4060.html',
+              errorDetail: null,
+            },
+            {
+              sourceId: 'phucanh',
+              sourceName: 'Phúc Anh',
+              tier: 'primary',
+              searchUrl: 'https://www.phucanh.vn/tim?q=RTX%204060%208GB',
+              status: 'blocked',
+              errorCode: 'cloudflare',
+              httpStatus: 403,
+              latencyMs: 88,
+              candidatesFound: 0,
+              matchedTitle: null,
+              priceVnd: null,
+              productUrl: null,
+              errorDetail: 'Bị Cloudflare/WAF chặn (403)',
+            },
+            {
+              sourceId: 'nguyencongpc',
+              sourceName: 'Nguyễn Công PC',
+              tier: 'primary',
+              searchUrl: 'https://nguyencongpc.vn/tim?q=RTX%204060%208GB',
+              status: 'timeout',
+              errorCode: 'timeout',
+              httpStatus: null,
+              latencyMs: 5500,
+              candidatesFound: 0,
+              matchedTitle: null,
+              priceVnd: null,
+              productUrl: null,
+              errorDetail: 'Hết thời gian chờ (5.5s)',
+            },
+          ],
+          summary: {
+            totalSources: 9,
+            okCount: 5,
+            failedCount: 4,
+            testedModel: 'RTX 4060 8GB',
+            testedAt: '2026-11-30T14:40:00.000Z',
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    render(
+      <PcPriceTrackerWidget
+        instanceId="pc-probe-ui"
+        config={{ items: [] }}
+        onConfigChange={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Test nguồn/i }));
+    const probePanel = screen.getByTestId('pc-source-probe-panel');
+    expect(probePanel).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Tên model kiểm tra nguồn'), {
+      target: { value: 'RTX 4060 8GB' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Chạy kiểm tra/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('5/9 nguồn hoạt động')).toBeInTheDocument();
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/pc-price/health?model=RTX+4060+8GB',
+      expect.objectContaining({ method: 'GET', cache: 'no-store' }),
+    );
+    expect(screen.getByText('An Phát PC')).toBeInTheDocument();
+    expect(screen.getByText(/Bị Cloudflare\/WAF chặn \(403\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Hết thời gian chờ \(5\.5s\)/i)).toBeInTheDocument();
+  });
 });

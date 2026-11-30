@@ -1,7 +1,16 @@
 import * as cheerio from 'cheerio';
-import { safeFetchText, type DnsLookupFn } from '@/lib/http/safe-fetch';
+import {
+  SafeFetchError,
+  safeFetchText,
+  type DnsLookupFn,
+} from '@/lib/http/safe-fetch';
 import type {
   PcSearchCacheEntry,
+  PcSearchHealthResponse,
+  PcSearchProbeErrorCode,
+  PcSearchProbeItem,
+  PcSearchProbeStatus,
+  PcSearchProbeTier,
   PcSearchQuote,
   PcSearchSourceId,
   PcSearchSummary,
@@ -14,10 +23,20 @@ export const PC_SEARCH_MIN_PRICE_VND = 100_000;
 export const PC_SEARCH_MAX_PRICE_VND = 200_000_000;
 
 export const PC_SEARCH_ALLOWED_HOSTS: ReadonlySet<string> = new Set([
-  'hoanghapc.vn',
-  'www.hoanghapc.vn',
   'www.anphatpc.com.vn',
   'anphatpc.com.vn',
+  'www.phucanh.vn',
+  'phucanh.vn',
+  'nguyencongpc.vn',
+  'www.nguyencongpc.vn',
+  'hacom.vn',
+  'www.hacom.vn',
+  'tncstore.vn',
+  'www.tncstore.vn',
+  'kccshop.vn',
+  'www.kccshop.vn',
+  'hoanghapc.vn',
+  'www.hoanghapc.vn',
   'memoryzone.com.vn',
   'www.memoryzone.com.vn',
   'gearvn.com',
@@ -27,26 +46,80 @@ export const PC_SEARCH_ALLOWED_HOSTS: ReadonlySet<string> = new Set([
 interface PcSearchShopConfig {
   sourceId: PcSearchSourceId;
   sourceName: string;
+  tier: PcSearchProbeTier;
   origin: string;
   buildUrl: (encodedQuery: string) => string;
+  buildAlternateUrls?: (encodedQuery: string) => readonly string[];
   cardSelectorGroups: readonly string[];
   titleLinkSelectors: readonly string[];
   priceSelectors: readonly string[];
 }
 
+const SHARED_CARD_SELECTORS: readonly string[] = [
+  '.p-item',
+  '.p-item-v2',
+  '.product-item',
+  '.pro-item',
+  '.pro-loop',
+  '.proloop',
+  '.product-loop',
+  '.item-product',
+  '.cate-product-item',
+  '.product-box',
+  '.item_product_main',
+  '.product-info-container',
+  '[data-product-id]',
+];
+
+const SHARED_TITLE_LINK_SELECTORS: readonly string[] = [
+  'a.p-name',
+  '.p-name a',
+  '.p-info a',
+  '.product-name a',
+  'h3.product-name a',
+  '.proloop-name a',
+  'h3.proloop-name a',
+  '.pro-name a',
+  '.product-title a',
+  'a.product-title',
+  'h3 a',
+  'h2 a',
+  'h4 a',
+];
+
+const SHARED_PRICE_SELECTORS: readonly string[] = [
+  '.p-price',
+  '.p-price-new',
+  '.giaban',
+  '.gia-km',
+  '.price-new',
+  '.special-price .price',
+  '.price-box .price',
+  '.proloop-price--highlight',
+  '.pro-price',
+  '.product-price__current-price',
+  '.product-price',
+  '.current-price',
+  '.price',
+  '[data-price]',
+];
+
+const BROWSER_FETCH_HEADERS: Readonly<Record<string, string>> = {
+  'User-Agent':
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  Accept:
+    'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+  'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8',
+  'Cache-Control': 'no-cache',
+  Pragma: 'no-cache',
+  'Upgrade-Insecure-Requests': '1',
+};
+
 export const PC_SEARCH_SHOPS: Record<PcSearchSourceId, PcSearchShopConfig> = {
-  hoanghapc: {
-    sourceId: 'hoanghapc',
-    sourceName: 'Hoàng Hà PC',
-    origin: 'https://hoanghapc.vn',
-    buildUrl: (encodedQuery) => `https://hoanghapc.vn/tim?q=${encodedQuery}`,
-    cardSelectorGroups: ['.p-item', '.product-item', '.pro-item', '.item-product'],
-    titleLinkSelectors: ['a.p-name', '.p-name a', 'h3 a', '.pro-name a', 'h2 a'],
-    priceSelectors: ['.p-price', '.giaban', '.price-new', '.price', '[data-price]'],
-  },
   anphatpc: {
     sourceId: 'anphatpc',
     sourceName: 'An Phát PC',
+    tier: 'primary',
     origin: 'https://www.anphatpc.com.vn',
     buildUrl: (encodedQuery) =>
       `https://www.anphatpc.com.vn/tim?scat_id=&q=${encodedQuery}`,
@@ -54,9 +127,93 @@ export const PC_SEARCH_SHOPS: Record<PcSearchSourceId, PcSearchShopConfig> = {
     titleLinkSelectors: ['a.p-name', '.p-name a', 'h3 a', '.pro-name a', 'h2 a'],
     priceSelectors: ['.p-price', '.p-price-new', '.price-new', '.price', '[data-price]'],
   },
+  phucanh: {
+    sourceId: 'phucanh',
+    sourceName: 'Phúc Anh',
+    tier: 'primary',
+    origin: 'https://www.phucanh.vn',
+    buildUrl: (encodedQuery) => `https://www.phucanh.vn/tim?q=${encodedQuery}`,
+    cardSelectorGroups: ['.p-item', '.p-item-v2', '.product-item', '.pro-item'],
+    titleLinkSelectors: ['a.p-name', '.p-name a', 'h3 a', 'h2 a', '.p-info a'],
+    priceSelectors: ['.p-price', '.p-price-new', '.price-new', '.price', '[data-price]'],
+  },
+  nguyencongpc: {
+    sourceId: 'nguyencongpc',
+    sourceName: 'Nguyễn Công PC',
+    tier: 'primary',
+    origin: 'https://nguyencongpc.vn',
+    buildUrl: (encodedQuery) => `https://nguyencongpc.vn/tim?q=${encodedQuery}`,
+    cardSelectorGroups: ['.p-item', '.product-item', '.pro-item', '.item-product'],
+    titleLinkSelectors: ['a.p-name', '.p-name a', 'h3 a', '.pro-name a', 'h2 a'],
+    priceSelectors: ['.p-price', '.p-price-new', '.price-new', '.price', '[data-price]'],
+  },
+  hacom: {
+    sourceId: 'hacom',
+    sourceName: 'HACOM',
+    tier: 'primary',
+    origin: 'https://hacom.vn',
+    buildUrl: (encodedQuery) => `https://hacom.vn/tim?q=${encodedQuery}`,
+    cardSelectorGroups: ['.p-item', '.p-item-v2', '.product-item', '.pro-item'],
+    titleLinkSelectors: ['a.p-name', '.p-name a', 'h3 a', '.pro-name a', 'h2 a'],
+    priceSelectors: ['.p-price', '.gia-km', '.giaban', '.price-new', '.price', '[data-price]'],
+  },
+  tncstore: {
+    sourceId: 'tncstore',
+    sourceName: 'TNC Store',
+    tier: 'primary',
+    origin: 'https://tncstore.vn',
+    buildUrl: (encodedQuery) =>
+      `https://tncstore.vn/search?type=product&q=${encodedQuery}`,
+    buildAlternateUrls: (encodedQuery) => [
+      `https://www.tncstore.vn/tim?category=0&q=${encodedQuery}`,
+    ],
+    cardSelectorGroups: [
+      '.pro-loop',
+      '.proloop',
+      '.product-loop',
+      '.p-item',
+      '.product-item',
+    ],
+    titleLinkSelectors: [
+      '.proloop-name a',
+      '.pro-name a',
+      'a.p-name',
+      '.p-name a',
+      'h3 a',
+    ],
+    priceSelectors: [
+      '.proloop-price--highlight',
+      '.pro-price',
+      '.p-price',
+      '.current-price',
+      '.price',
+      '[data-price]',
+    ],
+  },
+  kccshop: {
+    sourceId: 'kccshop',
+    sourceName: 'KCC Shop',
+    tier: 'fallback',
+    origin: 'https://kccshop.vn',
+    buildUrl: (encodedQuery) => `https://kccshop.vn/tim?q=${encodedQuery}`,
+    cardSelectorGroups: ['.p-item', '.product-item', '.pro-item', '.item-product'],
+    titleLinkSelectors: ['a.p-name', '.p-name a', 'h3 a', '.pro-name a', 'h2 a'],
+    priceSelectors: ['.p-price', '.p-price-new', '.price-new', '.price', '[data-price]'],
+  },
+  hoanghapc: {
+    sourceId: 'hoanghapc',
+    sourceName: 'Hoàng Hà PC',
+    tier: 'fallback',
+    origin: 'https://hoanghapc.vn',
+    buildUrl: (encodedQuery) => `https://hoanghapc.vn/tim?q=${encodedQuery}`,
+    cardSelectorGroups: ['.p-item', '.product-item', '.pro-item', '.item-product'],
+    titleLinkSelectors: ['a.p-name', '.p-name a', 'h3 a', '.pro-name a', 'h2 a'],
+    priceSelectors: ['.p-price', '.giaban', '.price-new', '.price', '[data-price]'],
+  },
   memoryzone: {
     sourceId: 'memoryzone',
     sourceName: 'MemoryZone',
+    tier: 'fallback',
     origin: 'https://memoryzone.com.vn',
     buildUrl: (encodedQuery) => `https://memoryzone.com.vn/search?query=${encodedQuery}`,
     cardSelectorGroups: [
@@ -84,6 +241,7 @@ export const PC_SEARCH_SHOPS: Record<PcSearchSourceId, PcSearchShopConfig> = {
   gearvn: {
     sourceId: 'gearvn',
     sourceName: 'GearVN',
+    tier: 'fallback',
     origin: 'https://gearvn.com',
     buildUrl: (encodedQuery) =>
       `https://gearvn.com/search?type=product&q=${encodedQuery}`,
@@ -105,10 +263,24 @@ export const PC_SEARCH_SHOPS: Record<PcSearchSourceId, PcSearchShopConfig> = {
   },
 };
 
-const PRIMARY_SOURCE_IDS: readonly PcSearchSourceId[] = [
-  'hoanghapc',
+export const PRIMARY_SOURCE_IDS: readonly PcSearchSourceId[] = [
   'anphatpc',
+  'phucanh',
+  'nguyencongpc',
+  'hacom',
+  'tncstore',
+];
+
+export const FALLBACK_SOURCE_IDS: readonly PcSearchSourceId[] = [
+  'kccshop',
+  'hoanghapc',
   'memoryzone',
+  'gearvn',
+];
+
+export const ALL_PC_SEARCH_SOURCE_IDS: readonly PcSearchSourceId[] = [
+  ...PRIMARY_SOURCE_IDS,
+  ...FALLBACK_SOURCE_IDS,
 ];
 
 const CHALLENGE_MARKERS: readonly string[] = [
@@ -118,6 +290,7 @@ const CHALLENGE_MARKERS: readonly string[] = [
   'attention required! | cloudflare',
   'just a moment...',
   'checking your browser before accessing',
+  'enable javascript and cookies to continue',
   'g-recaptcha',
   'hcaptcha',
 ];
@@ -159,6 +332,8 @@ const OFF_TOPIC_PHRASES: ReadonlyArray<{ phrase: string; allowToken: string }> =
 const GENERATION_TAGS = ['ddr3', 'ddr4', 'ddr5', 'lpddr4', 'lpddr5'] as const;
 const GPU_VARIANT_SUFFIXES = ['ti', 'super', 'xt', 'xtx'] as const;
 const SSD_VARIANT_SUFFIXES = ['evo', 'pro', 'plus'] as const;
+
+const NON_PRODUCT_LINK_TEXT = /^(?:xem\s*thêm|chi\s*tiết|mua\s*ngay|so\s*sánh|thêm\s*vào\s*giỏ|\s*)$/i;
 
 function normalizeWhitespace(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
@@ -207,6 +382,17 @@ export function buildPcSearchUrl(
 ): string {
   const encodedQuery = encodeURIComponent(model.trim());
   return PC_SEARCH_SHOPS[sourceId].buildUrl(encodedQuery);
+}
+
+export function buildPcSearchUrls(
+  sourceId: PcSearchSourceId,
+  model: string,
+): string[] {
+  const shop = PC_SEARCH_SHOPS[sourceId];
+  const encodedQuery = encodeURIComponent(model.trim());
+  const primary = shop.buildUrl(encodedQuery);
+  const alternates = shop.buildAlternateUrls?.(encodedQuery) ?? [];
+  return [primary, ...alternates];
 }
 
 export function parseVndSearchPrice(raw: unknown): number | null {
@@ -380,7 +566,13 @@ function resolveShopUrl(
 ): string | null {
   if (!rawHref) return null;
   const trimmed = rawHref.trim();
-  if (!trimmed || trimmed === '#' || /^javascript:/i.test(trimmed)) {
+  if (
+    !trimmed ||
+    trimmed === '#' ||
+    trimmed.startsWith('/tim?') ||
+    trimmed.startsWith('/search?') ||
+    /^javascript:/i.test(trimmed)
+  ) {
     return null;
   }
 
@@ -396,46 +588,104 @@ function resolveShopUrl(
   }
 }
 
-export function parseShopSearchHtml(
+export interface ParsedShopHtmlDetailed {
+  quote: PcSearchQuote;
+  score: number;
+  candidatesCount: number;
+  probeStatus: PcSearchProbeStatus;
+  errorCode: PcSearchProbeErrorCode | null;
+  errorDetail: string | null;
+}
+
+export function parseShopSearchHtmlDetailed(
   sourceId: PcSearchSourceId,
   html: string,
   query: string,
-): PcSearchQuote {
+  originOverride?: string,
+): ParsedShopHtmlDetailed {
   const shop = PC_SEARCH_SHOPS[sourceId];
+  const baseOrigin = originOverride ?? shop.origin;
 
   if (isChallengeHtml(html)) {
     return {
-      sourceId,
-      sourceName: shop.sourceName,
-      matchedTitle: null,
-      priceVnd: null,
-      url: null,
-      status: 'error',
+      quote: {
+        sourceId,
+        sourceName: shop.sourceName,
+        matchedTitle: null,
+        priceVnd: null,
+        url: null,
+        status: 'error',
+      },
+      score: -1,
+      candidatesCount: 0,
+      probeStatus: 'blocked',
+      errorCode: 'cloudflare',
+      errorDetail: 'Bị Cloudflare/anti-bot chặn',
     };
   }
 
   const $ = cheerio.load(html);
   type CheerioSelection = ReturnType<cheerio.CheerioAPI>;
+
   let cardElements: CheerioSelection = $([]);
-  for (const selector of shop.cardSelectorGroups) {
-    const found = $(selector);
+  for (const selector of [
+    ...shop.cardSelectorGroups,
+    ...SHARED_CARD_SELECTORS,
+  ]) {
+    const found = $(selector).filter((_idx, el) => {
+      const node = $(el);
+      return node.closest('nav, header, footer').length === 0;
+    });
     if (found.length > 0) {
       cardElements = found;
       break;
     }
   }
 
+  // Fallback container scan for unfamiliar HuraSoft/Haravan templates (article / li / product-card)
+  if (cardElements.length === 0) {
+    const genericCards = $('article, li, .product-card, .product-col, [data-product]')
+      .filter((_idx, el) => {
+        const node = $(el);
+        if (node.closest('nav, header, footer').length > 0) return false;
+        const anchors = node.find('a[href]');
+        if (anchors.length === 0 || anchors.length > 6) return false;
+        // Skip wrapper containers that wrap multiple nested product-like cards
+        if (node.find('article, li, .product-card, .product-col').length > 0) {
+          return false;
+        }
+        return /\d{3}[.,]\d{3}/.test(node.text());
+      })
+      .slice(0, 48);
+    cardElements = genericCards;
+  }
+
   if (cardElements.length === 0) {
     return {
-      sourceId,
-      sourceName: shop.sourceName,
-      matchedTitle: null,
-      priceVnd: null,
-      url: null,
-      status: 'not_found',
+      quote: {
+        sourceId,
+        sourceName: shop.sourceName,
+        matchedTitle: null,
+        priceVnd: null,
+        url: null,
+        status: 'not_found',
+      },
+      score: -1,
+      candidatesCount: 0,
+      probeStatus: 'parse_empty',
+      errorCode: 'parse_empty',
+      errorDetail: 'Trang 200 nhưng không khớp selector',
     };
   }
 
+  const combinedTitleSelectors = [
+    ...new Set([...shop.titleLinkSelectors, ...SHARED_TITLE_LINK_SELECTORS]),
+  ];
+  const combinedPriceSelectors = [
+    ...new Set([...shop.priceSelectors, ...SHARED_PRICE_SELECTORS]),
+  ];
+
+  let candidatesCount = 0;
   let bestCandidate: {
     score: number;
     matchedTitle: string;
@@ -448,28 +698,45 @@ export function parseShopSearchHtml(
 
     let title = '';
     let href: string | undefined;
-    for (const sel of shop.titleLinkSelectors) {
+    for (const sel of combinedTitleSelectors) {
       const linkEl = card.find(sel).first();
       if (linkEl.length > 0) {
-        title = normalizeWhitespace(linkEl.attr('title') || linkEl.text());
-        href = linkEl.attr('href');
-        if (title && href) break;
+        const candidateTitle = normalizeWhitespace(
+          linkEl.attr('title') || linkEl.text(),
+        );
+        const candidateHref = linkEl.attr('href');
+        if (
+          candidateTitle &&
+          !NON_PRODUCT_LINK_TEXT.test(candidateTitle) &&
+          candidateHref
+        ) {
+          title = candidateTitle;
+          href = candidateHref;
+          break;
+        }
       }
     }
 
     if (!title) {
-      const fallbackAnchor = card.find('a[href]').first();
-      title = normalizeWhitespace(fallbackAnchor.attr('title') || fallbackAnchor.text());
-      href = fallbackAnchor.attr('href');
+      card.find('a[href]').each((_aIdx, anchorEl) => {
+        if (title) return;
+        const anchor = $(anchorEl);
+        const text = normalizeWhitespace(anchor.attr('title') || anchor.text());
+        const candidateHref = anchor.attr('href');
+        if (
+          text &&
+          text.length >= 6 &&
+          !NON_PRODUCT_LINK_TEXT.test(text) &&
+          candidateHref
+        ) {
+          title = text;
+          href = candidateHref;
+        }
+      });
     }
 
-    const resolvedUrl = resolveShopUrl(href, shop.origin);
+    const resolvedUrl = resolveShopUrl(href, baseOrigin);
     if (!title || !resolvedUrl) {
-      return;
-    }
-
-    const score = scoreModelMatch(query, title);
-    if (score < 0) {
       return;
     }
 
@@ -477,12 +744,12 @@ export function parseShopSearchHtml(
     const priceScope = card.clone();
     priceScope
       .find(
-        'del, s, .old-price, .p-old-price, .compare-price, .proloop-price--compare',
+        'del, s, .old-price, .p-old-price, .price-old, .compare-price, .proloop-price--compare, .price-compare, .market-price, .p-market-price, [class*="old-price"], [class*="price-old"], [class*="compare-price"]',
       )
       .remove();
 
     let priceVnd: number | null = null;
-    for (const sel of shop.priceSelectors) {
+    for (const sel of combinedPriceSelectors) {
       const priceEl = priceScope.find(sel).first();
       if (priceEl.length === 0) continue;
       const candidate =
@@ -494,7 +761,25 @@ export function parseShopSearchHtml(
       }
     }
 
+    // Generic nearest VND fallback within the same card container
     if (priceVnd === null) {
+      priceScope.find('strong, b, span, p, div').each((_pIdx, el) => {
+        if (priceVnd !== null) return;
+        const node = $(el);
+        if (node.children().length > 2) return;
+        const parsed = parseVndSearchPrice(
+          node.attr('data-price') ?? node.text(),
+        );
+        if (parsed !== null) {
+          priceVnd = parsed;
+        }
+      });
+    }
+
+    candidatesCount += 1;
+
+    const score = scoreModelMatch(query, title);
+    if (score < 0 || priceVnd === null) {
       return;
     }
 
@@ -512,14 +797,39 @@ export function parseShopSearchHtml(
     }
   });
 
+  if (candidatesCount === 0) {
+    return {
+      quote: {
+        sourceId,
+        sourceName: shop.sourceName,
+        matchedTitle: null,
+        priceVnd: null,
+        url: null,
+        status: 'not_found',
+      },
+      score: -1,
+      candidatesCount: 0,
+      probeStatus: 'parse_empty',
+      errorCode: 'parse_empty',
+      errorDetail: 'Trang 200 nhưng không khớp selector',
+    };
+  }
+
   if (!bestCandidate) {
     return {
-      sourceId,
-      sourceName: shop.sourceName,
-      matchedTitle: null,
-      priceVnd: null,
-      url: null,
-      status: 'not_found',
+      quote: {
+        sourceId,
+        sourceName: shop.sourceName,
+        matchedTitle: null,
+        priceVnd: null,
+        url: null,
+        status: 'not_found',
+      },
+      score: -1,
+      candidatesCount,
+      probeStatus: 'no_match',
+      errorCode: 'no_match',
+      errorDetail: `Có ${candidatesCount} sản phẩm nhưng không khớp đúng model`,
     };
   }
 
@@ -531,13 +841,28 @@ export function parseShopSearchHtml(
   };
 
   return {
-    sourceId,
-    sourceName: shop.sourceName,
-    matchedTitle: picked.matchedTitle,
-    priceVnd: picked.priceVnd,
-    url: picked.url,
-    status: 'ok',
+    quote: {
+      sourceId,
+      sourceName: shop.sourceName,
+      matchedTitle: picked.matchedTitle,
+      priceVnd: picked.priceVnd,
+      url: picked.url,
+      status: 'ok',
+    },
+    score: picked.score,
+    candidatesCount,
+    probeStatus: 'ok',
+    errorCode: null,
+    errorDetail: null,
   };
+}
+
+export function parseShopSearchHtml(
+  sourceId: PcSearchSourceId,
+  html: string,
+  query: string,
+): PcSearchQuote {
+  return parseShopSearchHtmlDetailed(sourceId, html, query).quote;
 }
 
 export interface SearchPcShopOptions {
@@ -545,68 +870,238 @@ export interface SearchPcShopOptions {
   lookup?: DnsLookupFn;
 }
 
-async function querySingleShop(
+export interface PcShopAttemptResult {
+  quote: PcSearchQuote;
+  score: number;
+  tier: PcSearchProbeTier;
+  searchUrl: string;
+  probeStatus: PcSearchProbeStatus;
+  errorCode: PcSearchProbeErrorCode | null;
+  httpStatus: number | null;
+  latencyMs: number;
+  candidatesCount: number;
+  errorDetail: string | null;
+}
+
+async function querySingleShopUrl(
   sourceId: PcSearchSourceId,
+  url: string,
   model: string,
   opts?: SearchPcShopOptions,
-): Promise<PcSearchQuote> {
+): Promise<PcShopAttemptResult> {
   const shop = PC_SEARCH_SHOPS[sourceId];
-  const url = buildPcSearchUrl(sourceId, model);
+  const startedAt = Date.now();
+  const elapsed = () => Math.max(0, Date.now() - startedAt);
 
   try {
     const parsedTarget = new URL(url);
     if (!isAllowedPcSearchHost(parsedTarget.hostname)) {
       return {
-        sourceId,
-        sourceName: shop.sourceName,
-        matchedTitle: null,
-        priceVnd: null,
-        url: null,
-        status: 'error',
+        quote: {
+          sourceId,
+          sourceName: shop.sourceName,
+          matchedTitle: null,
+          priceVnd: null,
+          url: null,
+          status: 'error',
+        },
+        score: -1,
+        tier: shop.tier,
+        searchUrl: url,
+        probeStatus: 'http_error',
+        errorCode: 'network_error',
+        httpStatus: null,
+        latencyMs: elapsed(),
+        candidatesCount: 0,
+        errorDetail: 'Tên miền nguồn không nằm trong danh sách cho phép',
       };
     }
 
     const response = await safeFetchText(url, {
       timeoutMs: PC_SEARCH_SHOP_TIMEOUT_MS,
       maxBytes: PC_SEARCH_MAX_RESPONSE_BYTES,
+      headers: BROWSER_FETCH_HEADERS,
       fetchFn: opts?.fetchFn,
       lookup: opts?.lookup,
     });
 
+    const finalParsed = new URL(response.finalUrl);
+    if (!isAllowedPcSearchHost(finalParsed.hostname)) {
+      return {
+        quote: {
+          sourceId,
+          sourceName: shop.sourceName,
+          matchedTitle: null,
+          priceVnd: null,
+          url: null,
+          status: 'error',
+        },
+        score: -1,
+        tier: shop.tier,
+        searchUrl: url,
+        probeStatus: 'http_error',
+        errorCode: 'network_error',
+        httpStatus: response.status,
+        latencyMs: elapsed(),
+        candidatesCount: 0,
+        errorDetail: 'Chuyển hướng sang tên miền không được phép',
+      };
+    }
+
+    if (isChallengeHtml(response.text)) {
+      const detail =
+        response.status === 403
+          ? 'Bị Cloudflare chặn (403)'
+          : `Bị Cloudflare/anti-bot chặn (${response.status})`;
+      return {
+        quote: {
+          sourceId,
+          sourceName: shop.sourceName,
+          matchedTitle: null,
+          priceVnd: null,
+          url: null,
+          status: 'error',
+        },
+        score: -1,
+        tier: shop.tier,
+        searchUrl: response.finalUrl,
+        probeStatus: 'blocked',
+        errorCode: 'cloudflare',
+        httpStatus: response.status,
+        latencyMs: elapsed(),
+        candidatesCount: 0,
+        errorDetail: detail,
+      };
+    }
+
     if (!response.ok) {
+      const isBlocked403 = response.status === 403;
       return {
-        sourceId,
-        sourceName: shop.sourceName,
-        matchedTitle: null,
-        priceVnd: null,
-        url: null,
-        status: 'error',
+        quote: {
+          sourceId,
+          sourceName: shop.sourceName,
+          matchedTitle: null,
+          priceVnd: null,
+          url: null,
+          status: 'error',
+        },
+        score: -1,
+        tier: shop.tier,
+        searchUrl: response.finalUrl,
+        probeStatus: isBlocked403 ? 'blocked' : 'http_error',
+        errorCode: isBlocked403 ? 'cloudflare' : 'http_error',
+        httpStatus: response.status,
+        latencyMs: elapsed(),
+        candidatesCount: 0,
+        errorDetail: isBlocked403
+          ? 'Bị Cloudflare/WAF chặn (403)'
+          : `Lỗi HTTP ${response.status}`,
       };
     }
 
-    const finalHost = new URL(response.finalUrl).hostname;
-    if (!isAllowedPcSearchHost(finalHost)) {
-      return {
-        sourceId,
-        sourceName: shop.sourceName,
-        matchedTitle: null,
-        priceVnd: null,
-        url: null,
-        status: 'error',
-      };
-    }
-
-    return parseShopSearchHtml(sourceId, response.text, model);
-  } catch {
-    return {
+    const parsed = parseShopSearchHtmlDetailed(
       sourceId,
-      sourceName: shop.sourceName,
-      matchedTitle: null,
-      priceVnd: null,
-      url: null,
-      status: 'error',
+      response.text,
+      model,
+      finalParsed.origin,
+    );
+
+    return {
+      quote: parsed.quote,
+      score: parsed.score,
+      tier: shop.tier,
+      searchUrl: response.finalUrl,
+      probeStatus: parsed.probeStatus,
+      errorCode: parsed.errorCode,
+      httpStatus: response.status,
+      latencyMs: elapsed(),
+      candidatesCount: parsed.candidatesCount,
+      errorDetail: parsed.errorDetail,
+    };
+  } catch (err) {
+    const latencyMs = elapsed();
+    const isTimeout =
+      (err instanceof SafeFetchError && err.code === 'UPSTREAM_TIMEOUT') ||
+      (err instanceof Error &&
+        (err.name === 'TimeoutError' || err.name === 'AbortError'));
+
+    if (isTimeout) {
+      return {
+        quote: {
+          sourceId,
+          sourceName: shop.sourceName,
+          matchedTitle: null,
+          priceVnd: null,
+          url: null,
+          status: 'error',
+        },
+        score: -1,
+        tier: shop.tier,
+        searchUrl: url,
+        probeStatus: 'timeout',
+        errorCode: 'timeout',
+        httpStatus: null,
+        latencyMs,
+        candidatesCount: 0,
+        errorDetail: 'Hết thời gian chờ (5.5s)',
+      };
+    }
+
+    const ssrfBlocked =
+      err instanceof SafeFetchError && err.code === 'SSRF_BLOCKED';
+    return {
+      quote: {
+        sourceId,
+        sourceName: shop.sourceName,
+        matchedTitle: null,
+        priceVnd: null,
+        url: null,
+        status: 'error',
+      },
+      score: -1,
+      tier: shop.tier,
+      searchUrl: url,
+      probeStatus: 'http_error',
+      errorCode: 'network_error',
+      httpStatus: null,
+      latencyMs,
+      candidatesCount: 0,
+      errorDetail: ssrfBlocked
+        ? 'Bị chặn bởi bộ lọc bảo mật SSRF'
+        : err instanceof Error && err.message
+          ? err.message.slice(0, 120)
+          : 'Lỗi kết nối mạng tới cửa hàng',
     };
   }
+}
+
+export async function querySingleShopDetailed(
+  sourceId: PcSearchSourceId,
+  model: string,
+  opts?: SearchPcShopOptions,
+): Promise<PcShopAttemptResult> {
+  const urls = buildPcSearchUrls(sourceId, model);
+  let lastResult = await querySingleShopUrl(sourceId, urls[0]!, model, opts);
+
+  if (
+    urls.length > 1 &&
+    lastResult.quote.status !== 'ok' &&
+    (lastResult.errorCode === 'parse_empty' ||
+      (lastResult.errorCode === 'http_error' && lastResult.httpStatus === 404))
+  ) {
+    for (const altUrl of urls.slice(1)) {
+      const altResult = await querySingleShopUrl(sourceId, altUrl, model, opts);
+      lastResult = {
+        ...altResult,
+        latencyMs: lastResult.latencyMs + altResult.latencyMs,
+      };
+      if (altResult.quote.status === 'ok') {
+        break;
+      }
+    }
+  }
+
+  return lastResult;
 }
 
 export function computePcSearchSummary(
@@ -644,7 +1139,33 @@ export function computePcSearchSummary(
     maxPriceVnd: highest.priceVnd,
     spreadVnd: highest.priceVnd - cheapest.priceVnd,
     bestSourceName: cheapest.sourceName,
-    matchedCount: okQuotes.length,
+    matchedCount: Math.min(3, okQuotes.length),
+  };
+}
+
+function makeErrorAttempt(
+  sourceId: PcSearchSourceId,
+  model: string,
+): PcShopAttemptResult {
+  const shop = PC_SEARCH_SHOPS[sourceId];
+  return {
+    quote: {
+      sourceId,
+      sourceName: shop.sourceName,
+      matchedTitle: null,
+      priceVnd: null,
+      url: null,
+      status: 'error',
+    },
+    score: -1,
+    tier: shop.tier,
+    searchUrl: buildPcSearchUrl(sourceId, model),
+    probeStatus: 'http_error',
+    errorCode: 'network_error',
+    httpStatus: null,
+    latencyMs: 0,
+    candidatesCount: 0,
+    errorDetail: 'Lỗi bất thường khi truy vấn cửa hàng',
   };
 }
 
@@ -652,47 +1173,127 @@ export async function searchPcModelPrices(
   model: string,
   opts?: SearchPcShopOptions,
 ): Promise<PcSearchCacheEntry> {
+  // Batch 1: query 5 SSR-friendly high-priority sources concurrently
   const settledPrimary = await Promise.allSettled(
-    PRIMARY_SOURCE_IDS.map((sourceId) => querySingleShop(sourceId, model, opts)),
+    PRIMARY_SOURCE_IDS.map((sourceId) =>
+      querySingleShopDetailed(sourceId, model, opts),
+    ),
   );
 
-  const primaryQuotes: PcSearchQuote[] = settledPrimary.map((res, idx) => {
-    const sourceId = PRIMARY_SOURCE_IDS[idx]!;
-    if (res.status === 'fulfilled') {
-      return res.value;
-    }
-    return {
-      sourceId,
-      sourceName: PC_SEARCH_SHOPS[sourceId].sourceName,
-      matchedTitle: null,
-      priceVnd: null,
-      url: null,
-      status: 'error',
-    };
-  });
+  const primaryAttempts: PcShopAttemptResult[] = settledPrimary.map(
+    (res, idx) =>
+      res.status === 'fulfilled'
+        ? res.value
+        : makeErrorAttempt(PRIMARY_SOURCE_IDS[idx]!, model),
+  );
 
-  const okPrimary = primaryQuotes.filter((q) => q.status === 'ok');
-  let finalQuotes = [...primaryQuotes];
+  const okPrimaryCount = primaryAttempts.filter(
+    (a) => a.quote.status === 'ok' && a.quote.priceVnd !== null,
+  ).length;
 
-  // Fallback to GearVN if fewer than 3 primary shops returned valid quotes
-  if (okPrimary.length < 3) {
-    const gearvnQuote = await querySingleShop('gearvn', model, opts);
-    if (gearvnQuote.status === 'ok') {
-      const replaceIdx = finalQuotes.findIndex((q) => q.status !== 'ok');
-      if (replaceIdx !== -1) {
-        finalQuotes[replaceIdx] = gearvnQuote;
-      } else if (finalQuotes.length < 3) {
-        finalQuotes.push(gearvnQuote);
-      }
-    }
+  let allAttempts: PcShopAttemptResult[] = [...primaryAttempts];
+
+  // Batch 2: query 4 fallback sources concurrently whenever < 3 primary shops succeeded
+  if (okPrimaryCount < 3) {
+    const settledFallback = await Promise.allSettled(
+      FALLBACK_SOURCE_IDS.map((sourceId) =>
+        querySingleShopDetailed(sourceId, model, opts),
+      ),
+    );
+    const fallbackAttempts: PcShopAttemptResult[] = settledFallback.map(
+      (res, idx) =>
+        res.status === 'fulfilled'
+          ? res.value
+          : makeErrorAttempt(FALLBACK_SOURCE_IDS[idx]!, model),
+    );
+    allAttempts = [...primaryAttempts, ...fallbackAttempts];
   }
 
-  finalQuotes = finalQuotes.slice(0, 3);
+  const okAttempts = allAttempts
+    .filter((a) => a.quote.status === 'ok' && a.quote.priceVnd !== null)
+    .sort((a, b) => {
+      if (Math.abs(b.score - a.score) > 0.3) {
+        return b.score - a.score;
+      }
+      return (a.quote.priceVnd ?? Infinity) - (b.quote.priceVnd ?? Infinity);
+    });
+
+  // Sort the selected top 3 matched quotes by ascending VND price for transparent comparison
+  const topOkQuotes = okAttempts
+    .slice(0, 3)
+    .sort((a, b) => (a.quote.priceVnd ?? Infinity) - (b.quote.priceVnd ?? Infinity))
+    .map((a) => a.quote);
+
+  const finalQuotes: PcSearchQuote[] = [...topOkQuotes];
+
+  if (finalQuotes.length < 3) {
+    const nonOkAttempts = allAttempts
+      .filter((a) => a.quote.status !== 'ok')
+      .sort((a, b) => {
+        if (a.quote.status !== b.quote.status) {
+          return a.quote.status === 'not_found' ? -1 : 1;
+        }
+        return a.tier === b.tier ? 0 : a.tier === 'primary' ? -1 : 1;
+      });
+
+    for (const attempt of nonOkAttempts) {
+      if (finalQuotes.length >= 3) break;
+      finalQuotes.push(attempt.quote);
+    }
+  }
 
   return {
     model,
     quotes: finalQuotes,
     summary: computePcSearchSummary(finalQuotes),
     updatedAt: new Date().toISOString(),
+  };
+}
+
+export async function probeAllPcSources(
+  model: string,
+  opts?: SearchPcShopOptions,
+): Promise<PcSearchHealthResponse> {
+  const settled = await Promise.allSettled(
+    ALL_PC_SEARCH_SOURCE_IDS.map((sourceId) =>
+      querySingleShopDetailed(sourceId, model, opts),
+    ),
+  );
+
+  const sources: PcSearchProbeItem[] = settled.map((res, idx) => {
+    const sourceId = ALL_PC_SEARCH_SOURCE_IDS[idx]!;
+    const attempt =
+      res.status === 'fulfilled'
+        ? res.value
+        : makeErrorAttempt(sourceId, model);
+
+    return {
+      sourceId: attempt.quote.sourceId,
+      sourceName: attempt.quote.sourceName,
+      tier: attempt.tier,
+      searchUrl: attempt.searchUrl,
+      status: attempt.probeStatus,
+      errorCode: attempt.errorCode,
+      httpStatus: attempt.httpStatus,
+      latencyMs: attempt.latencyMs,
+      candidatesFound: attempt.candidatesCount,
+      matchedTitle: attempt.quote.matchedTitle,
+      priceVnd: attempt.quote.priceVnd,
+      productUrl: attempt.quote.url,
+      errorDetail: attempt.errorDetail,
+    };
+  });
+
+  const okCount = sources.filter((s) => s.status === 'ok').length;
+
+  return {
+    sources,
+    summary: {
+      totalSources: sources.length,
+      okCount,
+      failedCount: sources.length - okCount,
+      testedModel: model,
+      testedAt: new Date().toISOString(),
+    },
   };
 }

@@ -107,8 +107,13 @@ export type PcPricePayload = z.infer<typeof PcPricePayloadSchema>;
 
 // --- 3b. PC Price Model Search API (GET /api/pc-price/search?model=...) ---
 export const PcSearchSourceIdSchema = z.enum([
-  'hoanghapc',
   'anphatpc',
+  'phucanh',
+  'nguyencongpc',
+  'hacom',
+  'tncstore',
+  'kccshop',
+  'hoanghapc',
   'memoryzone',
   'gearvn',
 ]);
@@ -159,6 +164,61 @@ export const PcSearchResponseSchema = z.object({
 export type PcSearchResponse = z.infer<typeof PcSearchResponseSchema>;
 
 export type PcSearchCacheEntry = Omit<PcSearchResponse, 'cached' | 'stale'>;
+
+export const PcSearchProbeStatusSchema = z.enum([
+  'ok',
+  'no_match',
+  'blocked',
+  'timeout',
+  'parse_empty',
+  'http_error',
+]);
+export type PcSearchProbeStatus = z.infer<typeof PcSearchProbeStatusSchema>;
+
+export const PcSearchProbeTierSchema = z.enum(['primary', 'fallback']);
+export type PcSearchProbeTier = z.infer<typeof PcSearchProbeTierSchema>;
+
+export const PcSearchProbeErrorCodeSchema = z.enum([
+  'cloudflare',
+  'timeout',
+  'http_error',
+  'parse_empty',
+  'no_match',
+  'network_error',
+]);
+export type PcSearchProbeErrorCode = z.infer<typeof PcSearchProbeErrorCodeSchema>;
+
+export const PcSearchProbeItemSchema = z.object({
+  sourceId: PcSearchSourceIdSchema,
+  sourceName: z.string().min(1),
+  tier: PcSearchProbeTierSchema,
+  searchUrl: HttpsUrlSchema,
+  status: PcSearchProbeStatusSchema,
+  errorCode: PcSearchProbeErrorCodeSchema.nullable().optional(),
+  httpStatus: z.number().int().nullable(),
+  latencyMs: z.number().int().nonnegative(),
+  candidatesFound: z.number().int().nonnegative(),
+  matchedTitle: z.string().nullable(),
+  priceVnd: z.number().int().min(100_000).max(200_000_000).nullable(),
+  productUrl: HttpsUrlSchema.nullable(),
+  errorDetail: z.string().nullable(),
+});
+export type PcSearchProbeItem = z.infer<typeof PcSearchProbeItemSchema>;
+
+export const PcSearchHealthSummarySchema = z.object({
+  totalSources: z.number().int().positive(),
+  okCount: z.number().int().nonnegative(),
+  failedCount: z.number().int().nonnegative(),
+  testedModel: z.string().min(2).max(100),
+  testedAt: z.string(),
+});
+export type PcSearchHealthSummary = z.infer<typeof PcSearchHealthSummarySchema>;
+
+export const PcSearchHealthResponseSchema = z.object({
+  sources: z.array(PcSearchProbeItemSchema),
+  summary: PcSearchHealthSummarySchema,
+});
+export type PcSearchHealthResponse = z.infer<typeof PcSearchHealthResponseSchema>;
 
 // --- 4. Gold API (/api/gold) ---
 export const GoldBrandIdSchema = z.enum(['btmh', 'btmc', 'sjc']);

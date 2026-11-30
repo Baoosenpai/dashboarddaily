@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:pc-sources": "node --import ./scripts/ts-loader.mjs scripts/probe-pc-sources.ts",
+    "test:pc-sources": "node --import ./scripts/ts-loader.mjs scripts/probe-pc-sources.ts"
   },
   "dependencies": {
     "cheerio": "^1.2.0",

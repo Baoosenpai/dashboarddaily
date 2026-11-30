@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PcSearchSourceIdSchema } from '@/lib/schemas/api';
 import { HttpsUrlSchema } from '@/lib/security/validators';
 
 export const WidgetTypeSchema = z.enum([
@@ -81,7 +82,7 @@ export type PersonalMetricsConfig = z.infer<typeof PersonalMetricsConfigSchema>;
 
 // 6. Theo dõi giá linh kiện PC
 export const PcPartQuoteSnapshotSchema = z.object({
-  sourceId: z.enum(['hoanghapc', 'anphatpc', 'memoryzone', 'gearvn']),
+  sourceId: PcSearchSourceIdSchema,
   sourceName: z.string().max(60),
   matchedTitle: z.string().max(240).nullable(),
   priceVnd: z.number().int().positive().nullable(),

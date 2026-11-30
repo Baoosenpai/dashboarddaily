@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
+  Activity,
   Check,
   ChevronDown,
   ChevronRight,
@@ -12,15 +13,19 @@ import {
   RefreshCw,
   Search,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useWidgetShell } from '@/components/grid/WidgetShell';
 import type { WidgetComponentProps } from '@/lib/registry/types';
 import {
+  PcSearchHealthResponseSchema,
   PcSearchQueryModelSchema,
   PcSearchResponseSchema,
   type ApiErrorResponse,
   type ApiSuccessResponse,
   type PcPricePayload,
+  type PcSearchHealthResponse,
+  type PcSearchProbeItem,
 } from '@/lib/schemas/api';
 import {
   PcPartItemSchema,
@@ -32,6 +37,13 @@ import { isHttpsUrl } from '@/lib/security/validators';
 
 const MAX_TRACKED_ITEMS = 5;
 const MODEL_STALE_MS = 6 * 60 * 60 * 1000;
+const DEFAULT_PROBE_MODEL = 'Kingston Fury Beast 16GB DDR5';
+
+function getProbeDotClass(status: PcSearchProbeItem['status']): string {
+  if (status === 'ok') return 'bg-emerald-500';
+  if (status === 'no_match') return 'bg-amber-500';
+  return 'bg-red-500';
+}
 
 const PC_PART_QUICK_PRESETS: ReadonlyArray<{
   label: string;
@@ -152,6 +164,11 @@ export function PcPriceTrackerWidget({
   const [targetEditError, setTargetEditError] = useState<string | null>(null);
 
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [showProbePanel, setShowProbePanel] = useState(false);
+  const [probeModelInput, setProbeModelInput] = useState('');
+  const [probeLoading, setProbeLoading] = useState(false);
+  const [probeResult, setProbeResult] = useState<PcSearchHealthResponse | null>(null);
+  const [probeError, setProbeError] = useState<string | null>(null);
 
   const modelInputRef = useRef<HTMLInputElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
@@ -716,6 +733,79 @@ export function PcPriceTrackerWidget({
     setCollapsedIds((prev) => ({ ...prev, [itemId]: !prev[itemId] }));
   };
 
+  const handleToggleProbe = () => {
+    setShowProbePanel((prev) => {
+      const next = !prev;
+      if (next && probeModelInput.trim() === '') {
+        const activeModelItem = configRef.current.items.find(isModelTrackedItem);
+        setProbeModelInput(
+          activeModelItem?.modelQuery ?? activeModelItem?.name ?? DEFAULT_PROBE_MODEL,
+        );
+      }
+      if (next) {
+        setProbeError(null);
+      }
+      return next;
+    });
+  };
+
+  const handleRunProbe = async (event?: FormEvent) => {
+    event?.preventDefault();
+    setProbeError(null);
+
+    const candidate = probeModelInput.trim() || DEFAULT_PROBE_MODEL;
+    const parsedModel = PcSearchQueryModelSchema.safeParse(candidate);
+    if (!parsedModel.success) {
+      setProbeError(
+        parsedModel.error.issues[0]?.message ??
+          'Tên model kiểm tra phải từ 2 đến 100 ký tự.',
+      );
+      return;
+    }
+
+    setProbeLoading(true);
+    try {
+      const params = new URLSearchParams({ model: parsedModel.data });
+      const response = await fetch(`/api/pc-price/health?${params.toString()}`, {
+        method: 'GET',
+        cache: 'no-store',
+      });
+      const rawJson: unknown = await response.json();
+      if (!mountedRef.current) return;
+
+      if (
+        !response.ok ||
+        (typeof rawJson === 'object' && rawJson !== null && 'error' in rawJson)
+      ) {
+        const errBody = rawJson as Partial<ApiErrorResponse>;
+        setProbeError(
+          errBody.error?.message ??
+            `Không thể kiểm tra nguồn (HTTP ${response.status}).`,
+        );
+        return;
+      }
+
+      const parsed = PcSearchHealthResponseSchema.safeParse(rawJson);
+      if (!parsed.success) {
+        setProbeError('Phản hồi dữ liệu kiểm tra nguồn không hợp lệ.');
+        return;
+      }
+
+      setProbeResult(parsed.data);
+    } catch (err) {
+      if (!mountedRef.current) return;
+      setProbeError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Lỗi kết nối khi chạy kiểm tra nguồn.',
+      );
+    } finally {
+      if (mountedRef.current) {
+        setProbeLoading(false);
+      }
+    }
+  };
+
   const hasRefreshableItems = config.items.some(
     (item) => isModelTrackedItem(item) || Boolean(item.url),
   );
@@ -880,7 +970,7 @@ export function PcPriceTrackerWidget({
 
           {addMode === 'model' ? (
             <p className="text-[11px] text-[var(--text-secondary)]">
-              Đối chiếu 3 nguồn Hoàng Hà PC · An Phát PC · MemoryZone (cache 6 giờ).
+              Đối chiếu tự động từ pool 9 shop uy tín — chọn 3 giá tốt nhất (cache 6 giờ).
             </p>
           ) : null}
 
@@ -916,13 +1006,145 @@ export function PcPriceTrackerWidget({
         </form>
       ) : null}
 
+      {showProbePanel ? (
+        <div
+          data-testid="pc-source-probe-panel"
+          className="space-y-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 p-2.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Activity className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.75} />
+              <span className="text-xs font-semibold text-[var(--text-primary)]">
+                Kiểm tra 9 nguồn shop
+              </span>
+              {probeResult ? (
+                <span className="tabular-nums rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-primary)]">
+                  {probeResult.summary.okCount}/{probeResult.summary.totalSources} nguồn hoạt động
+                </span>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowProbePanel(false)}
+              aria-label="Đóng kiểm tra nguồn"
+              className="inline-flex h-6 w-6 items-center justify-center rounded border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <X className="h-3 w-3" strokeWidth={2} />
+            </button>
+          </div>
+
+          <form onSubmit={(event) => void handleRunProbe(event)} className="flex items-center gap-1.5">
+            <input
+              type="text"
+              aria-label="Tên model kiểm tra nguồn"
+              value={probeModelInput}
+              onChange={(event) => setProbeModelInput(event.target.value)}
+              placeholder={DEFAULT_PROBE_MODEL}
+              className="h-7 min-w-0 flex-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-xs text-[var(--text-primary)]"
+            />
+            <button
+              type="submit"
+              disabled={probeLoading}
+              className="inline-flex h-7 shrink-0 items-center gap-1 rounded bg-[var(--accent)] px-2.5 text-xs font-semibold text-[var(--accent-fg)] disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3 w-3 ${probeLoading ? 'animate-spin' : ''}`}
+                strokeWidth={2}
+              />
+              <span>{probeLoading ? 'Đang test...' : 'Chạy kiểm tra'}</span>
+            </button>
+          </form>
+
+          {probeError ? (
+            <p role="alert" className="text-[11px] text-red-600 dark:text-red-400">
+              {probeError}
+            </p>
+          ) : null}
+
+          {probeResult ? (
+            <div
+              role="list"
+              aria-label="Kết quả kiểm tra 9 nguồn shop"
+              className="max-h-[260px] divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70"
+            >
+              {probeResult.sources.map((src) => {
+                const safeSearchUrl = isHttpsUrl(src.searchUrl) ? src.searchUrl : null;
+                return (
+                  <div
+                    key={src.sourceId}
+                    role="listitem"
+                    className="flex items-center justify-between gap-2 px-2 py-1.5 text-[11px]"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`h-2 w-2 shrink-0 rounded-full ${getProbeDotClass(src.status)}`}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate font-medium text-[var(--text-primary)]">
+                          {src.sourceName}
+                        </span>
+                        <span className="shrink-0 text-[10px] text-[var(--text-secondary)]">
+                          {src.tier === 'primary' ? 'Ưu tiên' : 'Dự phòng'}
+                        </span>
+                      </div>
+                      <p className="truncate pl-3.5 text-[10px] text-[var(--text-secondary)]">
+                        {src.status === 'ok' && src.priceVnd !== null
+                          ? `${formatVnd(src.priceVnd)} · ${src.latencyMs}ms${src.matchedTitle ? ` · ${src.matchedTitle}` : ''}`
+                          : `${src.errorDetail ?? src.status} · ${src.latencyMs}ms`}
+                      </p>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {src.status === 'ok' && src.priceVnd !== null ? (
+                        <span className="tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
+                          {formatVnd(src.priceVnd)}
+                        </span>
+                      ) : src.status === 'no_match' ? (
+                        <span className="text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                          Không khớp
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-medium text-red-600 dark:text-red-400">
+                          {src.status === 'blocked'
+                            ? 'Chặn/CF'
+                            : src.status === 'timeout'
+                              ? 'Timeout'
+                              : src.status === 'parse_empty'
+                                ? 'Parse rỗng'
+                                : src.httpStatus
+                                  ? `HTTP ${src.httpStatus}`
+                                  : 'Lỗi'}
+                        </span>
+                      )}
+                      {safeSearchUrl ? (
+                        <a
+                          href={safeSearchUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Mở trang tìm kiếm ${src.sourceName}`}
+                          title={`Kiểm tra trực tiếp ${src.sourceName}`}
+                          className="inline-flex h-6 w-6 items-center justify-center rounded border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--accent)]"
+                        >
+                          <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+                        </a>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       {config.items.length === 0 ? (
         <div
           data-testid="pc-price-empty-state"
           className="flex flex-col items-center justify-center gap-2.5 py-2 text-center"
         >
           <p className="text-xs text-[var(--text-secondary)]">
-            Chọn nhanh model phổ biến để đối chiếu giá 3 shop ngay, hoặc nhập tên model:
+            Chọn nhanh model phổ biến để đối chiếu giá từ 9 shop uy tín ngay, hoặc nhập tên model:
           </p>
           <div
             role="group"
@@ -941,19 +1163,30 @@ export function PcPriceTrackerWidget({
               </button>
             ))}
           </div>
-          {!isAddingOpen ? (
+          <div className="flex flex-wrap items-center justify-center gap-1.5">
+            {!isAddingOpen ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAddMode('model');
+                  setShowAddForm(true);
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-fg)] active:scale-[0.97]"
+              >
+                <Search className="h-3.5 w-3.5" strokeWidth={2} />
+                Tìm model linh kiện
+              </button>
+            ) : null}
             <button
               type="button"
-              onClick={() => {
-                setAddMode('model');
-                setShowAddForm(true);
-              }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-fg)] active:scale-[0.97]"
+              onClick={handleToggleProbe}
+              aria-expanded={showProbePanel}
+              className="inline-flex h-8 items-center gap-1 rounded-md border border-[var(--border-subtle)] px-2.5 text-xs font-medium text-[var(--text-primary)] active:scale-[0.97]"
             >
-              <Search className="h-3.5 w-3.5" strokeWidth={2} />
-              Tìm model linh kiện
+              <Activity className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.75} />
+              <span>Test nguồn</span>
             </button>
-          ) : null}
+          </div>
         </div>
       ) : (
         <>
@@ -961,7 +1194,17 @@ export function PcPriceTrackerWidget({
             <span className="tabular-nums text-xs text-[var(--text-secondary)]">
               {config.items.length}/{MAX_TRACKED_ITEMS} linh kiện
             </span>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleToggleProbe}
+                aria-expanded={showProbePanel}
+                title="Kiểm tra trạng thái 9 shop"
+                className="inline-flex min-h-[30px] items-center gap-1 rounded-md border border-[var(--border-subtle)] px-2 text-xs font-medium text-[var(--text-primary)] active:scale-[0.97]"
+              >
+                <Activity className="h-3 w-3 text-[var(--accent)]" strokeWidth={1.75} />
+                <span>Test nguồn</span>
+              </button>
               {hasRefreshableItems ? (
                 <button
                   type="button"
@@ -1255,7 +1498,7 @@ export function PcPriceTrackerWidget({
 
                       {isModel && isItemLoading && quotes.length === 0 ? (
                         <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 px-2.5 py-2 text-[11px] text-[var(--text-secondary)]">
-                          Đang dò giá từ Hoàng Hà PC, An Phát PC, MemoryZone...
+                          Đang dò giá từ các shop linh kiện uy tín...
                         </div>
                       ) : null}
 
