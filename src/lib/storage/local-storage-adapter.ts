@@ -12,6 +12,7 @@ import {
   PetrolimexConfigSchema,
   StockWatchlistConfigSchema,
   WeatherConfigSchema,
+  YoutubeMusicQueueConfigSchema,
   type WidgetType,
 } from '@/lib/schemas/widgets';
 import type {
@@ -42,6 +43,8 @@ function isValidWidgetConfigBySchema(type: WidgetType, config: unknown): boolean
       return PersonalMetricsConfigSchema.safeParse(config).success;
     case 'pc-price-tracker':
       return PcPriceTrackerConfigSchema.safeParse(config).success;
+    case 'yt-music-queue':
+      return YoutubeMusicQueueConfigSchema.safeParse(config).success;
   }
 }
 

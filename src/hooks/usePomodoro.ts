@@ -110,6 +110,10 @@ export function usePomodoro(options?: UsePomodoroOptions) {
     setIsRunning(true);
   }, [isRunning]);
 
+  const pause = useCallback(() => {
+    setIsRunning(false);
+  }, []);
+
   const reset = useCallback(() => {
     const resetSeconds = durationMinutesRef.current * 60;
     secondsLeftRef.current = resetSeconds;
@@ -136,6 +140,7 @@ export function usePomodoro(options?: UsePomodoroOptions) {
     increaseDuration,
     toggleRun,
     startFocus,
+    pause,
     reset,
   };
 }

@@ -472,7 +472,7 @@ export function useDashboard(options?: UseDashboardOptions) {
   );
 
   const addWidget = useCallback(
-    (type: WidgetType) => {
+    (type: WidgetType, initialConfig?: Record<string, unknown>) => {
       const current = docRef.current;
       if (!current) return;
 
@@ -514,7 +514,8 @@ export function useDashboard(options?: UseDashboardOptions) {
           [instanceId]: {
             instanceId,
             type,
-            config: def.defaultConfig() as Record<string, unknown>,
+            config:
+              initialConfig ?? (def.defaultConfig() as Record<string, unknown>),
           },
         },
         appearance: {

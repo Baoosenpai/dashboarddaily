@@ -8,6 +8,7 @@ import {
   Coins,
   Cpu,
   Fuel,
+  Music2,
   Plus,
   Search,
   TrendingUp,
@@ -49,6 +50,8 @@ function renderCatalogIcon(iconName: WidgetDefinition['iconName']) {
       return <Coins {...props} />;
     case 'TrendingUp':
       return <TrendingUp {...props} />;
+    case 'Music2':
+      return <Music2 {...props} />;
   }
 }
 

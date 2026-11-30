@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccordionWidgetItem } from '@/components/hud/AccordionWidgetItem';
@@ -176,6 +177,20 @@ function mockApiFetch() {
           },
           updatedAt: '2026-11-28T09:00:00.000Z',
           source: 'live',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+
+    if (url.startsWith('/api/music/oembed')) {
+      return new Response(
+        JSON.stringify({
+          videoId: 'jfKfPfyJRdk',
+          canonicalUrl: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+          title: 'lofi hip hop radio - beats to relax/study to',
+          authorName: 'Lofi Girl',
+          thumbnailUrl: 'https://i.ytimg.com/vi/jfKfPfyJRdk/hqdefault.jpg',
+          cached: false,
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
@@ -1093,5 +1108,142 @@ describe('Glassy Corner HUD (432px)', () => {
     expect(screen.getByText('An Phát PC')).toBeInTheDocument();
     expect(screen.getByText(/Bị Cloudflare\/WAF chặn \(403\)/i)).toBeInTheDocument();
     expect(screen.getByText(/Hết thời gian chờ \(5\.5s\)/i)).toBeInTheDocument();
+  });
+
+  it('bật Focus Mode hiện overlay tối nền 25% + sóng biển, chuyển đổi 4 mẫu đồng hồ và lưu lựa chọn', async () => {
+    seedOnboardedItLife();
+    render(<CornerHudRoot />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('active-widget-count')).toHaveTextContent('6 bật');
+    });
+
+    vi.useFakeTimers();
+
+    expect(screen.queryByTestId('focus-overlay')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Focus Mode' }));
+
+    const overlay = screen.getByTestId('focus-overlay');
+    expect(overlay).toHaveAttribute('data-state', 'open');
+    expect(screen.getByTestId('focus-overlay-scrim')).toHaveClass('bg-[#060a12]/25');
+    expect(screen.getByTestId('focus-ocean-waves')).toBeInTheDocument();
+    expect(screen.getByTestId('focus-clock-modern')).toBeInTheDocument();
+
+    // Chuyển lần lượt qua classic -> chill -> clean
+    fireEvent.click(screen.getByTestId('focus-clock-style-classic'));
+    expect(screen.getByTestId('focus-clock-classic')).toBeInTheDocument();
+    expect(screen.getByTestId('focus-clock-stage')).toHaveAttribute(
+      'data-clock-style',
+      'classic',
+    );
+
+    fireEvent.click(screen.getByTestId('focus-clock-style-chill'));
+    expect(screen.getByTestId('focus-clock-chill')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('focus-clock-style-clean'));
+    expect(screen.getByTestId('focus-clock-clean')).toBeInTheDocument();
+
+    // Tạm dừng bên trong FocusOverlay không đóng mất overlay
+    fireEvent.click(within(overlay).getByRole('button', { name: 'Tạm dừng' }));
+    expect(screen.getByTestId('focus-overlay')).toHaveAttribute('data-state', 'open');
+    expect(within(overlay).getByRole('button', { name: 'Tiếp tục' })).toBeInTheDocument();
+
+    // Kiểm tra focusClockStyle đã được lưu vào localStorage
+    const saved = JSON.parse(window.localStorage.getItem(DASHBOARD_STORAGE_KEY)!);
+    expect(saved.appearance?.focusClockStyle).toBe('clean');
+
+    // Thoát Focus Mode -> kích hoạt hiệu ứng sóng rút 450ms rồi ẩn overlay
+    fireEvent.click(within(overlay).getByRole('button', { name: 'Thoát Focus Mode' }));
+    expect(screen.getByTestId('focus-overlay')).toHaveAttribute('data-state', 'closing');
+
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(screen.queryByTestId('focus-overlay')).not.toBeInTheDocument();
+  });
+
+  it('đồng bộ bài hát YouTube giữa widget Nhạc YouTube và Mini Player trong Focus Mode với 1 YouTubePlayerHost duy nhất', async () => {
+    const doc = createDashboardFromTemplate('it-life');
+    const musicDoc = {
+      ...doc,
+      hasCompletedOnboarding: true,
+      widgets: {
+        ...doc.widgets,
+        'w-music-1': {
+          instanceId: 'w-music-1',
+          type: 'yt-music-queue' as const,
+          title: 'Nhạc YouTube',
+          config: {
+            queue: [],
+            currentIndex: 0,
+            volume: 70,
+            loopMode: 'off',
+            shuffle: false,
+          },
+        },
+      },
+      appearance: {
+        ...doc.appearance,
+        widgetOrder: [...Object.keys(doc.widgets), 'w-music-1'],
+        hiddenWidgetIds: [],
+      },
+    };
+    window.localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify(musicDoc));
+
+    render(<CornerHudRoot />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('accordion-widget-w-music-1')).toBeInTheDocument();
+    });
+
+    // Mở widget Nhạc YouTube bên ngoài và dán link bài hát
+    const musicAccordion = screen.getByTestId('accordion-widget-w-music-1');
+    fireEvent.click(within(musicAccordion).getByRole('button', { name: /Nhạc YouTube/i }));
+
+    const urlInput = within(musicAccordion).getByLabelText(
+      /Dán link YouTube/i,
+    );
+    fireEvent.change(urlInput, {
+      target: { value: 'https://www.youtube.com/watch?v=jfKfPfyJRdk' },
+    });
+    fireEvent.click(within(musicAccordion).getByRole('button', { name: 'Thêm' }));
+
+    await waitFor(() => {
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        '/api/music/oembed?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DjfKfPfyJRdk',
+        expect.objectContaining({ method: 'GET', cache: 'no-store' }),
+      );
+      expect(
+        within(musicAccordion).getByTestId('yt-now-playing'),
+      ).toHaveTextContent('lofi hip hop radio - beats to relax/study to');
+    });
+
+    const hostBeforeFocus = screen.getByTestId('youtube-player-host');
+
+    // Bật Focus Mode -> Mini Player đồng bộ tên bài & nút Prev / Play-Pause / Skip
+    fireEvent.click(screen.getByRole('switch', { name: 'Focus Mode' }));
+    const miniPlayer = screen.getByTestId('focus-mini-player');
+    expect(miniPlayer).toHaveTextContent(
+      'lofi hip hop radio - beats to relax/study to',
+    );
+    expect(
+      within(miniPlayer).getByRole('button', { name: /Bài trước/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(miniPlayer).getByRole('button', { name: /Tạm dừng nhạc/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(miniPlayer).getByRole('button', { name: /Bài tiếp theo/i }),
+    ).toBeInTheDocument();
+
+    // Tắt Focus Mode -> Single YouTubePlayerHost DOM node giữ nguyên hoàn toàn
+    expect(screen.getByTestId('youtube-player-host')).toBe(hostBeforeFocus);
+    fireEvent.click(
+      within(screen.getByTestId('focus-overlay')).getByRole('button', {
+        name: 'Thoát Focus Mode',
+      }),
+    );
+    expect(screen.getByTestId('youtube-player-host')).toBe(hostBeforeFocus);
   });
 });

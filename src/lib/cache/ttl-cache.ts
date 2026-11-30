@@ -5,6 +5,7 @@ import type {
   PetrolimexPayload,
   StockQuoteItem,
   WeatherPayload,
+  YoutubeOembedCacheEntry,
 } from '@/lib/schemas/api';
 
 export interface CacheEntry<T> {
@@ -182,10 +183,13 @@ const globalForDashboardCache = globalThis as typeof globalThis & {
   __pcSearchCache?: MemoryTtlCache<PcSearchCacheEntry>;
   __goldCache?: MemoryTtlCache<GoldPayload>;
   __stockCache?: MemoryTtlCache<StockQuoteItem>;
+  __musicOembedCache?: MemoryTtlCache<YoutubeOembedCacheEntry>;
 };
 
 export const PC_SEARCH_CACHE_TTL_MS = 6 * HOUR_MS;
 export const PC_SEARCH_STALE_WINDOW_MS = 7 * DAY_MS;
+export const MUSIC_OEMBED_CACHE_TTL_MS = 24 * HOUR_MS;
+export const MUSIC_OEMBED_STALE_WINDOW_MS = 7 * DAY_MS;
 
 export const weatherCache: MemoryTtlCache<WeatherPayload> =
   globalForDashboardCache.__weatherCache ??
@@ -235,6 +239,14 @@ export const stockCache: MemoryTtlCache<StockQuoteItem> =
     staleWindowMs: 7 * DAY_MS,
   });
 
+export const musicOembedCache: MemoryTtlCache<YoutubeOembedCacheEntry> =
+  globalForDashboardCache.__musicOembedCache ??
+  new MemoryTtlCache<YoutubeOembedCacheEntry>({
+    maxEntries: 500,
+    ttlMs: MUSIC_OEMBED_CACHE_TTL_MS,
+    staleWindowMs: MUSIC_OEMBED_STALE_WINDOW_MS,
+  });
+
 if (process.env.NODE_ENV !== 'production') {
   globalForDashboardCache.__weatherCache = weatherCache;
   globalForDashboardCache.__petrolimexCache = petrolimexCache;
@@ -242,4 +254,5 @@ if (process.env.NODE_ENV !== 'production') {
   globalForDashboardCache.__pcSearchCache = pcSearchCache;
   globalForDashboardCache.__goldCache = goldCache;
   globalForDashboardCache.__stockCache = stockCache;
+  globalForDashboardCache.__musicOembedCache = musicOembedCache;
 }

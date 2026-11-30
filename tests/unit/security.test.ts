@@ -423,6 +423,14 @@ describe('Security hardening verification', () => {
 
     expect(csp1).toContain("script-src 'self' 'nonce-");
     expect(csp1).toContain("'strict-dynamic'");
+    expect(csp1).toContain('https://www.youtube.com');
+    expect(csp1).toContain('https://s.ytimg.com');
+    expect(csp1).toContain(
+      "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com",
+    );
+    expect(csp1).toContain('https://i.ytimg.com');
+    expect(csp1).not.toContain("'unsafe-eval'");
+    expect(csp1).not.toMatch(/\*\s|:\s*\*/);
     expect(csp1).toContain("frame-ancestors 'none'");
     expect(csp1).not.toContain('chrome-extension://*');
     expect(csp1).toContain("object-src 'none'");

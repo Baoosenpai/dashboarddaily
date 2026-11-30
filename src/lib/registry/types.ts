@@ -30,7 +30,8 @@ export interface WidgetDefinition<TConfig = unknown> {
     | 'Activity'
     | 'Cpu'
     | 'Coins'
-    | 'TrendingUp';
+    | 'TrendingUp'
+    | 'Music2';
   hiddenFromCatalog?: boolean;
   defaultSize: { w: number; h: number };
   minSize: { w: number; h: number };

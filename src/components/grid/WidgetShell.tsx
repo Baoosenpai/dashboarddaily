@@ -16,6 +16,7 @@ import {
   Coins,
   Cpu,
   Fuel,
+  Music2,
   RefreshCw,
   SlidersHorizontal,
   TrendingUp,
@@ -68,6 +69,8 @@ export function renderWidgetIcon(
       return <Coins {...props} />;
     case 'TrendingUp':
       return <TrendingUp {...props} />;
+    case 'Music2':
+      return <Music2 {...props} />;
   }
 }
 

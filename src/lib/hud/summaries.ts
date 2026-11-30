@@ -17,6 +17,7 @@ import {
   PetrolimexConfigSchema,
   StockWatchlistConfigSchema,
   WeatherConfigSchema,
+  YoutubeMusicQueueConfigSchema,
   type ExamItem,
   type GoldPriceConfig,
 } from '@/lib/schemas/widgets';
@@ -279,6 +280,17 @@ export function getWidgetSummaryText(
         }
       }
       return `${items.length} linh kiện`;
+    }
+
+    case 'yt-music-queue': {
+      const parsed = YoutubeMusicQueueConfigSchema.safeParse(instance.config);
+      const data = parsed.success
+        ? parsed.data
+        : { queue: [], currentIndex: 0 };
+      if (data.queue.length === 0) return 'Chưa có bài';
+      const current = data.queue[data.currentIndex] ?? data.queue[0];
+      if (!current) return `${data.queue.length} bài`;
+      return `${current.title} · ${data.queue.length} bài`;
     }
   }
 }

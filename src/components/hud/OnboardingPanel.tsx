@@ -68,6 +68,13 @@ const ONBOARDING_OPTIONS: readonly OnboardingOption[] = [
     iconName: 'Cpu',
     defaultSelected: false,
   },
+  {
+    type: 'yt-music-queue',
+    title: 'Nhạc YouTube',
+    subtitle: 'Hàng đợi nhạc YouTube không quảng cáo phát liên tục cả Focus Mode',
+    iconName: 'Music2',
+    defaultSelected: false,
+  },
 ];
 
 export function OnboardingPanel({ onCompleteOnboarding }: OnboardingPanelProps) {

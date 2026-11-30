@@ -292,3 +292,28 @@ export const StocksPayloadSchema = z.object({
   unavailableSymbols: z.array(z.string()).optional(),
 });
 export type StocksPayload = z.infer<typeof StocksPayloadSchema>;
+
+// --- 6. YouTube Music oEmbed API (GET /api/music/oembed?url=...) ---
+export const YoutubeVideoIdSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{11}$/, 'Mã video YouTube không hợp lệ.');
+
+export const YoutubeOembedQuerySchema = z.object({
+  url: HttpsUrlSchema.max(500, 'URL YouTube quá dài.'),
+});
+
+export const YoutubeOembedResponseSchema = z.object({
+  videoId: YoutubeVideoIdSchema,
+  canonicalUrl: HttpsUrlSchema,
+  title: z.string().min(1).max(140),
+  authorName: z.string().max(80),
+  thumbnailUrl: HttpsUrlSchema,
+  cached: z.boolean(),
+  stale: z.boolean().optional(),
+});
+export type YoutubeOembedResponse = z.infer<typeof YoutubeOembedResponseSchema>;
+
+export type YoutubeOembedCacheEntry = Omit<
+  YoutubeOembedResponse,
+  'cached' | 'stale'
+>;

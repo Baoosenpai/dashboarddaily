@@ -11,6 +11,7 @@ export const WidgetTypeSchema = z.enum([
   'evn-calculator',
   'personal-metrics',
   'pc-price-tracker',
+  'yt-music-queue',
 ]);
 export type WidgetType = z.infer<typeof WidgetTypeSchema>;
 
@@ -155,3 +156,28 @@ export const StockWatchlistConfigSchema = z.object({
     .default(['^VNINDEX', 'FPT', 'VCB']),
 });
 export type StockWatchlistConfig = z.infer<typeof StockWatchlistConfigSchema>;
+
+// 9. Trình phát nhạc YouTube hàng đợi (kiểu Bot Discord)
+export const MAX_MUSIC_QUEUE_TRACKS = 30;
+
+export const MusicLoopModeSchema = z.enum(['off', 'all', 'one']);
+export type MusicLoopMode = z.infer<typeof MusicLoopModeSchema>;
+
+export const MusicTrackItemSchema = z.object({
+  id: z.string().min(1).max(60),
+  videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
+  title: z.string().min(1).max(140),
+  authorName: z.string().max(80).default('YouTube'),
+  thumbnailUrl: HttpsUrlSchema,
+  addedAt: z.string().datetime({ offset: true }).optional(),
+});
+export type MusicTrackItem = z.infer<typeof MusicTrackItemSchema>;
+
+export const YoutubeMusicQueueConfigSchema = z.object({
+  queue: z.array(MusicTrackItemSchema).max(MAX_MUSIC_QUEUE_TRACKS).default([]),
+  currentIndex: z.number().int().min(0).default(0),
+  volume: z.number().int().min(0).max(100).default(70),
+  loopMode: MusicLoopModeSchema.default('off'),
+  shuffle: z.boolean().default(false),
+});
+export type YoutubeMusicQueueConfig = z.infer<typeof YoutubeMusicQueueConfigSchema>;

@@ -9,6 +9,7 @@ import {
   PetrolimexConfigSchema,
   StockWatchlistConfigSchema,
   WeatherConfigSchema,
+  YoutubeMusicQueueConfigSchema,
   type EvnCalculatorConfig,
   type ExamCountdownConfig,
   type GoldPriceConfig,
@@ -18,6 +19,7 @@ import {
   type StockWatchlistConfig,
   type WeatherConfig,
   type WidgetType,
+  type YoutubeMusicQueueConfig,
 } from '@/lib/schemas/widgets';
 import { EvnCalculatorWidget } from '@/widgets/evn-calculator/EvnCalculatorWidget';
 import { ExamCountdownWidget } from '@/widgets/exam-countdown/ExamCountdownWidget';
@@ -27,6 +29,7 @@ import { PersonalMetricsWidget } from '@/widgets/personal-metrics/PersonalMetric
 import { PetrolimexWidget } from '@/widgets/petrolimex/PetrolimexWidget';
 import { StockWatchlistWidget } from '@/widgets/stock-watchlist/StockWatchlistWidget';
 import { WeatherWidget } from '@/widgets/weather/WeatherWidget';
+import { YoutubeMusicWidget } from '@/widgets/yt-music-queue/YoutubeMusicWidget';
 
 function defineWidget<TConfig>(
   definition: WidgetDefinition<TConfig>,
@@ -162,6 +165,25 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetDefinition<unknown>> = {
       symbols: ['^VNINDEX', 'FPT', 'VCB'],
     }),
     Component: StockWatchlistWidget,
+  }),
+
+  'yt-music-queue': defineWidget<YoutubeMusicQueueConfig>({
+    type: 'yt-music-queue',
+    title: 'Nhạc YouTube',
+    description:
+      'Trình phát nhạc YouTube hàng đợi kiểu Bot Discord, đồng bộ liên tục với Focus Mode.',
+    iconName: 'Music2',
+    defaultSize: { w: 4, h: 5 },
+    minSize: { w: 3, h: 4 },
+    configSchema: YoutubeMusicQueueConfigSchema,
+    defaultConfig: () => ({
+      queue: [],
+      currentIndex: 0,
+      volume: 70,
+      loopMode: 'off',
+      shuffle: false,
+    }),
+    Component: YoutubeMusicWidget,
   }),
 };
 

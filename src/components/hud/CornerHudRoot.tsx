@@ -1,9 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { BackdropStage } from '@/components/hud/BackdropStage';
 import { CornerHudPanel } from '@/components/hud/CornerHudPanel';
+import type { FocusOverlayDeepWorkStatus } from '@/components/hud/FocusOverlay';
 import { MiniPill } from '@/components/hud/MiniPill';
+import { MusicPlayerProvider } from '@/components/hud/MusicPlayerProvider';
 import { WallpaperCropperModal } from '@/components/hud/WallpaperCropperModal';
 import { AddWidgetDrawer } from '@/components/layout/AddWidgetDrawer';
 import { ExportImportModal } from '@/components/layout/ExportImportModal';
@@ -15,6 +17,7 @@ import {
   useWidgetQuery,
 } from '@/hooks/useWidgetQuery';
 import { VN_EXAM_PRESETS } from '@/lib/domain/exam';
+import { findDeepWorkMetricIndex } from '@/lib/domain/metrics';
 import { getCssVarsForAppearance } from '@/lib/hud/appearance';
 import {
   extractRon95Price,
@@ -28,12 +31,16 @@ import type {
   StocksPayload,
   WeatherPayload,
 } from '@/lib/schemas/api';
+import type { FocusClockStyle } from '@/lib/schemas/dashboard';
 import {
   ExamCountdownConfigSchema,
   GoldPriceConfigSchema,
+  PersonalMetricsConfigSchema,
   PetrolimexConfigSchema,
   StockWatchlistConfigSchema,
   WeatherConfigSchema,
+  YoutubeMusicQueueConfigSchema,
+  type YoutubeMusicQueueConfig,
 } from '@/lib/schemas/widgets';
 
 export type HudDisplayMode = 'standalone' | 'embed';
@@ -98,6 +105,18 @@ export function CornerHudRoot({
   const [exportImportOpen, setExportImportOpen] = useState(false);
   const [cropperSourceUrl, setCropperSourceUrl] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number | null>(null);
+  const [focusOverlayPhase, setFocusOverlayPhase] = useState<
+    'closed' | 'open' | 'closing'
+  >('closed');
+  const closeFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (closeFocusTimerRef.current !== null) {
+        clearTimeout(closeFocusTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleCloseCropper = useCallback(() => {
     setCropperSourceUrl((prev) => {
@@ -141,6 +160,62 @@ export function CornerHudRoot({
   const pomodoro = usePomodoro({
     onComplete: logPomodoroFocusSession,
   });
+
+  const openFocusOverlay = useCallback(() => {
+    if (closeFocusTimerRef.current !== null) {
+      clearTimeout(closeFocusTimerRef.current);
+      closeFocusTimerRef.current = null;
+    }
+    setFocusOverlayPhase('open');
+  }, []);
+
+  const closeFocusOverlay = useCallback(() => {
+    if (closeFocusTimerRef.current !== null) {
+      clearTimeout(closeFocusTimerRef.current);
+      closeFocusTimerRef.current = null;
+    }
+    setFocusOverlayPhase((prev) => {
+      if (prev === 'closed') return 'closed';
+      return 'closing';
+    });
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const delayMs = reducedMotion ? 140 : 450;
+    closeFocusTimerRef.current = setTimeout(() => {
+      closeFocusTimerRef.current = null;
+      setFocusOverlayPhase('closed');
+    }, delayMs);
+  }, []);
+
+  const handlePomodoroToggleSwitch = useCallback(() => {
+    if (!pomodoro.isRunning) {
+      openFocusOverlay();
+      pomodoro.toggleRun();
+    } else {
+      pomodoro.toggleRun();
+      closeFocusOverlay();
+    }
+  }, [pomodoro, openFocusOverlay, closeFocusOverlay]);
+
+  const handleStartFocusFromWidget = useCallback(() => {
+    openFocusOverlay();
+    pomodoro.startFocus();
+  }, [pomodoro, openFocusOverlay]);
+
+  const handleExitFocusOverlay = useCallback(() => {
+    if (pomodoro.isRunning) {
+      pomodoro.pause();
+    }
+    closeFocusOverlay();
+  }, [pomodoro, closeFocusOverlay]);
+
+  const handleFocusClockStyleChange = useCallback(
+    (focusClockStyle: FocusClockStyle) => {
+      updateAppearance({ focusClockStyle }, true);
+    },
+    [updateAppearance],
+  );
 
   // Global Alt + D keyboard shortcut (ignored in embed mode or while typing/editing in form fields)
   useEffect(() => {
@@ -187,6 +262,9 @@ export function CornerHudRoot({
     goldBrand,
     hasExamWidget,
     stocksUrl,
+    deepWorkStatus,
+    musicWidgetId,
+    persistedMusicConfig,
   } = useMemo(() => {
     const widgets = document ? Object.values(document.widgets) : [];
     const weatherWidget = widgets.find((w) => w.type === 'weather');
@@ -194,6 +272,8 @@ export function CornerHudRoot({
     const fuelWidget = widgets.find((w) => w.type === 'petrolimex');
     const goldWidget = widgets.find((w) => w.type === 'gold-price');
     const stocksWidget = widgets.find((w) => w.type === 'stock-watchlist');
+    const metricsWidget = widgets.find((w) => w.type === 'personal-metrics');
+    const musicWidget = widgets.find((w) => w.type === 'yt-music-queue');
 
     const wParsed = weatherWidget
       ? WeatherConfigSchema.safeParse(weatherWidget.config)
@@ -239,6 +319,37 @@ export function CornerHudRoot({
       : null;
     const selectedGoldBrand = gParsed?.success ? gParsed.data.selectedBrand : 'all';
 
+    let nextDeepWork: FocusOverlayDeepWorkStatus | null = null;
+    if (metricsWidget) {
+      const mParsed = PersonalMetricsConfigSchema.safeParse(metricsWidget.config);
+      if (mParsed.success) {
+        const dwIdx = findDeepWorkMetricIndex(mParsed.data.metrics);
+        if (dwIdx !== -1) {
+          const dw = mParsed.data.metrics[dwIdx]!;
+          nextDeepWork = {
+            name: dw.name,
+            value: dw.value,
+            target: dw.target,
+            unit: dw.unit,
+          };
+        }
+      }
+    }
+
+    let nextMusicConfig: YoutubeMusicQueueConfig | null = null;
+    if (musicWidget) {
+      const muParsed = YoutubeMusicQueueConfigSchema.safeParse(musicWidget.config);
+      nextMusicConfig = muParsed.success
+        ? muParsed.data
+        : {
+            queue: [],
+            currentIndex: 0,
+            volume: 70,
+            loopMode: 'off',
+            shuffle: false,
+          };
+    }
+
     return {
       weatherUrl: `/api/weather?${params.toString()}`,
       weatherUnit: unit as 'celsius' | 'fahrenheit',
@@ -248,8 +359,22 @@ export function CornerHudRoot({
       goldBrand: selectedGoldBrand,
       hasExamWidget: Boolean(examWidget),
       stocksUrl: nextStocksUrl,
+      deepWorkStatus: nextDeepWork,
+      musicWidgetId: musicWidget?.instanceId ?? null,
+      persistedMusicConfig: nextMusicConfig,
     };
   }, [document]);
+
+  const handlePersistMusicConfig = useCallback(
+    (nextConfig: YoutubeMusicQueueConfig) => {
+      if (musicWidgetId) {
+        updateWidgetConfig(musicWidgetId, nextConfig);
+      } else {
+        addWidget('yt-music-queue', nextConfig as Record<string, unknown>);
+      }
+    },
+    [musicWidgetId, updateWidgetConfig, addWidget],
+  );
 
   const weatherQuery = useWidgetQuery<WeatherPayload>({
     url: weatherUrl,
@@ -348,116 +473,128 @@ export function CornerHudRoot({
     >
       {!isEmbed ? <BackdropStage /> : null}
 
-      <CornerHudPanel
-        mode={mode}
-        open={effectivePanelOpen}
-        document={document}
-        appearance={appearance}
-        wallpaperUrl={effectiveWallpaperUrl}
-        hasCustomWallpaper={Boolean(effectiveWallpaperUrl)}
-        isLoading={isLoading}
-        notice={notice}
-        telemetry={telemetry}
-        pomodoro={{
-          formattedTime: pomodoro.formattedTime,
-          durationMinutes: pomodoro.durationMinutes,
-          isRunning: pomodoro.isRunning,
-          progressRatio: pomodoro.progressRatio,
-          showProgress: pomodoro.showProgress,
-          canDecrease: pomodoro.canDecrease,
-          canIncrease: pomodoro.canIncrease,
-          onDecrease: pomodoro.decreaseDuration,
-          onIncrease: pomodoro.increaseDuration,
-          onToggleRun: pomodoro.toggleRun,
-          onStartFocus: pomodoro.startFocus,
-          onReset: pomodoro.reset,
-        }}
-        onCollapseToPill={() => setPanelOpen(false)}
-        onNotify={(msg) => notify(msg)}
-        onDismissNotice={dismissNotice}
-        onUndoLastAction={undoLastAction}
-        onConfigChange={updateWidgetConfig}
-        onResetWidgetConfig={resetWidgetConfig}
-        onHideWidget={hideWidget}
-        onRemoveWidget={removeWidget}
-        onApplyPreset={applyAppearancePreset}
-        onBgModeChange={(bgMode) => updateAppearance({ bgMode }, true)}
-        onUploadWallpaper={(file) => void handleSelectWallpaperFile(file)}
-        onClearWallpaper={clearCustomWallpaper}
-        onWallpaperScrimChange={(wallpaperScrim) =>
-          updateAppearance({ wallpaperScrim })
-        }
-        onGlassAlphaChange={(glassAlpha) => updateAppearance({ glassAlpha })}
-        onGlassBlurChange={(glassBlur) => updateAppearance({ glassBlur })}
-        onAccentChange={(accentColor) => updateAppearance({ accentColor }, true)}
-        onFrameChange={(frameId) => updateAppearance({ frameId }, true)}
-        onUploadCustomFrame={(file) => void uploadCustomFrameFile(file)}
-        onCustomFramePlacementChange={(customFramePlacement) =>
-          updateAppearance({ customFramePlacement }, true)
-        }
-        onClearCustomFrame={() =>
-          updateAppearance({ frameId: 'none', customFrameDataUrl: null }, true)
-        }
-        onAmbientEffectChange={(ambientEffect) =>
-          updateAppearance({ ambientEffect }, true)
-        }
-        onBatterySaverChange={(batterySaver) =>
-          updateAppearance({ batterySaver }, true)
-        }
-        onHeaderGreetingChange={(headerGreeting) =>
-          updateAppearance({ headerGreeting })
-        }
-        onShowHeaderGreetingChange={(showHeaderGreeting) =>
-          updateAppearance({ showHeaderGreeting }, true)
-        }
-        onFontPresetChange={(fontPreset) => updateAppearance({ fontPreset }, true)}
-        onDensityChange={(density) => updateAppearance({ density }, true)}
-        onMoveWidget={moveWidgetOrder}
-        onToggleVisibility={toggleWidgetVisibility}
-        onCompleteOnboarding={completeOnboarding}
-        onOpenAddWidget={() => setAddDrawerOpen(true)}
-        onOpenTemplates={() => setTemplateModalOpen(true)}
-        onOpenExportImport={() => setExportImportOpen(true)}
-      />
-
-      {!isEmbed ? (
-        <MiniPill
-          panelOpen={panelOpen}
-          temperatureText={pillTempText}
-          fuelText={pillFuelText}
-          tertiaryText={pillTertiaryText}
-          focusText={pomodoro.isRunning ? pomodoro.formattedTime : null}
-          onTogglePanel={() => setPanelOpen((prev) => !prev)}
+      <MusicPlayerProvider
+        persistedConfig={persistedMusicConfig}
+        onPersistConfig={handlePersistMusicConfig}
+        onNotify={notify}
+      >
+        <CornerHudPanel
+          mode={mode}
+          open={effectivePanelOpen}
+          document={document}
+          appearance={appearance}
+          wallpaperUrl={effectiveWallpaperUrl}
+          hasCustomWallpaper={Boolean(effectiveWallpaperUrl)}
+          isLoading={isLoading}
+          notice={notice}
+          telemetry={telemetry}
+          focusOverlayPhase={focusOverlayPhase}
+          deepWorkStatus={deepWorkStatus}
+          pomodoro={{
+            formattedTime: pomodoro.formattedTime,
+            secondsLeft: pomodoro.secondsLeft,
+            durationMinutes: pomodoro.durationMinutes,
+            isRunning: pomodoro.isRunning,
+            progressRatio: pomodoro.progressRatio,
+            showProgress: pomodoro.showProgress,
+            canDecrease: pomodoro.canDecrease,
+            canIncrease: pomodoro.canIncrease,
+            onDecrease: pomodoro.decreaseDuration,
+            onIncrease: pomodoro.increaseDuration,
+            onToggleRun: handlePomodoroToggleSwitch,
+            onToggleFromOverlay: pomodoro.toggleRun,
+            onStartFocus: handleStartFocusFromWidget,
+            onReset: pomodoro.reset,
+          }}
+          onExitFocusOverlay={handleExitFocusOverlay}
+          onFocusClockStyleChange={handleFocusClockStyleChange}
+          onCollapseToPill={() => setPanelOpen(false)}
+          onNotify={(msg) => notify(msg)}
+          onDismissNotice={dismissNotice}
+          onUndoLastAction={undoLastAction}
+          onConfigChange={updateWidgetConfig}
+          onResetWidgetConfig={resetWidgetConfig}
+          onHideWidget={hideWidget}
+          onRemoveWidget={removeWidget}
+          onApplyPreset={applyAppearancePreset}
+          onBgModeChange={(bgMode) => updateAppearance({ bgMode }, true)}
+          onUploadWallpaper={(file) => void handleSelectWallpaperFile(file)}
+          onClearWallpaper={clearCustomWallpaper}
+          onWallpaperScrimChange={(wallpaperScrim) =>
+            updateAppearance({ wallpaperScrim })
+          }
+          onGlassAlphaChange={(glassAlpha) => updateAppearance({ glassAlpha })}
+          onGlassBlurChange={(glassBlur) => updateAppearance({ glassBlur })}
+          onAccentChange={(accentColor) => updateAppearance({ accentColor }, true)}
+          onFrameChange={(frameId) => updateAppearance({ frameId }, true)}
+          onUploadCustomFrame={(file) => void uploadCustomFrameFile(file)}
+          onCustomFramePlacementChange={(customFramePlacement) =>
+            updateAppearance({ customFramePlacement }, true)
+          }
+          onClearCustomFrame={() =>
+            updateAppearance({ frameId: 'none', customFrameDataUrl: null }, true)
+          }
+          onAmbientEffectChange={(ambientEffect) =>
+            updateAppearance({ ambientEffect }, true)
+          }
+          onBatterySaverChange={(batterySaver) =>
+            updateAppearance({ batterySaver }, true)
+          }
+          onHeaderGreetingChange={(headerGreeting) =>
+            updateAppearance({ headerGreeting })
+          }
+          onShowHeaderGreetingChange={(showHeaderGreeting) =>
+            updateAppearance({ showHeaderGreeting }, true)
+          }
+          onFontPresetChange={(fontPreset) => updateAppearance({ fontPreset }, true)}
+          onDensityChange={(density) => updateAppearance({ density }, true)}
+          onMoveWidget={moveWidgetOrder}
+          onToggleVisibility={toggleWidgetVisibility}
+          onCompleteOnboarding={completeOnboarding}
+          onOpenAddWidget={() => setAddDrawerOpen(true)}
+          onOpenTemplates={() => setTemplateModalOpen(true)}
+          onOpenExportImport={() => setExportImportOpen(true)}
         />
-      ) : null}
 
-      <WallpaperCropperModal
-        open={Boolean(cropperSourceUrl)}
-        sourceUrl={cropperSourceUrl}
-        initialScrim={appearance.wallpaperScrim}
-        onClose={handleCloseCropper}
-        onApply={handleApplyCrop}
-      />
+        {!isEmbed ? (
+          <MiniPill
+            panelOpen={panelOpen}
+            temperatureText={pillTempText}
+            fuelText={pillFuelText}
+            tertiaryText={pillTertiaryText}
+            focusText={pomodoro.isRunning ? pomodoro.formattedTime : null}
+            onTogglePanel={() => setPanelOpen((prev) => !prev)}
+          />
+        ) : null}
 
-      <AddWidgetDrawer
-        open={addDrawerOpen}
-        widgets={document?.widgets ?? {}}
-        onClose={() => setAddDrawerOpen(false)}
-        onAddWidget={addWidget}
-      />
+        <WallpaperCropperModal
+          open={Boolean(cropperSourceUrl)}
+          sourceUrl={cropperSourceUrl}
+          initialScrim={appearance.wallpaperScrim}
+          onClose={handleCloseCropper}
+          onApply={handleApplyCrop}
+        />
 
-      <TemplatePickerModal
-        open={templateModalOpen}
-        onClose={() => setTemplateModalOpen(false)}
-        onApplyTemplate={applyTemplate}
-      />
+        <AddWidgetDrawer
+          open={addDrawerOpen}
+          widgets={document?.widgets ?? {}}
+          onClose={() => setAddDrawerOpen(false)}
+          onAddWidget={addWidget}
+        />
 
-      <ExportImportModal
-        open={exportImportOpen}
-        document={document}
-        onClose={() => setExportImportOpen(false)}
-        onImportDocument={importDocument}
-      />
+        <TemplatePickerModal
+          open={templateModalOpen}
+          onClose={() => setTemplateModalOpen(false)}
+          onApplyTemplate={applyTemplate}
+        />
+
+        <ExportImportModal
+          open={exportImportOpen}
+          document={document}
+          onClose={() => setExportImportOpen(false)}
+          onImportDocument={importDocument}
+        />
+      </MusicPlayerProvider>
     </main>
   );
 }

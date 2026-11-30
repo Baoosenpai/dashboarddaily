@@ -233,6 +233,8 @@ export function resolveDashboardAppearance(
       DEFAULT_DASHBOARD_APPEARANCE.showHeaderGreeting,
     fontPreset: raw?.fontPreset ?? DEFAULT_DASHBOARD_APPEARANCE.fontPreset,
     density: raw?.density ?? DEFAULT_DASHBOARD_APPEARANCE.density,
+    focusClockStyle:
+      raw?.focusClockStyle ?? DEFAULT_DASHBOARD_APPEARANCE.focusClockStyle,
     widgetOrder: mergedOrder,
     hiddenWidgetIds,
   };

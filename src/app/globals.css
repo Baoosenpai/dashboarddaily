@@ -502,3 +502,109 @@ input[type="range"]:active::-moz-range-thumb {
     }
   }
 }
+
+/* Focus Mode Ocean Wave curtain (GPU-composited transform + opacity only) */
+@keyframes hud-ocean-wave-rise {
+  0% {
+    opacity: 0.4;
+    transform: translate3d(0, 100%, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0%, 0);
+  }
+}
+
+@keyframes hud-ocean-wave-recede {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0%, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 100%, 0);
+  }
+}
+
+@keyframes hud-ocean-crest-sway-1 {
+  0%,
+  100% {
+    transform: translate3d(0%, 0, 0);
+  }
+  50% {
+    transform: translate3d(-25%, 3px, 0);
+  }
+}
+
+@keyframes hud-ocean-crest-sway-2 {
+  0%,
+  100% {
+    transform: translate3d(-20%, 0, 0);
+  }
+  50% {
+    transform: translate3d(0%, -3px, 0);
+  }
+}
+
+@keyframes hud-flip-card-tick {
+  0% {
+    opacity: 0.72;
+    transform: perspective(260px) rotateX(-16deg) scaleY(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(260px) rotateX(0deg) scaleY(1);
+  }
+}
+
+.hud-focus-overlay {
+  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity;
+}
+
+.hud-focus-overlay[data-state="open"] {
+  opacity: 1;
+}
+
+.hud-focus-overlay[data-state="closing"] {
+  opacity: 0;
+  pointer-events: none;
+  transition-duration: 450ms;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hud-focus-overlay[data-state="open"] .hud-focus-wave-curtain {
+    animation: hud-ocean-wave-rise 500ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  .hud-focus-overlay[data-state="closing"] .hud-focus-wave-curtain {
+    animation: hud-ocean-wave-recede 450ms cubic-bezier(0.32, 0, 0.67, 0) forwards;
+    will-change: transform, opacity;
+  }
+
+  .hud-ocean-crest-1 {
+    animation: hud-ocean-crest-sway-1 7s ease-in-out infinite;
+    will-change: transform;
+  }
+
+  .hud-ocean-crest-2 {
+    animation: hud-ocean-crest-sway-2 5.4s ease-in-out infinite;
+    will-change: transform;
+  }
+
+  .hud-flip-tick {
+    animation: hud-flip-card-tick 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform, opacity;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-focus-overlay {
+    transition: opacity 140ms ease;
+  }
+
+  .hud-focus-overlay[data-state="closing"] {
+    transition-duration: 140ms;
+  }
+}

@@ -1,0 +1,518 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ListMusic,
+  Music2,
+  Pause,
+  Play,
+  Plus,
+  Repeat,
+  Repeat1,
+  Shuffle,
+  SkipBack,
+  SkipForward,
+  Trash2,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import {
+  DEFAULT_MUSIC_QUEUE_CONFIG,
+  useOptionalMusicQueue,
+  type MusicQueueContextValue,
+} from '@/components/hud/MusicPlayerProvider';
+import type { WidgetComponentProps } from '@/lib/registry/types';
+import {
+  cycleLoopMode,
+  enqueueTrack,
+  getNextTrackIndex,
+  getPrevTrackIndex,
+  normalizeQueueState,
+  removeQueueTrack,
+  reorderQueueTrack,
+} from '@/lib/music/queue';
+import { parseYouTubeUrl } from '@/lib/music/youtube';
+import { YoutubeOembedResponseSchema, type ApiErrorResponse } from '@/lib/schemas/api';
+import {
+  MAX_MUSIC_QUEUE_TRACKS,
+  type MusicLoopMode,
+  type YoutubeMusicQueueConfig,
+} from '@/lib/schemas/widgets';
+
+function formatTrackTime(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function getLoopAriaLabel(mode: MusicLoopMode): string {
+  switch (mode) {
+    case 'off':
+      return 'Lặp lại: Tắt';
+    case 'all':
+      return 'Lặp lại: Tất cả';
+    case 'one':
+      return 'Lặp lại: 1 bài';
+  }
+}
+
+function useStandaloneFallbackController(
+  config: YoutubeMusicQueueConfig,
+  onConfigChange: (next: YoutubeMusicQueueConfig) => void,
+): MusicQueueContextValue {
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const [isAddingTrack, setIsAddingTrack] = useState(false);
+  const normalized = normalizeQueueState(config ?? DEFAULT_MUSIC_QUEUE_CONFIG);
+  const currentTrack = normalized.queue[normalized.currentIndex] ?? null;
+
+  return {
+    config: normalized,
+    currentTrack,
+    isPlaying,
+    isMuted,
+    isAddingTrack,
+    currentTimeSec: 0,
+    durationSec: 0,
+    playerError: null,
+    enqueueByUrl: async (rawUrl) => {
+      const parsed = parseYouTubeUrl(rawUrl);
+      if (!parsed.ok) return { ok: false, error: parsed.error };
+      setIsAddingTrack(true);
+      try {
+        const res = await fetch(
+          `/api/music/oembed?url=${encodeURIComponent(parsed.canonicalUrl)}`,
+          { method: 'GET', cache: 'no-store' },
+        );
+        const json: unknown = await res.json();
+        if (!res.ok || (typeof json === 'object' && json !== null && 'error' in json)) {
+          const err = json as Partial<ApiErrorResponse>;
+          return { ok: false, error: err.error?.message ?? 'Lỗi tải metadata.' };
+        }
+        const meta = YoutubeOembedResponseSchema.safeParse(json);
+        if (!meta.success) {
+          return { ok: false, error: 'Dữ liệu metadata YouTube không hợp lệ.' };
+        }
+        const next = enqueueTrack(normalized, {
+          id: `yt-${Date.now().toString(36)}`,
+          videoId: meta.data.videoId,
+          title: meta.data.title,
+          authorName: meta.data.authorName || 'YouTube',
+          thumbnailUrl: meta.data.thumbnailUrl,
+        });
+        if (!next.ok) return { ok: false, error: next.error };
+        onConfigChange(next.state);
+        return { ok: true, title: meta.data.title };
+      } catch {
+        return { ok: false, error: 'Lỗi kết nối khi lấy metadata.' };
+      } finally {
+        setIsAddingTrack(false);
+      }
+    },
+    togglePlayPause: () => {
+      if (normalized.queue.length > 0) setIsPlaying((p) => !p);
+    },
+    playTrackAtIndex: (idx) => {
+      if (normalized.queue[idx]) {
+        setIsPlaying(true);
+        onConfigChange({ ...normalized, currentIndex: idx });
+      }
+    },
+    playNext: () => {
+      const res = getNextTrackIndex(normalized, { reason: 'manual' });
+      if (res.nextIndex !== null) {
+        onConfigChange({ ...normalized, currentIndex: res.nextIndex });
+      }
+    },
+    playPrev: () => {
+      const prevIdx = getPrevTrackIndex(normalized);
+      if (prevIdx !== null) {
+        onConfigChange({ ...normalized, currentIndex: prevIdx });
+      }
+    },
+    cycleLoop: () => {
+      onConfigChange({
+        ...normalized,
+        loopMode: cycleLoopMode(normalized.loopMode),
+      });
+    },
+    toggleShuffle: () => {
+      onConfigChange({ ...normalized, shuffle: !normalized.shuffle });
+    },
+    setVolume: (vol) => {
+      onConfigChange({
+        ...normalized,
+        volume: Math.max(0, Math.min(100, Math.round(vol))),
+      });
+    },
+    toggleMute: () => setIsMuted((m) => !m),
+    seekToRatio: () => undefined,
+    moveTrack: (idx, dir) => {
+      const target = dir === 'up' ? idx - 1 : idx + 1;
+      onConfigChange(reorderQueueTrack(normalized, idx, target));
+    },
+    removeTrack: (idx) => {
+      onConfigChange(removeQueueTrack(normalized, idx));
+    },
+    clearQueue: () => {
+      setIsPlaying(false);
+      onConfigChange({ ...normalized, queue: [], currentIndex: 0 });
+    },
+  };
+}
+
+export function YoutubeMusicWidget({
+  instanceId,
+  config,
+  onConfigChange,
+}: WidgetComponentProps<YoutubeMusicQueueConfig>) {
+  const sharedMusic = useOptionalMusicQueue();
+  const fallbackMusic = useStandaloneFallbackController(config, onConfigChange);
+  const music = sharedMusic ?? fallbackMusic;
+
+  const [urlInput, setUrlInput] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
+
+  const {
+    config: queueState,
+    currentTrack,
+    isPlaying,
+    isMuted,
+    isAddingTrack,
+    currentTimeSec,
+    durationSec,
+    playerError,
+    enqueueByUrl,
+    togglePlayPause,
+    playTrackAtIndex,
+    playNext,
+    playPrev,
+    cycleLoop,
+    toggleShuffle,
+    setVolume,
+    toggleMute,
+    moveTrack,
+    removeTrack,
+    clearQueue,
+  } = music;
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setFormError(null);
+    const trimmed = urlInput.trim();
+    if (!trimmed) {
+      setFormError('Vui lòng dán liên kết YouTube.');
+      return;
+    }
+    const result = await enqueueByUrl(trimmed);
+    if (!result.ok) {
+      setFormError(result.error ?? 'Không thể thêm bài vào hàng đợi.');
+      return;
+    }
+    setUrlInput('');
+  };
+
+  const progressPct =
+    durationSec > 0
+      ? Math.min(100, Math.max(0, Math.round((currentTimeSec / durationSec) * 100)))
+      : 0;
+
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-1.5">
+        <label
+          htmlFor={`yt-url-${instanceId}`}
+          className="block text-[11px] font-medium text-[var(--text-secondary)]"
+        >
+          Dán link YouTube (watch, youtu.be, shorts, music)
+        </label>
+        <div className="flex items-center gap-1.5">
+          <input
+            id={`yt-url-${instanceId}`}
+            type="url"
+            value={urlInput}
+            onChange={(event) => {
+              setUrlInput(event.target.value);
+              if (formError) setFormError(null);
+            }}
+            placeholder="https://www.youtube.com/watch?v=..."
+            className="h-8 min-w-0 flex-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--text-primary)]"
+          />
+          <button
+            type="submit"
+            disabled={isAddingTrack || queueState.queue.length >= MAX_MUSIC_QUEUE_TRACKS}
+            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md bg-[var(--accent)] px-2.5 text-xs font-semibold text-[var(--accent-fg)] active:scale-[0.97] disabled:opacity-50"
+          >
+            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+            <span>{isAddingTrack ? 'Đang lấy...' : 'Thêm'}</span>
+          </button>
+        </div>
+        {formError ? (
+          <p role="alert" className="text-[11px] text-red-600 dark:text-red-400">
+            {formError}
+          </p>
+        ) : null}
+        {playerError ? (
+          <p role="alert" className="text-[11px] text-amber-600 dark:text-amber-400">
+            {playerError}
+          </p>
+        ) : null}
+      </form>
+
+      {queueState.queue.length === 0 ? (
+        <div
+          data-testid="yt-music-empty-state"
+          className="flex flex-col items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 px-3 py-4 text-center"
+        >
+          <ListMusic className="h-5 w-5 text-[var(--accent)]" strokeWidth={1.5} aria-hidden="true" />
+          <p className="text-xs font-medium text-[var(--text-primary)]">
+            Hàng đợi nhạc đang trống
+          </p>
+          <p className="text-[11px] text-[var(--text-secondary)]">
+            Dán link YouTube để phát nối tiếp và đồng bộ xuyên suốt cả Focus Mode.
+          </p>
+        </div>
+      ) : (
+        <>
+          {currentTrack ? (
+            <div
+              data-testid="yt-now-playing"
+              className="space-y-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/75 p-2.5"
+            >
+              <div className="flex items-center gap-2.5">
+                {failedThumbIds[currentTrack.id] ? (
+                  <div className="flex h-10 w-14 shrink-0 items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
+                    <Music2 className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.75} />
+                  </div>
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={currentTrack.thumbnailUrl}
+                    alt={currentTrack.title}
+                    onError={() =>
+                      setFailedThumbIds((prev) => ({
+                        ...prev,
+                        [currentTrack.id]: true,
+                      }))
+                    }
+                    className="h-10 w-14 shrink-0 rounded border border-[var(--border-subtle)] object-cover"
+                  />
+                )}
+
+                <div className="min-w-0 flex-1">
+                  <p
+                    title={currentTrack.title}
+                    className="truncate text-xs font-semibold text-[var(--text-primary)]"
+                  >
+                    {currentTrack.title}
+                  </p>
+                  <p className="truncate text-[11px] text-[var(--text-secondary)]">
+                    {currentTrack.authorName}
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="h-1 w-full overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full bg-[var(--accent)] transition-[width] duration-300"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[10px] text-[var(--text-secondary)] tabular-nums">
+                  <span>{formatTrackTime(currentTimeSec)}</span>
+                  <span>
+                    {durationSec > 0 ? formatTrackTime(durationSec) : '--:--'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-pressed={queueState.shuffle}
+                    aria-label="Phát ngẫu nhiên"
+                    onClick={toggleShuffle}
+                    className={`inline-flex h-8 w-8 items-center justify-center rounded-md border text-xs transition-colors active:scale-[0.97] ${
+                      queueState.shuffle
+                        ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <Shuffle className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Bài trước"
+                    onClick={playPrev}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-primary)] active:scale-[0.97]"
+                  >
+                    <SkipBack className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={isPlaying ? 'Tạm dừng nhạc' : 'Phát nhạc'}
+                    onClick={togglePlayPause}
+                    className="inline-flex h-8 w-9 items-center justify-center rounded-md bg-[var(--accent)] text-[var(--accent-fg)] active:scale-[0.97]"
+                  >
+                    {isPlaying ? (
+                      <Pause className="h-4 w-4" strokeWidth={2} />
+                    ) : (
+                      <Play className="h-4 w-4" strokeWidth={2} />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Bài tiếp theo"
+                    onClick={playNext}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-primary)] active:scale-[0.97]"
+                  >
+                    <SkipForward className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={getLoopAriaLabel(queueState.loopMode)}
+                    title={getLoopAriaLabel(queueState.loopMode)}
+                    onClick={cycleLoop}
+                    className={`inline-flex h-8 w-8 items-center justify-center rounded-md border text-xs transition-colors active:scale-[0.97] ${
+                      queueState.loopMode !== 'off'
+                        ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {queueState.loopMode === 'one' ? (
+                      <Repeat1 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    ) : (
+                      <Repeat className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    )}
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-label={isMuted ? 'Bật tiếng' : 'Tắt tiếng'}
+                    onClick={toggleMute}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  >
+                    {isMuted || queueState.volume === 0 ? (
+                      <VolumeX className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    ) : (
+                      <Volume2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    )}
+                  </button>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={isMuted ? 0 : queueState.volume}
+                    aria-label="Âm lượng nhạc"
+                    onChange={(event) => setVolume(Number(event.target.value))}
+                    className="!w-16"
+                  />
+                  <span className="tabular-nums w-7 text-right text-[10px] text-[var(--text-secondary)]">
+                    {isMuted ? 0 : queueState.volume}%
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="tabular-nums text-[11px] font-medium text-[var(--text-secondary)]">
+                Hàng đợi ({queueState.queue.length}/{MAX_MUSIC_QUEUE_TRACKS})
+              </span>
+              <button
+                type="button"
+                onClick={clearQueue}
+                aria-label="Xóa toàn bộ hàng đợi"
+                className="text-[11px] font-medium text-[var(--text-secondary)] hover:text-red-400"
+              >
+                Xóa tất cả
+              </button>
+            </div>
+
+            <div
+              role="list"
+              aria-label="Danh sách nhạc trong hàng đợi"
+              className="max-h-[190px] divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/55"
+            >
+              {queueState.queue.map((track, idx) => {
+                const isActive = idx === queueState.currentIndex;
+                return (
+                  <div
+                    key={track.id}
+                    role="listitem"
+                    className={`flex items-center justify-between gap-1.5 px-2 py-1.5 text-xs ${
+                      isActive ? 'bg-[var(--accent-soft)]' : ''
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => playTrackAtIndex(idx)}
+                      aria-label={`Phát bài ${track.title}`}
+                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                    >
+                      <span className="tabular-nums w-4 shrink-0 text-[10px] text-[var(--text-secondary)]">
+                        {isActive && isPlaying ? '▶' : `${idx + 1}.`}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={`truncate text-[11px] font-medium ${
+                            isActive
+                              ? 'text-[var(--accent)]'
+                              : 'text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {track.title}
+                        </p>
+                        <p className="truncate text-[10px] text-[var(--text-secondary)]">
+                          {track.authorName}
+                        </p>
+                      </div>
+                    </button>
+
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveTrack(idx, 'up')}
+                        aria-label={`Đẩy ${track.title} lên`}
+                        className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                      >
+                        <ArrowUp className="h-3 w-3" strokeWidth={1.75} />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === queueState.queue.length - 1}
+                        onClick={() => moveTrack(idx, 'down')}
+                        aria-label={`Đẩy ${track.title} xuống`}
+                        className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                      >
+                        <ArrowDown className="h-3 w-3" strokeWidth={1.75} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeTrack(idx)}
+                        aria-label={`Xóa ${track.title}`}
+                        className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--text-secondary)] hover:text-red-400"
+                      >
+                        <Trash2 className="h-3 w-3" strokeWidth={1.75} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

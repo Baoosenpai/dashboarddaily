@@ -14,6 +14,10 @@ import {
 } from 'lucide-react';
 import { AccordionWidgetItem } from '@/components/hud/AccordionWidgetItem';
 import { CustomizerTray } from '@/components/hud/CustomizerTray';
+import {
+  FocusOverlay,
+  type FocusOverlayDeepWorkStatus,
+} from '@/components/hud/FocusOverlay';
 import { OnboardingPanel } from '@/components/hud/OnboardingPanel';
 import { PanelBackdrop } from '@/components/hud/PanelBackdrop';
 import { PomodoroBar } from '@/components/hud/PomodoroBar';
@@ -33,6 +37,7 @@ import type {
   CustomFramePlacement,
   DashboardAppearance,
   DashboardDocument,
+  FocusClockStyle,
   HudDensity,
   HudFontPreset,
   HudFrameId,
@@ -154,8 +159,11 @@ export interface CornerHudPanelProps {
   isLoading: boolean;
   notice: DashboardNotice | null;
   telemetry: LiveSummaryTelemetry;
+  focusOverlayPhase?: 'closed' | 'open' | 'closing';
+  deepWorkStatus?: FocusOverlayDeepWorkStatus | null;
   pomodoro: {
     formattedTime: string;
+    secondsLeft?: number;
     durationMinutes: number;
     isRunning: boolean;
     progressRatio: number;
@@ -165,9 +173,12 @@ export interface CornerHudPanelProps {
     onDecrease: () => void;
     onIncrease: () => void;
     onToggleRun: () => void;
+    onToggleFromOverlay?: () => void;
     onStartFocus: () => void;
     onReset: () => void;
   };
+  onExitFocusOverlay?: () => void;
+  onFocusClockStyleChange?: (style: FocusClockStyle) => void;
   onCollapseToPill: () => void;
   onNotify?: (message: string) => void;
   onDismissNotice: () => void;
@@ -215,7 +226,11 @@ export function CornerHudPanel({
   isLoading,
   notice,
   telemetry,
+  focusOverlayPhase = 'closed',
+  deepWorkStatus = null,
   pomodoro,
+  onExitFocusOverlay,
+  onFocusClockStyleChange,
   onCollapseToPill,
   onNotify,
   onDismissNotice,
@@ -472,7 +487,7 @@ export function CornerHudPanel({
               key={`${notice.tone}:${notice.message}`}
               role={notice.tone === 'error' ? 'alert' : 'status'}
               data-testid="hud-toast-banner"
-              className={`hud-toast-enter mx-2.5 mt-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs backdrop-blur-md shadow-[0_8px_22px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.16)] ${
+              className={`hud-toast-enter relative z-30 mx-2.5 mt-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs backdrop-blur-md shadow-[0_8px_22px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.16)] ${
                 notice.tone === 'error'
                   ? 'border-red-500/40 bg-red-950/75 text-red-100'
                   : notice.tone === 'warning'
@@ -645,6 +660,26 @@ export function CornerHudPanel({
             onIncrease={pomodoro.onIncrease}
             onToggleRun={pomodoro.onToggleRun}
             onReset={pomodoro.onReset}
+          />
+
+          {/* Ocean Wave Focus Mode Overlay inside HUD glass container */}
+          <FocusOverlay
+            phase={focusOverlayPhase}
+            clockStyle={appearance.focusClockStyle}
+            formattedTime={pomodoro.formattedTime}
+            secondsLeft={pomodoro.secondsLeft ?? 0}
+            durationMinutes={pomodoro.durationMinutes}
+            isRunning={pomodoro.isRunning}
+            progressRatio={pomodoro.progressRatio}
+            canDecrease={pomodoro.canDecrease}
+            canIncrease={pomodoro.canIncrease}
+            deepWorkStatus={deepWorkStatus}
+            onClockStyleChange={(style) => onFocusClockStyleChange?.(style)}
+            onToggleRun={pomodoro.onToggleFromOverlay ?? pomodoro.onToggleRun}
+            onReset={pomodoro.onReset}
+            onDecrease={pomodoro.onDecrease}
+            onIncrease={pomodoro.onIncrease}
+            onExit={() => onExitFocusOverlay?.()}
           />
         </div>
 

@@ -11,6 +11,7 @@ export type ApiRateLimitBucket =
   | 'stocks'
   | 'pc-price'
   | 'pc-price-health'
+  | 'music-oembed'
   | 'weather';
 
 interface RateLimitRule {
@@ -21,6 +22,7 @@ interface RateLimitRule {
 const RATE_LIMIT_RULES: Record<ApiRateLimitBucket, RateLimitRule> = {
   'pc-price': { limit: 15, windowMs: 60_000 },
   'pc-price-health': { limit: 8, windowMs: 60_000 },
+  'music-oembed': { limit: 30, windowMs: 60_000 },
   gold: { limit: 30, windowMs: 60_000 },
   petrolimex: { limit: 30, windowMs: 60_000 },
   stocks: { limit: 30, windowMs: 60_000 },

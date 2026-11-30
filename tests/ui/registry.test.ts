@@ -16,9 +16,10 @@ describe('WIDGET_REGISTRY', () => {
     'evn-calculator',
     'personal-metrics',
     'pc-price-tracker',
+    'yt-music-queue',
   ];
 
-  it('đăng ký đủ toàn bộ 8 loại widget khớp với WidgetTypeSchema và hiển thị đầy đủ trong catalog kể cả RAM & Linh kiện', () => {
+  it('đăng ký đủ toàn bộ 9 loại widget khớp với WidgetTypeSchema và hiển thị đầy đủ trong catalog kể cả RAM & Linh kiện', () => {
     expect(Object.keys(WIDGET_REGISTRY).sort()).toEqual([...expectedTypes].sort());
     for (const type of WidgetTypeSchema.options) {
       const def = getWidgetDefinition(type);
@@ -62,5 +63,6 @@ describe('WIDGET_REGISTRY', () => {
     expect(validateWidgetConfig('exam-countdown', { exams: 'invalid' })).toBe(false);
     expect(validateWidgetConfig('personal-metrics', { metrics: [{ id: '', name: '' }] })).toBe(false);
     expect(validateWidgetConfig('pc-price-tracker', { items: [{ id: '1', name: 'GPU', url: 'not-a-url' }] })).toBe(false);
+    expect(validateWidgetConfig('yt-music-queue', { queue: [{ id: '1', videoId: 'bad', title: 'Test', thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg' }] })).toBe(false);
   });
 });
