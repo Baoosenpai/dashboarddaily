@@ -598,6 +598,87 @@ describe('Petrolimex, Gold, Stocks, PC Price scrapers, domain helpers, and API r
     expect(staleBody.stale).toBe(true);
   });
 
+  it('prioritizes meta.previousClose then validCloses[length - 2] over 5d chartPreviousClose', () => {
+    // 1. Khi Yahoo range=5d thiếu meta.previousClose nhưng có chuỗi close -> ưu tiên phiên liền trước thay vì chartPreviousClose 5 ngày trước
+    const fiveDaySeriesPayload = {
+      chart: {
+        result: [
+          {
+            meta: {
+              symbol: 'FPT.VN',
+              currency: 'VND',
+              exchangeName: 'HOSE',
+              shortName: 'FPT Corp',
+              regularMarketPrice: 138500,
+              chartPreviousClose: 120000,
+              regularMarketTime: 1764316800,
+            },
+            indicators: {
+              quote: [
+                {
+                  close: [122000, 125000, 130000, 136000, 138500],
+                },
+              ],
+            },
+          },
+        ],
+        error: null,
+      },
+    };
+
+    const parsedFromSeries = parseYahooChartResponse(
+      fiveDaySeriesPayload,
+      'FPT',
+      'FPT.VN',
+    );
+    expect(parsedFromSeries).toMatchObject({
+      price: 138500,
+      previousClose: 136000,
+      change: 2500,
+      changePercent: 1.84,
+    });
+
+    // 2. Khi có meta.previousClose tường minh -> ưu tiên meta.previousClose trước cả series và chartPreviousClose
+    const explicitMetaPrevPayload = {
+      chart: {
+        result: [
+          {
+            meta: {
+              symbol: 'FPT.VN',
+              currency: 'VND',
+              exchangeName: 'HOSE',
+              shortName: 'FPT Corp',
+              regularMarketPrice: 138500,
+              previousClose: 135000,
+              chartPreviousClose: 120000,
+              regularMarketTime: 1764316800,
+            },
+            indicators: {
+              quote: [
+                {
+                  close: [122000, 125000, 130000, 136000, 138500],
+                },
+              ],
+            },
+          },
+        ],
+        error: null,
+      },
+    };
+
+    const parsedFromMeta = parseYahooChartResponse(
+      explicitMetaPrevPayload,
+      'FPT',
+      'FPT.VN',
+    );
+    expect(parsedFromMeta).toMatchObject({
+      price: 138500,
+      previousClose: 135000,
+      change: 3500,
+      changePercent: 2.59,
+    });
+  });
+
   it('extracts PC price via shop adapter, JSON-LD, and meta tags', () => {
     const adapterHtml = `
       <html><body>

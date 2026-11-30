@@ -64,6 +64,13 @@ describe('useWidgetQuery smart visibility-aware auto-refresh', () => {
     });
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      '/api/gold',
+      expect.objectContaining({
+        method: 'GET',
+        cache: 'no-store',
+      }),
+    );
     expect(result.current.data).toEqual({ tick: 1 });
     expect(result.current.isLoading).toBe(false);
     expect(result.current.isRefreshing).toBe(false);
@@ -74,6 +81,13 @@ describe('useWidgetQuery smart visibility-aware auto-refresh', () => {
     });
 
     expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      '/api/gold',
+      expect.objectContaining({
+        method: 'GET',
+        cache: 'no-store',
+      }),
+    );
     expect(result.current.data).toEqual({ tick: 2 });
     expect(result.current.isLoading).toBe(false);
     expect(result.current.isRefreshing).toBe(false);

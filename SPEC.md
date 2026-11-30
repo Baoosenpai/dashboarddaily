@@ -743,7 +743,7 @@ export interface ImportValidationResult {
 
 - **D1 (Schemas, Appearance & Edge CDN Cache):**
   - Mở rộng `DashboardAppearanceSchema` tương thích ngược hoàn toàn (`frameId`, `customFrameDataUrl`, `customFramePlacement`, `ambientEffect`, `batterySaver`, `wallpaperScrim`, `headerGreeting`, `showHeaderGreeting`, `fontPreset`, `density`, `accentColor` mở rộng `#rrggbb` + `glassBlur` mặc định `18px`).
-  - Thêm header `Cache-Control: public, s-maxage=..., stale-while-revalidate=...` khi không có `?refresh=1` trên `/api/weather` (`900`), `/api/gold` (`900`), `/api/stocks` (`600`), `/api/petrolimex` (`7200`) và `no-store` khi có `?refresh=1` hoặc fallback lỗi.
+  - Thêm header `Cache-Control: public, max-age=0, s-maxage=..., stale-while-revalidate=...` khi không có `?refresh=1` trên `/api/weather` (`900`), `/api/gold` (`900`), `/api/stocks` (`600`), `/api/petrolimex` (`7200`) và `no-store` khi có `?refresh=1` hoặc fallback lỗi; client `useWidgetQuery` truyền `cache: 'no-store'` tránh giữ cache trình duyệt.
 - **D2 (6 Mẫu Khung + Custom PNG/WebP Frame & Hiệu ứng bên trong):**
   - Vỏ ngoài `CornerHudPanel` dùng `overflow-visible`, lớp nền kính bên trong dùng `overflow-hidden rounded-2xl`.
   - `src/components/hud/frames/`: 3 khung mèo ảnh cắt `public/frames/cat-{bsh,tabby,duo}-top.png` (SVG fallback khi `onError`) + 3 khung SVG `silver-rose`, `cyber-hud`, `sakura-dusk` + `custom` PNG/WebP (12-byte magic bytes, resize Canvas `<= 460px`).

@@ -203,7 +203,7 @@ export function cdnCacheHeaders(
   }
   const swr = sMaxAgeSeconds * 2;
   return {
-    'Cache-Control': `public, s-maxage=${sMaxAgeSeconds}, stale-while-revalidate=${swr}`,
+    'Cache-Control': `public, max-age=0, s-maxage=${sMaxAgeSeconds}, stale-while-revalidate=${swr}`,
   };
 }
 

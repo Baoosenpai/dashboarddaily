@@ -155,6 +155,7 @@ export function useWidgetQuery<T>({
 
       const promise = fetch(targetUrl, {
         method: 'GET',
+        cache: 'no-store',
         headers: { Accept: 'application/json' },
       })
         .then(async (response) => {

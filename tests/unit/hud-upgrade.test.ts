@@ -125,26 +125,26 @@ describe('DashboardAppearance backward-compatibility & API CDN Cache-Control', (
       new NextRequest('http://localhost/api/weather?lat=21.03&lon=105.85&days=3'),
     );
     expect(wRes.headers.get('cache-control')).toBe(
-      'public, s-maxage=900, stale-while-revalidate=1800',
+      'public, max-age=0, s-maxage=900, stale-while-revalidate=1800',
     );
 
     const gRes = await getGold(new NextRequest('http://localhost/api/gold'));
     expect(gRes.headers.get('cache-control')).toBe(
-      'public, s-maxage=900, stale-while-revalidate=1800',
+      'public, max-age=0, s-maxage=900, stale-while-revalidate=1800',
     );
 
     const sRes = await getStocks(
       new NextRequest('http://localhost/api/stocks?symbols=FPT'),
     );
     expect(sRes.headers.get('cache-control')).toBe(
-      'public, s-maxage=600, stale-while-revalidate=1200',
+      'public, max-age=0, s-maxage=600, stale-while-revalidate=1200',
     );
 
     const pRes = await getPetrolimex(
       new NextRequest('http://localhost/api/petrolimex'),
     );
     expect(pRes.headers.get('cache-control')).toBe(
-      'public, s-maxage=7200, stale-while-revalidate=14400',
+      'public, max-age=0, s-maxage=7200, stale-while-revalidate=14400',
     );
 
     // ?refresh=1 must return no-store for CDN bypass protection
