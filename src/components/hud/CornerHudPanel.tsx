@@ -25,6 +25,7 @@ import {
   type LiveSummaryTelemetry,
 } from '@/lib/hud/summaries';
 import { getWidgetDefinition } from '@/lib/registry/widget-registry';
+import type { HudFocusSyncBridge } from '@/lib/registry/types';
 import type {
   AmbientEffectId,
   AppearanceAccentColor,
@@ -81,6 +82,8 @@ interface MemoizedWidgetRowProps {
   summaryText: string;
   isExpanded: boolean;
   density: HudDensity;
+  focusSync?: HudFocusSyncBridge;
+  onNotify?: (message: string) => void;
   onToggleExpand: (instanceId: string) => void;
   onHideWidget: (instanceId: string) => void;
   onResetConfig: (instanceId: string) => void;
@@ -92,6 +95,8 @@ const MemoizedWidgetRow = memo(function MemoizedWidgetRow({
   summaryText,
   isExpanded,
   density,
+  focusSync,
+  onNotify,
   onToggleExpand,
   onHideWidget,
   onResetConfig,
@@ -132,6 +137,8 @@ const MemoizedWidgetRow = memo(function MemoizedWidgetRow({
         config={resolvedConfig}
         isExpanded={isExpanded}
         onConfigChange={handleWidgetConfigChange}
+        focusSync={focusSync}
+        onNotify={onNotify}
       />
     </AccordionWidgetItem>
   );
@@ -158,9 +165,11 @@ export interface CornerHudPanelProps {
     onDecrease: () => void;
     onIncrease: () => void;
     onToggleRun: () => void;
+    onStartFocus: () => void;
     onReset: () => void;
   };
   onCollapseToPill: () => void;
+  onNotify?: (message: string) => void;
   onDismissNotice: () => void;
   onUndoLastAction: () => void;
   onConfigChange: (instanceId: string, nextConfig: unknown) => void;
@@ -208,6 +217,7 @@ export function CornerHudPanel({
   telemetry,
   pomodoro,
   onCollapseToPill,
+  onNotify,
   onDismissNotice,
   onUndoLastAction,
   onConfigChange,
@@ -306,6 +316,23 @@ export function CornerHudPanel({
     appearance.frameId === 'cat-duo';
   const isCatFrameEmbed = isEmbed && isCatFrame;
 
+  const needsTextShadow = hasCustomWallpaper || appearance.glassAlpha < 0.55;
+
+  const personalMetricsFocusSync = useMemo<HudFocusSyncBridge>(
+    () => ({
+      isRunning: pomodoro.isRunning,
+      formattedTime: pomodoro.formattedTime,
+      durationMinutes: pomodoro.durationMinutes,
+      startFocus: pomodoro.onStartFocus,
+    }),
+    [
+      pomodoro.isRunning,
+      pomodoro.formattedTime,
+      pomodoro.durationMinutes,
+      pomodoro.onStartFocus,
+    ],
+  );
+
   return (
     <aside
       id="corner-hud-panel"
@@ -342,6 +369,12 @@ export function CornerHudPanel({
 
         <div
           data-testid="corner-hud-surface"
+          data-text-shadow={needsTextShadow ? 'true' : 'false'}
+          style={
+            needsTextShadow
+              ? { textShadow: '0 1px 3px rgba(0, 0, 0, 0.78)' }
+              : undefined
+          }
           className={`glass-panel-surface relative z-10 flex min-h-0 flex-1 flex-col ${
             isEmbed ? 'rounded-none border-0 shadow-none' : 'rounded-2xl'
           } ${isCatFrameEmbed ? 'pt-[64px]' : ''}`}
@@ -566,6 +599,7 @@ export function CornerHudPanel({
                 {visibleWidgets.map((instance) => {
                   const isDimmedInFocus =
                     pomodoro.isRunning && DISTRACTION_WIDGET_TYPES.has(instance.type);
+                  const isPersonalMetrics = instance.type === 'personal-metrics';
                   return (
                     <div
                       key={instance.instanceId}
@@ -582,6 +616,10 @@ export function CornerHudPanel({
                         summaryText={getWidgetSummaryText(instance, telemetry)}
                         isExpanded={Boolean(expandedMap[instance.instanceId])}
                         density={appearance.density}
+                        focusSync={
+                          isPersonalMetrics ? personalMetricsFocusSync : undefined
+                        }
+                        onNotify={isPersonalMetrics ? onNotify : undefined}
                         onToggleExpand={handleToggleItem}
                         onHideWidget={onHideWidget}
                         onResetConfig={onResetWidgetConfig}

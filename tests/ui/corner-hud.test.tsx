@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccordionWidgetItem } from '@/components/hud/AccordionWidgetItem';
 import { CornerHudRoot } from '@/components/hud/CornerHudRoot';
 import { ExportImportModal } from '@/components/layout/ExportImportModal';
+import { PcPriceTrackerWidget } from '@/widgets/pc-price-tracker/PcPriceTrackerWidget';
 import { clearWidgetQueryClientCache } from '@/hooks/useWidgetQuery';
 import { createDashboardFromTemplate } from '@/lib/domain/templates';
 import { DASHBOARD_STORAGE_KEY } from '@/lib/storage/local-storage-adapter';
@@ -301,8 +302,10 @@ describe('Glassy Corner HUD (432px)', () => {
     expect(defaultWeatherCheckbox).toBeDisabled();
     expect(screen.getByTestId('pomodoro-bar')).toBeInTheDocument();
 
-    // Tạm ẩn widget Linh kiện PC khỏi Onboarding
-    expect(screen.queryByText(/Linh kiện PC/i)).not.toBeInTheDocument();
+    // Widget RAM & Linh kiện (pc-price-tracker) đã có mặt lại trên màn hình Onboarding
+    const pcCheckbox = screen.getByRole('checkbox', { name: 'RAM & Linh kiện' });
+    expect(pcCheckbox).toBeInTheDocument();
+    expect(pcCheckbox).not.toBeChecked();
 
     // Tích chọn thêm Đếm ngược lịch thi và hoàn tất Onboarding
     fireEvent.click(screen.getByRole('checkbox', { name: 'Đếm ngược lịch thi' }));
@@ -345,16 +348,21 @@ describe('Glassy Corner HUD (432px)', () => {
       expect(screen.getByText('8,42 tr/chỉ')).toBeInTheDocument();
     });
 
-    // Bung widget Giá xăng dầu -> xem đơn vị đ/lít
-    fireEvent.click(screen.getByRole('button', { name: /Giá xăng dầu/i }));
+    // Bung widget Xăng dầu -> xem đơn vị đ/lít
+    fireEvent.click(screen.getByRole('button', { name: /Xăng dầu/i }));
     await waitFor(() => {
       expect(
         screen.getByTestId('accordion-body-w-petrolimex-1'),
       ).toHaveTextContent('21.050 đ/lít');
     });
 
-    // Bung widget Mã chứng khoán -> đang đủ 3/3 mã, preset thứ 4 (HPG) bị khóa không cho thêm quá 3
-    fireEvent.click(screen.getByRole('button', { name: /Mã chứng khoán/i }));
+    // Bung widget Chứng khoán -> Hick's Law ẩn danh sách chọn nhanh khi đủ 3/3 mã, chỉ hiện nút "Đổi mã (3/3)"
+    fireEvent.click(screen.getByRole('button', { name: /Chứng khoán/i }));
+    expect(screen.queryByRole('button', { name: 'HPG' })).not.toBeInTheDocument();
+    const togglePickerBtn = screen.getByRole('button', { name: 'Đổi mã (3/3)' });
+    expect(togglePickerBtn).toBeInTheDocument();
+
+    fireEvent.click(togglePickerBtn);
     await waitFor(() => {
       expect(screen.getByText('3/3 mã')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'HPG' })).toBeDisabled();
@@ -514,7 +522,7 @@ describe('Glassy Corner HUD (432px)', () => {
     // Bấm thẻ EVN để bung nội dung đầy đủ (CSS Grid 0fr -> 1fr + highlight thẻ đang mở)
     const evnCard = screen.getByTestId('accordion-widget-w-evn-1');
     const evnBody = screen.getByTestId('accordion-body-w-evn-1');
-    const evnToggle = screen.getByRole('button', { name: /Tiền điện EVN 5 bậc/i });
+    const evnToggle = screen.getByRole('button', { name: /Tiền điện EVN/i });
     expect(evnToggle).toHaveAttribute('aria-expanded', 'false');
     expect(evnBody).toHaveClass('grid-rows-[0fr]');
     expect(evnBody).toHaveAttribute('aria-hidden', 'true');
@@ -641,9 +649,37 @@ describe('Glassy Corner HUD (432px)', () => {
     });
 
     const rootMain = screen.getByRole('main', { name: 'VN Corner HUD' });
-    expect(rootMain.style.getPropertyValue('--glass-alpha')).toBe('0.72');
-    expect(rootMain.style.getPropertyValue('--glass-blur')).toBe('18px');
+    expect(rootMain.style.getPropertyValue('--glass-alpha')).toBe('0.45');
+    expect(rootMain.style.getPropertyValue('--glass-blur')).toBe('8px');
+    expect(rootMain.style.getPropertyValue('--wallpaper-scrim')).toBe('0.2');
     expect(rootMain.style.getPropertyValue('--accent')).toBe('#38bdf8');
+
+    // glassAlpha mặc định 0.45 (< 0.55) -> bật text-shadow sắc nét
+    const surface = screen.getByTestId('corner-hud-surface');
+    expect(surface).toHaveAttribute('data-text-shadow', 'true');
+    expect(surface.style.textShadow).toContain('0px 1px 3px');
+    expect(surface.style.textShadow).toContain('rgba(0, 0, 0, 0.78)');
+
+    // Mở Tùy biến kiểm tra 3 thanh trượt kéo về tối thiểu 0% / 0px
+    fireEvent.click(screen.getByRole('button', { name: /Tùy biến/i }));
+    const alphaSlider = screen.getByLabelText('Đặc kính');
+    const blurSlider = screen.getByLabelText('Độ mờ Blur');
+    const scrimSlider = screen.getByLabelText('Phủ tối');
+    expect(alphaSlider).toHaveAttribute('min', '0');
+    expect(blurSlider).toHaveAttribute('min', '0');
+    expect(scrimSlider).toHaveAttribute('min', '0');
+
+    // Khi tăng Đặc kính lên 80% và chưa dùng ảnh nền riêng -> tắt text-shadow
+    fireEvent.change(alphaSlider, { target: { value: '80' } });
+    expect(surface).toHaveAttribute('data-text-shadow', 'false');
+
+    fireEvent.change(alphaSlider, { target: { value: '0' } });
+    fireEvent.change(blurSlider, { target: { value: '0' } });
+    fireEvent.change(scrimSlider, { target: { value: '0' } });
+    expect(surface).toHaveAttribute('data-text-shadow', 'true');
+    expect(rootMain.style.getPropertyValue('--glass-alpha')).toBe('0');
+    expect(rootMain.style.getPropertyValue('--glass-blur')).toBe('0px');
+    expect(rootMain.style.getPropertyValue('--wallpaper-scrim')).toBe('0');
 
     // Chọn ảnh nền -> mở hộp Cắt & Căn nền mini -> nén thành WebP < 150 KB để lưu bền vững
     const compressedWebp = `data:image/webp;base64,${'A'.repeat(2400)}`;
@@ -674,7 +710,6 @@ describe('Glassy Corner HUD (432px)', () => {
       compressedWebp,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Tùy biến/i }));
     const fileInput = screen.getByLabelText('Tải ảnh nền riêng');
     const pngHeaderBytes = Uint8Array.from([
       0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
@@ -784,5 +819,34 @@ describe('Glassy Corner HUD (432px)', () => {
 
     URL.createObjectURL = origCreateObjectUrl;
     URL.revokeObjectURL = origRevokeObjectUrl;
+  });
+
+  it('hỗ trợ Quick Presets trong PcPriceTrackerWidget để bấm là theo dõi ngay', () => {
+    const onConfigChange = vi.fn();
+    render(
+      <PcPriceTrackerWidget
+        instanceId="pc-presets-1"
+        config={{ items: [] }}
+        onConfigChange={onConfigChange}
+      />,
+    );
+
+    expect(screen.getByTestId('pc-price-empty-state')).toBeInTheDocument();
+    const ramPresetBtn = screen.getByRole('button', {
+      name: /RAM DDR5 16GB 5600MHz/i,
+    });
+    expect(
+      screen.getByRole('button', { name: /SSD NVMe Gen4 1TB/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /RTX 4060 \/ 5060/i }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(ramPresetBtn);
+    expect(onConfigChange).toHaveBeenCalledTimes(1);
+    const saved = onConfigChange.mock.calls[0]?.[0];
+    expect(saved.items).toHaveLength(1);
+    expect(saved.items[0]?.name).toBe('RAM DDR5 16GB 5600MHz');
+    expect(saved.items[0]?.targetPrice).toBe(1_450_000);
   });
 });

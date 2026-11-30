@@ -41,8 +41,8 @@ describe('DashboardAppearance backward-compatibility & API CDN Cache-Control', (
     });
     expect(legacyParsed.success).toBe(true);
     if (legacyParsed.success) {
-      expect(legacyParsed.data.glassBlur).toBe(18);
-      expect(legacyParsed.data.wallpaperScrim).toBe(0.42);
+      expect(legacyParsed.data.glassBlur).toBe(8);
+      expect(legacyParsed.data.wallpaperScrim).toBe(0.2);
       expect(legacyParsed.data.frameId).toBe('none');
       expect(legacyParsed.data.ambientEffect).toBe('none');
       expect(legacyParsed.data.batterySaver).toBe(false);
@@ -50,6 +50,18 @@ describe('DashboardAppearance backward-compatibility & API CDN Cache-Control', (
       expect(legacyParsed.data.density).toBe('comfortable');
       expect(legacyParsed.data.headerGreeting).toBe('');
       expect(legacyParsed.data.showHeaderGreeting).toBe(true);
+    }
+
+    const minZeroParsed = DashboardAppearanceSchema.safeParse({
+      glassAlpha: 0,
+      glassBlur: 0,
+      wallpaperScrim: 0,
+    });
+    expect(minZeroParsed.success).toBe(true);
+    if (minZeroParsed.success) {
+      expect(minZeroParsed.data.glassAlpha).toBe(0);
+      expect(minZeroParsed.data.glassBlur).toBe(0);
+      expect(minZeroParsed.data.wallpaperScrim).toBe(0);
     }
 
     const legacyDocParsed = DashboardDocumentSchema.safeParse({
@@ -63,7 +75,9 @@ describe('DashboardAppearance backward-compatibility & API CDN Cache-Control', (
     expect(legacyDocParsed.success).toBe(true);
     if (legacyDocParsed.success) {
       const resolved = resolveDashboardAppearance(legacyDocParsed.data);
-      expect(resolved.glassBlur).toBe(18);
+      expect(resolved.glassAlpha).toBe(0.45);
+      expect(resolved.glassBlur).toBe(8);
+      expect(resolved.wallpaperScrim).toBe(0.2);
       expect(resolved.frameId).toBe('none');
     }
 

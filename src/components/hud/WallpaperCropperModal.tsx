@@ -201,7 +201,7 @@ function WallpaperCropperBody({
             <input
               id="crop-scrim"
               type="range"
-              min={20}
+              min={0}
               max={80}
               step={1}
               value={Math.round(scrim * 100)}

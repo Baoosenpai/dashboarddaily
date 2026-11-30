@@ -18,7 +18,7 @@ describe('WIDGET_REGISTRY', () => {
     'pc-price-tracker',
   ];
 
-  it('đăng ký đủ toàn bộ 8 loại widget khớp với WidgetTypeSchema và tạm ẩn pc-price-tracker khỏi catalog', () => {
+  it('đăng ký đủ toàn bộ 8 loại widget khớp với WidgetTypeSchema và hiển thị đầy đủ trong catalog kể cả RAM & Linh kiện', () => {
     expect(Object.keys(WIDGET_REGISTRY).sort()).toEqual([...expectedTypes].sort());
     for (const type of WidgetTypeSchema.options) {
       const def = getWidgetDefinition(type);
@@ -29,7 +29,11 @@ describe('WIDGET_REGISTRY', () => {
       expect(def.defaultSize.w).toBeGreaterThanOrEqual(def.minSize.w);
       expect(def.defaultSize.h).toBeGreaterThanOrEqual(def.minSize.h);
     }
-    expect(getWidgetDefinition('pc-price-tracker').hiddenFromCatalog).toBe(true);
+    expect(getWidgetDefinition('pc-price-tracker').hiddenFromCatalog).toBeUndefined();
+    expect(getWidgetDefinition('pc-price-tracker').title).toBe('RAM & Linh kiện');
+    expect(getWidgetDefinition('stock-watchlist').title).toBe('Chứng khoán');
+    expect(getWidgetDefinition('petrolimex').title).toBe('Xăng dầu');
+    expect(getWidgetDefinition('evn-calculator').title).toBe('Tiền điện EVN');
     expect(getWidgetDefinition('gold-price').hiddenFromCatalog).toBeUndefined();
     expect(getWidgetDefinition('stock-watchlist').hiddenFromCatalog).toBeUndefined();
   });

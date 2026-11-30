@@ -89,6 +89,36 @@ export function findDeepWorkMetricIndex(
   });
 }
 
+export function formatRemainingGoalText(
+  item: Pick<PersonalMetricItem, 'id' | 'name' | 'value' | 'target' | 'unit'>,
+): string | null {
+  if (item.target === undefined || !Number.isFinite(item.target) || item.target <= 0) {
+    return null;
+  }
+  const remaining = Math.max(0, item.target - item.value);
+  if (remaining <= 0) {
+    return null;
+  }
+
+  if (isWaterMetric(item)) {
+    return `Còn thiếu ${Math.max(1, Math.round(remaining))} ml`;
+  }
+
+  const token = getPrimaryUnitToken(item.unit);
+  if (HOUR_UNITS.has(token)) {
+    const minsLeft = Math.max(1, Math.round(remaining * 60));
+    return `Còn thiếu ${minsLeft} phút nữa để đủ mục tiêu hôm nay`;
+  }
+  if (MINUTE_UNITS.has(token)) {
+    const minsLeft = Math.max(1, Math.round(remaining));
+    return `Còn thiếu ${minsLeft} phút nữa để đủ mục tiêu hôm nay`;
+  }
+
+  const formattedRemaining = Number(remaining.toFixed(2));
+  const unitPart = item.unit.trim() ? ` ${item.unit.trim()}` : '';
+  return `Còn thiếu ${formattedRemaining}${unitPart} nữa để đủ mục tiêu hôm nay`;
+}
+
 export function applyPomodoroFocusToMetrics(
   metrics: readonly PersonalMetricItem[],
   durationMinutes: number,

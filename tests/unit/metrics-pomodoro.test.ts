@@ -3,6 +3,7 @@ import {
   applyPomodoroFocusToMetrics,
   applyWaterCupVolume,
   computeFocusDeltaForUnit,
+  formatRemainingGoalText,
   getTodayVnDate,
   isWaterMetric,
 } from '@/lib/domain/metrics';
@@ -131,5 +132,47 @@ describe('Pomodoro Focus -> Deep Work & Water Cup domain helpers', () => {
     expect(updated.cupVolumeMl).toBe(350);
     expect(updated.step).toBe(350);
     expect(updated.target).toBe(2000);
+  });
+
+  it('tính chính xác thông báo mục tiêu còn thiếu theo phút/ml và trả về null khi đã đủ >= 100%', () => {
+    expect(
+      formatRemainingGoalText({
+        id: 'water-ml',
+        name: 'Uống nước',
+        value: 1500,
+        target: 2000,
+        unit: 'ml',
+      }),
+    ).toBe('Còn thiếu 500 ml');
+
+    expect(
+      formatRemainingGoalText({
+        id: 'deep-work',
+        name: 'Deep Work',
+        value: 1.5,
+        target: 3,
+        unit: 'tiếng',
+      }),
+    ).toBe('Còn thiếu 90 phút nữa để đủ mục tiêu hôm nay');
+
+    expect(
+      formatRemainingGoalText({
+        id: 'study-min',
+        name: 'Tự học',
+        value: 45,
+        target: 90,
+        unit: 'phút',
+      }),
+    ).toBe('Còn thiếu 45 phút nữa để đủ mục tiêu hôm nay');
+
+    expect(
+      formatRemainingGoalText({
+        id: 'deep-work',
+        name: 'Deep Work',
+        value: 3,
+        target: 3,
+        unit: 'giờ',
+      }),
+    ).toBeNull();
   });
 });

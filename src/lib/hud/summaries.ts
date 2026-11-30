@@ -1,5 +1,6 @@
 import { calculateEvn5Tier } from '@/lib/domain/evn';
 import { computeExamCountdown, VN_EXAM_PRESETS } from '@/lib/domain/exam';
+import { findDeepWorkMetricIndex } from '@/lib/domain/metrics';
 import type {
   GoldPayload,
   PetrolimexPayload,
@@ -25,6 +26,10 @@ export interface LiveSummaryTelemetry {
   petrolimex: PetrolimexPayload | null;
   gold?: GoldPayload | null;
   stocks?: StocksPayload | null;
+  pomodoro?: {
+    isRunning: boolean;
+    formattedTime: string;
+  };
   nowMs: number | null;
 }
 
@@ -224,7 +229,22 @@ export function getWidgetSummaryText(
 
     case 'personal-metrics': {
       const parsed = PersonalMetricsConfigSchema.safeParse(instance.config);
-      const first = parsed.success ? parsed.data.metrics[0] : undefined;
+      const metrics = parsed.success ? parsed.data.metrics : [];
+
+      if (telemetry.pomodoro?.isRunning) {
+        const deepIdx = findDeepWorkMetricIndex(metrics);
+        const targetMetric = deepIdx !== -1 ? metrics[deepIdx] : metrics[0];
+        if (!targetMetric) {
+          return `Đang học · ${telemetry.pomodoro.formattedTime}`;
+        }
+        const unitSuffix = targetMetric.unit ? ` ${targetMetric.unit}` : '';
+        if (targetMetric.target !== undefined) {
+          return `${telemetry.pomodoro.formattedTime} · ${targetMetric.value}/${targetMetric.target}${unitSuffix}`;
+        }
+        return `${telemetry.pomodoro.formattedTime} · ${targetMetric.value}${unitSuffix}`;
+      }
+
+      const first = metrics[0];
       if (!first) return 'Chưa có chỉ số';
       const unitSuffix = first.unit ? ` ${first.unit}` : '';
       if (first.target !== undefined) {

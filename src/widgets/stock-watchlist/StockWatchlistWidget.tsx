@@ -53,6 +53,7 @@ export function StockWatchlistWidget({
 
   const [symbolInput, setSymbolInput] = useState('');
   const [inputError, setInputError] = useState<string | null>(null);
+  const [showChangeControls, setShowChangeControls] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const normalizedSymbols = useMemo(
@@ -211,7 +212,7 @@ export function StockWatchlistWidget({
                   </p>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2.5">
                   {quote ? (
                     <div className="text-right">
                       <div className="tabular-nums text-xs font-semibold text-[var(--text-primary)]">
@@ -237,7 +238,7 @@ export function StockWatchlistWidget({
                         ? 'Cần giữ tối thiểu 1 mã'
                         : `Bỏ mã ${sym}`
                     }
-                    className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--text-secondary)] transition-colors disabled:opacity-30 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-red-400"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors disabled:opacity-30 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-red-400"
                   >
                     <X className="h-3.5 w-3.5" strokeWidth={1.5} />
                   </button>
@@ -263,74 +264,101 @@ export function StockWatchlistWidget({
         </div>
       ) : null}
 
-      {/* Preset Chips & Add Symbol Form */}
-      <div className="space-y-2 border-t border-[var(--border-subtle)] pt-2.5">
-        <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
-          <span>Chọn nhanh (tối đa {MAX_SYMBOLS} mã)</span>
-          <span className="tabular-nums font-medium">
-            {normalizedSymbols.length}/{MAX_SYMBOLS} mã
+      {/* Preset Chips & Add Symbol Form (Hick's Law: collapse overload when 3/3 selected) */}
+      {atLimit && !showChangeControls ? (
+        <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-2">
+          <span className="text-[11px] text-[var(--text-secondary)]">
+            Đang theo dõi đủ {MAX_SYMBOLS}/{MAX_SYMBOLS} mã
           </span>
-        </div>
-
-        <div className="flex flex-wrap gap-1.5">
-          {STOCK_PRESETS.map((preset) => {
-            const active = normalizedSymbols.includes(preset);
-            const disabled = !active && atLimit;
-            return (
-              <button
-                key={preset}
-                type="button"
-                disabled={disabled}
-                onClick={() => togglePreset(preset)}
-                className={`rounded border px-2 py-0.5 text-[11px] font-medium transition-colors disabled:opacity-40 ${
-                  active
-                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
-                    : 'border-white/12 bg-white/[0.04] text-[var(--text-secondary)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {preset}
-              </button>
-            );
-          })}
-        </div>
-
-        <form onSubmit={handleSubmit} className="flex items-center gap-1.5">
-          <label htmlFor="stock-symbol-input" className="sr-only">
-            Thêm mã chứng khoán
-          </label>
-          <input
-            ref={inputRef}
-            id="stock-symbol-input"
-            type="text"
-            value={symbolInput}
-            onChange={(event) => {
-              setSymbolInput(event.target.value.toUpperCase());
-              if (inputError) setInputError(null);
-            }}
-            placeholder={
-              atLimit
-                ? 'Đã đủ 3 mã (xóa bớt để thêm)'
-                : 'VD: ^VNINDEX, FPT, AAPL, NVDA...'
-            }
-            disabled={atLimit}
-            className="min-w-0 flex-1 rounded-md border border-white/12 bg-black/30 px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] disabled:opacity-50"
-          />
           <button
-            type="submit"
-            disabled={atLimit || symbolInput.trim() === ''}
-            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-[var(--accent)] px-2.5 text-xs font-semibold text-[var(--accent-fg)] transition-transform active:scale-[0.97] disabled:opacity-40"
+            type="button"
+            data-testid="stock-toggle-picker-btn"
+            onClick={() => setShowChangeControls(true)}
+            className="inline-flex min-h-[30px] items-center rounded-md border border-[var(--border-subtle)] bg-white/[0.04] px-2.5 text-[11px] font-medium text-[var(--text-primary)] transition-colors [@media(hover:hover)_and_(pointer:fine)]:hover:border-[var(--accent-border)]"
           >
-            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-            <span>Thêm</span>
+            Đổi mã ({normalizedSymbols.length}/{MAX_SYMBOLS})
           </button>
-        </form>
+        </div>
+      ) : (
+        <div className="space-y-2 border-t border-[var(--border-subtle)] pt-2.5">
+          <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
+            <span>Chọn nhanh (tối đa {MAX_SYMBOLS} mã)</span>
+            <div className="flex items-center gap-2">
+              <span className="tabular-nums font-medium">
+                {normalizedSymbols.length}/{MAX_SYMBOLS} mã
+              </span>
+              {atLimit ? (
+                <button
+                  type="button"
+                  onClick={() => setShowChangeControls(false)}
+                  className="text-[11px] font-medium text-[var(--accent)] hover:underline"
+                >
+                  Thu gọn
+                </button>
+              ) : null}
+            </div>
+          </div>
 
-        {inputError ? (
-          <p role="alert" className="text-[11px] text-red-400">
-            {inputError}
-          </p>
-        ) : null}
-      </div>
+          <div className="flex flex-wrap gap-1.5">
+            {STOCK_PRESETS.map((preset) => {
+              const active = normalizedSymbols.includes(preset);
+              const disabled = !active && atLimit;
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => togglePreset(preset)}
+                  className={`min-h-[30px] rounded border px-2 py-0.5 text-[11px] font-medium transition-colors disabled:opacity-40 ${
+                    active
+                      ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                      : 'border-white/12 bg-white/[0.04] text-[var(--text-secondary)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {preset}
+                </button>
+              );
+            })}
+          </div>
+
+          <form onSubmit={handleSubmit} className="flex items-center gap-1.5">
+            <label htmlFor="stock-symbol-input" className="sr-only">
+              Thêm mã chứng khoán
+            </label>
+            <input
+              ref={inputRef}
+              id="stock-symbol-input"
+              type="text"
+              value={symbolInput}
+              onChange={(event) => {
+                setSymbolInput(event.target.value.toUpperCase());
+                if (inputError) setInputError(null);
+              }}
+              placeholder={
+                atLimit
+                  ? 'Đã đủ 3 mã (xóa bớt để thêm)'
+                  : 'VD: ^VNINDEX, FPT, AAPL, NVDA...'
+              }
+              disabled={atLimit}
+              className="min-w-0 flex-1 rounded-md border border-white/12 bg-black/30 px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] disabled:opacity-50"
+            />
+            <button
+              type="submit"
+              disabled={atLimit || symbolInput.trim() === ''}
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md bg-[var(--accent)] px-2.5 text-xs font-semibold text-[var(--accent-fg)] transition-transform active:scale-[0.97] disabled:opacity-40"
+            >
+              <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+              <span>Thêm</span>
+            </button>
+          </form>
+
+          {inputError ? (
+            <p role="alert" className="text-[11px] text-red-400">
+              {inputError}
+            </p>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }

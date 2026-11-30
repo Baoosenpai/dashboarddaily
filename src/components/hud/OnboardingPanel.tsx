@@ -11,7 +11,7 @@ export interface OnboardingPanelProps {
 }
 
 interface OnboardingOption {
-  type: Exclude<WidgetType, 'weather' | 'pc-price-tracker'>;
+  type: Exclude<WidgetType, 'weather'>;
   title: string;
   subtitle: string;
   iconName: WidgetIconName;
@@ -28,14 +28,14 @@ const ONBOARDING_OPTIONS: readonly OnboardingOption[] = [
   },
   {
     type: 'petrolimex',
-    title: 'Giá xăng dầu',
+    title: 'Xăng dầu',
     subtitle: 'Xăng E10 RON 95, E5 RON 92 & Dầu DO Vùng 1/2',
     iconName: 'Fuel',
     defaultSelected: true,
   },
   {
     type: 'stock-watchlist',
-    title: 'Mã chứng khoán',
+    title: 'Chứng khoán',
     subtitle: 'Theo dõi tối đa 3 mã (^VNINDEX, FPT, VCB, AAPL...)',
     iconName: 'TrendingUp',
     defaultSelected: true,
@@ -59,6 +59,13 @@ const ONBOARDING_OPTIONS: readonly OnboardingOption[] = [
     title: 'Chỉ số cá nhân',
     subtitle: 'Ghi nhận thói quen, mục tiêu hằng ngày với +/- nhanh',
     iconName: 'Activity',
+    defaultSelected: false,
+  },
+  {
+    type: 'pc-price-tracker',
+    title: 'RAM & Linh kiện',
+    subtitle: 'Theo dõi RAM DDR5, SSD, GPU từ các shop VN theo giá mục tiêu',
+    iconName: 'Cpu',
     defaultSelected: false,
   },
 ];

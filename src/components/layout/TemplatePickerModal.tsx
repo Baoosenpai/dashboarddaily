@@ -16,14 +16,14 @@ const TEMPLATE_WIDGET_LABELS: Record<TemplateId, string[]> = {
     'Thời tiết',
     'Đếm ngược lịch thi',
     'Chỉ số cá nhân',
-    'Tính tiền điện EVN 5 bậc',
+    'Tiền điện EVN',
   ],
   'it-life': [
     'Thời tiết',
     'Giá vàng',
-    'Giá xăng Petrolimex',
-    'Mã chứng khoán',
-    'Tính tiền điện EVN 5 bậc',
+    'Xăng dầu',
+    'Chứng khoán',
+    'Tiền điện EVN',
     'Chỉ số cá nhân',
   ],
 };

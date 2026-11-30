@@ -19,6 +19,33 @@ import {
 } from '@/lib/schemas/widgets';
 import { isHttpsUrl } from '@/lib/security/validators';
 
+const PC_PART_QUICK_PRESETS: ReadonlyArray<{
+  label: string;
+  name: string;
+  suggestedTargetPrice: number;
+}> = [
+  {
+    label: 'RAM DDR5 16GB 5600MHz',
+    name: 'RAM DDR5 16GB 5600MHz',
+    suggestedTargetPrice: 1_450_000,
+  },
+  {
+    label: 'RAM DDR5 32GB Kit',
+    name: 'RAM DDR5 32GB Kit (2x16GB)',
+    suggestedTargetPrice: 2_790_000,
+  },
+  {
+    label: 'SSD NVMe Gen4 1TB',
+    name: 'SSD NVMe Gen4 1TB',
+    suggestedTargetPrice: 1_890_000,
+  },
+  {
+    label: 'RTX 4060 / 5060',
+    name: 'VGA RTX 4060 / 5060',
+    suggestedTargetPrice: 8_990_000,
+  },
+];
+
 function formatVnd(amount: number): string {
   return `${new Intl.NumberFormat('vi-VN').format(amount)} đ`;
 }
@@ -186,6 +213,31 @@ export function PcPriceTrackerWidget({
 
   const isAddingOpen = showAddForm || settingsOpen;
 
+  const handleQuickAddPreset = (preset: (typeof PC_PART_QUICK_PRESETS)[number]) => {
+    setFormError(null);
+    if (config.items.length >= 10) {
+      setFormError('Tối đa 10 linh kiện trong một widget.');
+      return;
+    }
+
+    const candidate: PcPartItem = {
+      id: createPartId(),
+      name: preset.name,
+      targetPrice: preset.suggestedTargetPrice,
+    };
+    const validated = PcPartItemSchema.safeParse(candidate);
+    if (!validated.success) return;
+
+    onConfigChange({ items: [...config.items, validated.data] });
+  };
+
+  const handleFillPresetInForm = (preset: (typeof PC_PART_QUICK_PRESETS)[number]) => {
+    setNameInput(preset.name);
+    setTargetInput(String(preset.suggestedTargetPrice));
+    setFormError(null);
+    urlInputRef.current?.focus();
+  };
+
   const handleAddSubmit = (event: FormEvent) => {
     event.preventDefault();
     setFormError(null);
@@ -284,6 +336,24 @@ export function PcPriceTrackerWidget({
           onSubmit={handleAddSubmit}
           className="space-y-2 border-b border-[var(--border-subtle)] pb-3"
         >
+          <div className="space-y-1">
+            <span className="block text-[11px] font-medium text-[var(--text-secondary)]">
+              Gợi ý nhanh (bấm để điền sẵn tên &amp; mục tiêu)
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {PC_PART_QUICK_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => handleFillPresetInForm(preset)}
+                  className="inline-flex min-h-[28px] items-center rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-primary)] transition-colors [@media(hover:hover)_and_(pointer:fine)]:hover:border-[var(--accent-border)]"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 gap-2 @sm:grid-cols-2">
             <div>
               <label
@@ -369,18 +439,40 @@ export function PcPriceTrackerWidget({
       ) : null}
 
       {config.items.length === 0 ? (
-        <div className="flex min-h-[160px] flex-col items-center justify-center gap-2.5 text-center">
+        <div
+          data-testid="pc-price-empty-state"
+          className="flex flex-col items-center justify-center gap-2.5 py-2 text-center"
+        >
           <p className="text-xs text-[var(--text-secondary)]">
-            Chưa có linh kiện PC nào đang được theo dõi.
+            Chọn nhanh linh kiện phổ biến để theo dõi ngay, hoặc dán link shop VN:
           </p>
-          <button
-            type="button"
-            onClick={() => setShowAddForm(true)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-fg)] active:scale-[0.97]"
+          <div
+            role="group"
+            aria-label="Gợi ý nhanh linh kiện PC"
+            className="flex flex-wrap justify-center gap-1.5"
           >
-            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-            Thêm linh kiện
-          </button>
+            {PC_PART_QUICK_PRESETS.map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => handleQuickAddPreset(preset)}
+                className="inline-flex min-h-[30px] items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] transition-[transform,border-color] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:border-[var(--accent-border)]"
+              >
+                <Plus className="h-3 w-3 text-[var(--accent)]" strokeWidth={2} />
+                <span>{preset.label}</span>
+              </button>
+            ))}
+          </div>
+          {!isAddingOpen ? (
+            <button
+              type="button"
+              onClick={() => setShowAddForm(true)}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-fg)] active:scale-[0.97]"
+            >
+              <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+              Thêm linh kiện
+            </button>
+          ) : null}
         </div>
       ) : (
         <>
@@ -471,7 +563,7 @@ export function PcPriceTrackerWidget({
                         {displayPrice !== undefined ? formatVnd(displayPrice) : 'Chưa có giá'}
                       </span>
 
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1.5">
                         {item.url ? (
                           <button
                             type="button"
@@ -479,10 +571,10 @@ export function PcPriceTrackerWidget({
                             onClick={() => void refreshItem(item.id)}
                             aria-label={`Làm mới giá ${item.name}`}
                             title="Làm mới giá"
-                            className="inline-flex h-6 w-6 items-center justify-center rounded border border-[var(--border-subtle)] text-[var(--text-secondary)] disabled:opacity-50"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-secondary)] disabled:opacity-50"
                           >
                             <RefreshCw
-                              className={`h-3 w-3 ${isItemLoading ? 'animate-spin' : ''}`}
+                              className={`h-3.5 w-3.5 ${isItemLoading ? 'animate-spin' : ''}`}
                               strokeWidth={1.5}
                             />
                           </button>
@@ -503,18 +595,18 @@ export function PcPriceTrackerWidget({
                           }}
                           aria-label={`Nhập giá thủ công cho ${item.name}`}
                           title="Nhập giá thủ công"
-                          className="inline-flex h-6 w-6 items-center justify-center rounded border border-[var(--border-subtle)] text-[var(--text-secondary)]"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-secondary)]"
                         >
-                          <Pencil className="h-3 w-3" strokeWidth={1.5} />
+                          <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteItem(item.id)}
                           aria-label={`Xóa ${item.name}`}
                           title="Xóa linh kiện"
-                          className="inline-flex h-6 w-6 items-center justify-center rounded border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-red-600 dark:hover:text-red-400"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-red-600 dark:hover:text-red-400"
                         >
-                          <Trash2 className="h-3 w-3" strokeWidth={1.5} />
+                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                         </button>
                       </div>
                     </div>

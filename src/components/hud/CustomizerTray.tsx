@@ -450,7 +450,7 @@ export function CustomizerTray({
               <input
                 id="hud-glass-alpha"
                 type="range"
-                min={45}
+                min={0}
                 max={92}
                 step={1}
                 value={Math.round(appearance.glassAlpha * 100)}
@@ -472,7 +472,7 @@ export function CustomizerTray({
               <input
                 id="hud-glass-blur"
                 type="range"
-                min={8}
+                min={0}
                 max={36}
                 step={1}
                 value={appearance.glassBlur}
@@ -492,7 +492,7 @@ export function CustomizerTray({
               <input
                 id="hud-wallpaper-scrim"
                 type="range"
-                min={20}
+                min={0}
                 max={80}
                 step={1}
                 value={Math.round(appearance.wallpaperScrim * 100)}

@@ -87,7 +87,7 @@ function createStudentStudyDocument(): DashboardDocument {
     'w-evn-1': {
       instanceId: 'w-evn-1',
       type: 'evn-calculator',
-      title: 'Tiền điện EVN 5 bậc',
+      title: 'Tiền điện EVN',
       config: evnConfig,
     },
   };
@@ -208,19 +208,19 @@ function createItLifeDocument(): DashboardDocument {
     'w-petrolimex-1': {
       instanceId: 'w-petrolimex-1',
       type: 'petrolimex',
-      title: 'Giá xăng dầu Petrolimex',
+      title: 'Xăng dầu',
       config: petrolimexConfig,
     },
     'w-stocks-1': {
       instanceId: 'w-stocks-1',
       type: 'stock-watchlist',
-      title: 'Mã chứng khoán',
+      title: 'Chứng khoán',
       config: stocksConfig,
     },
     'w-evn-1': {
       instanceId: 'w-evn-1',
       type: 'evn-calculator',
-      title: 'Tiền điện EVN 5 bậc',
+      title: 'Tiền điện EVN',
       config: evnConfig,
     },
     'w-metrics-1': {
@@ -298,14 +298,14 @@ export const DASHBOARD_TEMPLATES: TemplateMetadata[] = [
     id: 'student-study',
     name: 'Sinh viên / Học tập',
     description:
-      'Thời tiết, Đếm ngược lịch thi, Chỉ số cá nhân và Tiền điện EVN 5 bậc.',
+      'Thời tiết, Đếm ngược lịch thi, Chỉ số cá nhân và Tiền điện EVN.',
     createDocument: () => createDashboardFromTemplate('student-study'),
   },
   {
     id: 'it-life',
     name: 'Dân IT / Đời sống',
     description:
-      'Thời tiết, Giá vàng, Giá xăng Petrolimex, Mã chứng khoán, Tiền điện EVN 5 bậc và Chỉ số cá nhân.',
+      'Thời tiết, Giá vàng, Xăng dầu, Chứng khoán, Tiền điện EVN và Chỉ số cá nhân.',
     createDocument: () => createDashboardFromTemplate('it-life'),
   },
 ];

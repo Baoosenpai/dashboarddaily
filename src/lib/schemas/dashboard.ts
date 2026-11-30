@@ -86,9 +86,9 @@ export const DashboardAppearanceSchema = z.object({
     })
     .nullable()
     .default(null),
-  wallpaperScrim: z.number().min(0.2).max(0.8).default(0.42),
-  glassAlpha: z.number().min(0.45).max(0.92).default(0.72),
-  glassBlur: z.number().min(8).max(36).default(18),
+  wallpaperScrim: z.number().min(0).max(0.8).default(0.2),
+  glassAlpha: z.number().min(0).max(0.92).default(0.45),
+  glassBlur: z.number().min(0).max(36).default(8),
   accentColor: AppearanceAccentColorSchema.default('#38bdf8'),
   frameId: HudFrameIdSchema.default('none'),
   customFrameDataUrl: z
@@ -115,9 +115,9 @@ export type DashboardAppearance = z.infer<typeof DashboardAppearanceSchema>;
 export const DEFAULT_DASHBOARD_APPEARANCE: DashboardAppearance = {
   bgMode: 'wallpaper',
   customWallpaperDataUrl: null,
-  wallpaperScrim: 0.42,
-  glassAlpha: 0.72,
-  glassBlur: 18,
+  wallpaperScrim: 0.2,
+  glassAlpha: 0.45,
+  glassBlur: 8,
   accentColor: '#38bdf8',
   frameId: 'none',
   customFrameDataUrl: null,

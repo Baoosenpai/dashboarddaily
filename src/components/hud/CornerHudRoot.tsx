@@ -70,6 +70,7 @@ export function CornerHudRoot({
     effectiveWallpaperUrl,
     isLoading,
     notice,
+    notify,
     dismissNotice,
     undoLastAction,
     addWidget,
@@ -280,6 +281,12 @@ export function CornerHudRoot({
       petrolimex: petrolimexQuery.data,
       gold: goldQuery.data,
       stocks: stocksQuery.data,
+      pomodoro: pomodoro.isRunning
+        ? {
+            isRunning: true,
+            formattedTime: pomodoro.formattedTime,
+          }
+        : undefined,
       nowMs,
     }),
     [
@@ -287,6 +294,8 @@ export function CornerHudRoot({
       petrolimexQuery.data,
       goldQuery.data,
       stocksQuery.data,
+      pomodoro.isRunning,
+      pomodoro.formattedTime,
       nowMs,
     ],
   );
@@ -360,9 +369,11 @@ export function CornerHudRoot({
           onDecrease: pomodoro.decreaseDuration,
           onIncrease: pomodoro.increaseDuration,
           onToggleRun: pomodoro.toggleRun,
+          onStartFocus: pomodoro.startFocus,
           onReset: pomodoro.reset,
         }}
         onCollapseToPill={() => setPanelOpen(false)}
+        onNotify={(msg) => notify(msg)}
         onDismissNotice={dismissNotice}
         onUndoLastAction={undoLastAction}
         onConfigChange={updateWidgetConfig}

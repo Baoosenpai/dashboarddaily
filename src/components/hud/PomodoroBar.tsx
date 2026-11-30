@@ -187,25 +187,25 @@ export function PomodoroBar({
                 type="button"
                 onClick={handleReset}
                 aria-label="Đặt lại đồng hồ Focus"
-                className="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-white/15 bg-white/[0.05] px-1.5 text-[11px] font-medium text-zinc-300 transition-[transform,background-color,color] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
+                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-white/15 bg-white/[0.05] px-2 text-[11px] font-medium text-zinc-300 transition-[transform,background-color,color] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
               >
                 <RotateCcw className="h-3 w-3" strokeWidth={1.5} />
                 <span>Đặt lại</span>
               </button>
             </div>
           ) : (
-            <div className="flex min-h-[24px] items-center gap-1 transition-opacity duration-200">
+            <div className="flex min-h-[32px] items-center gap-1.5 transition-opacity duration-200">
               <button
                 type="button"
                 disabled={!canDecrease}
                 onClick={onDecrease}
                 aria-label="Giảm 5 phút Focus"
                 title={`Giảm 5 phút (${durationMinutes} phút)`}
-                className="inline-flex h-6 w-6 items-center justify-center rounded border border-white/15 bg-white/[0.05] text-white transition-[transform,background-color,color] duration-[150ms] active:scale-[0.97] disabled:opacity-35 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-white/15 bg-white/[0.05] text-white transition-[transform,background-color,color] duration-[150ms] active:scale-[0.97] disabled:opacity-35 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10"
               >
-                <Minus className="h-3 w-3" strokeWidth={1.75} />
+                <Minus className="h-3.5 w-3.5" strokeWidth={1.75} />
               </button>
-              <span className="min-w-[46px] text-center text-[11px] font-medium text-zinc-300 tabular-nums">
+              <span className="min-w-[44px] text-center text-[11px] font-medium text-zinc-300 tabular-nums">
                 {durationMinutes} phút
               </span>
               <button
@@ -214,16 +214,16 @@ export function PomodoroBar({
                 onClick={onIncrease}
                 aria-label="Tăng 5 phút Focus"
                 title={`Tăng 5 phút (${durationMinutes} phút)`}
-                className="inline-flex h-6 w-6 items-center justify-center rounded border border-white/15 bg-white/[0.05] text-white transition-[transform,background-color,color] duration-[150ms] active:scale-[0.97] disabled:opacity-35 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-white/15 bg-white/[0.05] text-white transition-[transform,background-color,color] duration-[150ms] active:scale-[0.97] disabled:opacity-35 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10"
               >
-                <Plus className="h-3 w-3" strokeWidth={1.75} />
+                <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
               </button>
               {showProgress ? (
                 <button
                   type="button"
                   onClick={handleReset}
                   aria-label="Đặt lại đồng hồ Focus"
-                  className="ml-1 inline-flex h-6 items-center gap-1 rounded border border-white/15 bg-white/[0.05] px-1.5 text-[11px] font-medium text-zinc-300 transition-[transform,background-color,color] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
+                  className="ml-0.5 inline-flex h-8 items-center gap-1 rounded-md border border-white/15 bg-white/[0.05] px-2 text-[11px] font-medium text-zinc-300 transition-[transform,background-color,color] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
                 >
                   <RotateCcw className="h-3 w-3" strokeWidth={1.5} />
                   <span>Đặt lại</span>

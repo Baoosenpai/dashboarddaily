@@ -10,6 +10,8 @@ import {
   WATER_CUP_PRESETS_ML,
   applyMetricStep,
   applyWaterCupVolume,
+  findDeepWorkMetricIndex,
+  formatRemainingGoalText,
   isWaterMetric,
 } from '@/lib/domain/metrics';
 import type { WidgetComponentProps } from '@/lib/registry/types';
@@ -55,6 +57,8 @@ export function PersonalMetricsWidget({
   instanceId,
   config,
   onConfigChange,
+  focusSync,
+  onNotify,
 }: WidgetComponentProps<PersonalMetricsConfig>) {
   const shell = useWidgetShell();
   const settingsOpen = shell?.settingsOpen ?? false;
@@ -133,11 +137,35 @@ export function PersonalMetricsWidget({
     setFormError(null);
   };
 
+  const maybeCelebrateGoal = (
+    prevItem: PersonalMetricItem | undefined,
+    nextItem: PersonalMetricItem,
+  ) => {
+    if (
+      nextItem.target !== undefined &&
+      nextItem.target > 0 &&
+      nextItem.value >= nextItem.target &&
+      (!prevItem || prevItem.value < nextItem.target)
+    ) {
+      onNotify?.(
+        `Chúc mừng! Bạn đã đạt 100% mục tiêu "${nextItem.name}" hôm nay 🎉`,
+      );
+    }
+  };
+
   const handleStep = (itemId: string, delta: number) => {
-    const nextMetrics = config.metrics.map((item) =>
-      item.id === itemId ? applyMetricStep(item, delta) : item,
-    );
+    const prevItem = config.metrics.find((item) => item.id === itemId);
+    let updatedItem: PersonalMetricItem | undefined;
+    const nextMetrics = config.metrics.map((item) => {
+      if (item.id !== itemId) return item;
+      const stepped = applyMetricStep(item, delta);
+      updatedItem = stepped;
+      return stepped;
+    });
     onConfigChange({ metrics: nextMetrics });
+    if (updatedItem) {
+      maybeCelebrateGoal(prevItem, updatedItem);
+    }
   };
 
   const handleDelete = (itemId: string) => {
@@ -233,6 +261,7 @@ export function PersonalMetricsWidget({
       : [...config.metrics, validated.data];
 
     onConfigChange({ metrics: nextMetrics });
+    maybeCelebrateGoal(existing, validated.data);
     resetForm();
   };
 
@@ -430,133 +459,171 @@ export function PersonalMetricsWidget({
           </div>
 
           <div className="divide-y divide-[var(--border-subtle)]">
-            {config.metrics.map((item) => {
-              const isWater = isWaterMetric(item);
-              const showCupPrompt =
-                isWater &&
-                (activeCupPromptId === item.id ||
-                  (settingsOpen && item.cupVolumeMl === undefined));
-              const progressPct =
-                item.target && item.target > 0
-                  ? Math.max(0, Math.min(100, (item.value / item.target) * 100))
-                  : null;
-              const isGoalMet =
-                item.target !== undefined && item.value >= item.target;
-              const points = buildSparklinePoints(item.history, item.value);
+            {(() => {
+              const deepWorkIdx = findDeepWorkMetricIndex(config.metrics);
+              const deepWorkMetricId =
+                deepWorkIdx !== -1 ? config.metrics[deepWorkIdx]!.id : null;
 
-              return (
-                <div key={item.id} className="space-y-2 py-2.5 first:pt-1 last:pb-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-xs font-semibold text-[var(--text-primary)]">
-                          {item.name}
-                        </span>
-                        {isWater ? (
-                          item.cupVolumeMl !== undefined ? (
-                            <button
-                              type="button"
-                              data-testid={`water-cup-badge-${item.id}`}
-                              onClick={() => openCupPrompt(item)}
-                              aria-label={`Đổi dung tích cốc (${item.cupVolumeMl} ml)`}
-                              title="Bấm để đổi dung tích cốc"
-                              className="tabular-nums inline-flex shrink-0 items-center rounded border border-[var(--accent-border)] bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-primary)] transition-[transform,opacity] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-85"
-                            >
-                              +{item.cupVolumeMl}ml
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              data-testid={`water-cup-unset-${item.id}`}
-                              onClick={() => openCupPrompt(item)}
-                              aria-label="Chọn dung tích cốc uống nước"
-                              className="inline-flex shrink-0 items-center rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] transition-[transform,color] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--text-primary)]"
-                            >
-                              Chọn cỡ cốc
-                            </button>
-                          )
-                        ) : null}
-                      </div>
-                      <div className="tabular-nums mt-0.5 text-sm font-semibold text-[var(--text-primary)]">
-                        {item.value}
-                        {item.unit ? (
-                          <span className="ml-1 text-xs font-normal text-[var(--text-secondary)]">
-                            {item.unit}
+              return config.metrics.map((item) => {
+                const isWater = isWaterMetric(item);
+                const isDeepWork = item.id === deepWorkMetricId;
+                const showCupPrompt =
+                  isWater &&
+                  (activeCupPromptId === item.id ||
+                    (settingsOpen && item.cupVolumeMl === undefined));
+                const progressPct =
+                  item.target && item.target > 0
+                    ? Math.max(0, Math.min(100, (item.value / item.target) * 100))
+                    : null;
+                const isGoalMet =
+                  item.target !== undefined && item.target > 0 && item.value >= item.target;
+                const remainingGoalText = isGoalMet
+                  ? null
+                  : formatRemainingGoalText(item);
+                const points = buildSparklinePoints(item.history, item.value);
+
+                return (
+                  <div
+                    key={item.id}
+                    data-metric-id={item.id}
+                    data-goal-met={isGoalMet ? 'true' : undefined}
+                    className="space-y-2 py-2.5 first:pt-1 last:pb-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                            {item.name}
                           </span>
-                        ) : null}
-                        {item.target !== undefined ? (
-                          <span className="ml-1.5 text-xs font-normal text-[var(--text-secondary)]">
-                            / {item.target}
-                            {item.unit ? ` ${item.unit}` : ''}
-                          </span>
-                        ) : null}
+                          {isWater ? (
+                            item.cupVolumeMl !== undefined ? (
+                              <button
+                                type="button"
+                                data-testid={`water-cup-badge-${item.id}`}
+                                onClick={() => openCupPrompt(item)}
+                                aria-label={`Đổi dung tích cốc (${item.cupVolumeMl} ml)`}
+                                title="Bấm để đổi dung tích cốc"
+                                className="tabular-nums inline-flex min-h-[26px] shrink-0 items-center rounded border border-[var(--accent-border)] bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-primary)] transition-[transform,opacity] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-85"
+                              >
+                                +{item.cupVolumeMl}ml
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                data-testid={`water-cup-unset-${item.id}`}
+                                onClick={() => openCupPrompt(item)}
+                                aria-label="Chọn dung tích cốc uống nước"
+                                className="inline-flex min-h-[26px] shrink-0 items-center rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] transition-[transform,color] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--text-primary)]"
+                              >
+                                Chọn cỡ cốc
+                              </button>
+                            )
+                          ) : null}
+                          {isDeepWork && focusSync ? (
+                            focusSync.isRunning ? (
+                              <span
+                                data-testid={`focus-running-badge-${item.id}`}
+                                className="tabular-nums inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-white"
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className="hud-focus-dot h-1.5 w-1.5 rounded-full bg-[var(--accent)]"
+                                />
+                                Đang học · {focusSync.formattedTime}
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                data-testid={`focus-start-btn-${item.id}`}
+                                onClick={focusSync.startFocus}
+                                aria-label={`Học ngay (${focusSync.durationMinutes} phút)`}
+                                className="inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-semibold text-white transition-[transform,opacity] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-90"
+                              >
+                                ▶ Học ngay
+                              </button>
+                            )
+                          ) : null}
+                        </div>
+                        <div className="tabular-nums mt-0.5 text-sm font-semibold text-[var(--text-primary)]">
+                          {item.value}
+                          {item.unit ? (
+                            <span className="ml-1 text-xs font-normal text-[var(--text-secondary)]">
+                              {item.unit}
+                            </span>
+                          ) : null}
+                          {item.target !== undefined ? (
+                            <span className="ml-1.5 text-xs font-normal text-[var(--text-secondary)]">
+                              / {item.target}
+                              {item.unit ? ` ${item.unit}` : ''}
+                            </span>
+                          ) : null}
+                        </div>
                       </div>
-                    </div>
 
-                    <svg
-                      viewBox="0 0 80 24"
-                      className="hidden h-6 w-20 shrink-0 @xs:block"
-                      aria-hidden="true"
-                    >
-                      <polyline
-                        fill="none"
-                        stroke={isGoalMet ? '#10b981' : 'var(--accent-primary)'}
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        points={points}
-                      />
-                    </svg>
-
-                    <div className="flex shrink-0 items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleStep(item.id, -item.step)}
-                        aria-label={`Giảm ${item.name} đi ${item.step}`}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] active:scale-[0.97]"
+                      <svg
+                        viewBox="0 0 80 24"
+                        className="hidden h-6 w-16 shrink-0 @xs:block"
+                        aria-hidden="true"
                       >
-                        <Minus className="h-3.5 w-3.5" strokeWidth={1.5} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (isWater && item.cupVolumeMl === undefined) {
-                            setActiveCupPromptId(item.id);
-                            setCupCustomInput(
-                              String(item.step > 0 ? item.step : 250),
-                            );
-                            setCupPromptError(null);
-                            return;
+                        <polyline
+                          fill="none"
+                          stroke={isGoalMet ? '#10b981' : 'var(--accent-primary)'}
+                          strokeWidth="1.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          points={points}
+                        />
+                      </svg>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleStep(item.id, -item.step)}
+                          aria-label={`Giảm ${item.name} đi ${item.step}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] active:scale-[0.97]"
+                        >
+                          <Minus className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isWater && item.cupVolumeMl === undefined) {
+                              setActiveCupPromptId(item.id);
+                              setCupCustomInput(
+                                String(item.step > 0 ? item.step : 250),
+                              );
+                              setCupPromptError(null);
+                              return;
+                            }
+                            handleStep(item.id, item.step);
+                          }}
+                          aria-label={
+                            isWater && item.cupVolumeMl === undefined
+                              ? `Tăng ${item.name} (chọn dung tích cốc)`
+                              : `Tăng ${item.name} thêm ${item.step}`
                           }
-                          handleStep(item.id, item.step);
-                        }}
-                        aria-label={
-                          isWater && item.cupVolumeMl === undefined
-                            ? `Tăng ${item.name} (chọn dung tích cốc)`
-                            : `Tăng ${item.name} thêm ${item.step}`
-                        }
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] active:scale-[0.97]"
-                      >
-                        <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => startEdit(item)}
-                        aria-label={`Sửa ${item.name}`}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-secondary)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[var(--bg-subtle)]"
-                      >
-                        <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(item.id)}
-                        aria-label={`Xóa ${item.name}`}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-secondary)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-red-600 dark:[@media(hover:hover)_and_(pointer:fine)]:hover:text-red-400"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-                      </button>
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] active:scale-[0.97]"
+                        >
+                          <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startEdit(item)}
+                          aria-label={`Sửa ${item.name}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-secondary)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[var(--bg-subtle)]"
+                        >
+                          <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(item.id)}
+                          aria-label={`Xóa ${item.name}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-secondary)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-red-600 dark:[@media(hover:hover)_and_(pointer:fine)]:hover:text-red-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        </button>
+                      </div>
                     </div>
-                  </div>
 
                   {showCupPrompt ? (
                     <div
@@ -655,23 +722,44 @@ export function PersonalMetricsWidget({
                   ) : null}
 
                   {progressPct !== null ? (
-                    <div className="flex items-center gap-2">
-                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-                        <div
-                          className={`h-full rounded-full ${
-                            isGoalMet ? 'bg-emerald-600' : 'bg-[var(--accent-primary)]'
-                          }`}
-                          style={{ width: `${progressPct}%` }}
-                        />
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                          <div
+                            className={`h-full rounded-full transition-[width] duration-200 ${
+                              isGoalMet ? 'bg-emerald-500' : 'bg-[var(--accent-primary)]'
+                            }`}
+                            style={{ width: `${progressPct}%` }}
+                          />
+                        </div>
+                        <span className="tabular-nums w-9 text-right text-[11px] text-[var(--text-secondary)]">
+                          {Math.round(progressPct)}%
+                        </span>
                       </div>
-                      <span className="tabular-nums w-9 text-right text-[11px] text-[var(--text-secondary)]">
-                        {Math.round(progressPct)}%
-                      </span>
+
+                      {isGoalMet ? (
+                        <div className="flex items-center">
+                          <span
+                            data-testid={`metric-goal-badge-${item.id}`}
+                            className="hud-goal-met-badge inline-flex items-center gap-1 rounded-full border border-emerald-500/50 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300"
+                          >
+                            Đủ mục tiêu ngày ✓
+                          </span>
+                        </div>
+                      ) : remainingGoalText ? (
+                        <p
+                          data-testid={`metric-goal-status-${item.id}`}
+                          className="text-[11px] text-[var(--text-secondary)]"
+                        >
+                          {remainingGoalText}
+                        </p>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
               );
-            })}
+            });
+            })()}
           </div>
         </>
       )}

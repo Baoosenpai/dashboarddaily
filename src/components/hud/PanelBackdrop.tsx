@@ -65,7 +65,7 @@ export function PanelBackdrop({
             data-testid="wallpaper-scrim-layer"
             className="absolute inset-0"
             style={{
-              backgroundColor: 'rgba(9, 9, 11, var(--wallpaper-scrim, 0.42))',
+              backgroundColor: 'rgba(9, 9, 11, var(--wallpaper-scrim, 0.2))',
             }}
           />
         </>

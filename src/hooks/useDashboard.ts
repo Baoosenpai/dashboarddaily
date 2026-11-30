@@ -333,7 +333,7 @@ export function useDashboard(options?: UseDashboardOptions) {
         {
           bgMode: 'wallpaper',
           customWallpaperDataUrl: dataUrl,
-          wallpaperScrim: Math.max(0.2, Math.min(0.8, scrim)),
+          wallpaperScrim: Math.max(0, Math.min(0.8, scrim)),
         },
         true,
       );
@@ -683,11 +683,7 @@ export function useDashboard(options?: UseDashboardOptions) {
 
       const orderedTypes: WidgetType[] = ['weather'];
       for (const type of selectedTypes) {
-        if (
-          type !== 'weather' &&
-          type !== 'pc-price-tracker' &&
-          !orderedTypes.includes(type)
-        ) {
+        if (type !== 'weather' && !orderedTypes.includes(type)) {
           orderedTypes.push(type);
         }
       }
@@ -841,10 +837,11 @@ export function useDashboard(options?: UseDashboardOptions) {
           } as Record<string, unknown>,
         };
         updatedMetricName = result.matchedMetric.name;
-        break;
-      }
+        const reachedDailyGoal =
+          result.matchedMetric.target !== undefined &&
+          result.matchedMetric.target > 0 &&
+          result.matchedMetric.value >= result.matchedMetric.target;
 
-      if (updatedMetricName) {
         undoSnapshotRef.current = current;
         const nextDoc: DashboardDocument = {
           ...current,
@@ -853,7 +850,9 @@ export function useDashboard(options?: UseDashboardOptions) {
         };
         commitDocument(nextDoc, true);
         pushNotice({
-          message: `Đã cộng +${durationMinutes} phút vào ${updatedMetricName}`,
+          message: reachedDailyGoal
+            ? `Chúc mừng! Đã cộng +${durationMinutes} phút vào ${updatedMetricName} — Đủ mục tiêu ngày ✓`
+            : `Tuyệt vời! Đã cộng +${durationMinutes} phút vào ${updatedMetricName}.`,
           tone: 'info',
           canUndo: true,
         });
@@ -861,11 +860,18 @@ export function useDashboard(options?: UseDashboardOptions) {
       }
 
       pushNotice({
-        message: `Hoàn thành phiên Focus ${durationMinutes} phút.`,
+        message: `Tuyệt vời! Hoàn thành phiên Focus ${durationMinutes} phút.`,
         tone: 'info',
       });
     },
     [commitDocument, pushNotice],
+  );
+
+  const notify = useCallback(
+    (message: string, tone: DashboardNotice['tone'] = 'info') => {
+      pushNotice({ message, tone }, UNDO_NOTICE_TIMEOUT_MS);
+    },
+    [pushNotice],
   );
 
   return {
@@ -874,6 +880,7 @@ export function useDashboard(options?: UseDashboardOptions) {
     effectiveWallpaperUrl,
     isLoading,
     notice,
+    notify,
     dismissNotice,
     undoLastAction,
     addWidget,

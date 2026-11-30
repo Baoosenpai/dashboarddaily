@@ -2,11 +2,20 @@ import type { ComponentType } from 'react';
 import type { ZodType } from 'zod';
 import type { WidgetType } from '@/lib/schemas/widgets';
 
+export interface HudFocusSyncBridge {
+  isRunning: boolean;
+  formattedTime: string;
+  durationMinutes: number;
+  startFocus: () => void;
+}
+
 export interface WidgetComponentProps<TConfig> {
   instanceId: string;
   config: TConfig;
   isExpanded?: boolean;
   onConfigChange: (next: TConfig) => void;
+  focusSync?: HudFocusSyncBridge;
+  onNotify?: (message: string) => void;
 }
 
 export interface WidgetDefinition<TConfig = unknown> {

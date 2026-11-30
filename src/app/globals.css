@@ -14,11 +14,11 @@
   --accent-fg: #09090b;
   --accent-primary: var(--accent);
 
-  --glass-alpha: 0.72;
-  --glass-blur: 18px;
+  --glass-alpha: 0.45;
+  --glass-blur: 8px;
   --glass-bg: rgba(15, 16, 20, var(--glass-alpha));
   --glass-border: rgba(255, 255, 255, 0.14);
-  --wallpaper-scrim: 0.42;
+  --wallpaper-scrim: 0.2;
   --hud-font: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
 
   --bg-canvas: #09090b;
@@ -446,12 +446,36 @@ input[type="range"]:active::-moz-range-thumb {
   }
 }
 
+/* Preserve sharp readability over bright custom wallpapers or ultra-transparent glass (Law of Prägnanz) */
+[data-text-shadow="true"] input,
+[data-text-shadow="true"] textarea,
+[data-text-shadow="true"] select,
+[data-text-shadow="true"] [data-no-text-shadow="true"] {
+  text-shadow: none;
+}
+
+/* Emerald goal completion subtle border shimmer (Peak-End & Goal-Gradient) */
+@keyframes hud-goal-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.22);
+  }
+  50% {
+    box-shadow: 0 0 12px 1px rgba(16, 185, 129, 0.38);
+  }
+}
+
+.hud-goal-met-badge {
+  animation: hud-goal-glow 2.8s ease-in-out infinite;
+}
+
 /* Respect reduced motion preference */
 @media (prefers-reduced-motion: reduce) {
   .hud-motion,
   .hud-focus-dot,
   .hud-focus-ring-halo,
   .hud-svg-ring-progress,
+  .hud-goal-met-badge,
   input[type="range"]::-webkit-slider-thumb,
   input[type="range"]::-moz-range-thumb {
     transition: none !important;

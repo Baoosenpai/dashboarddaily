@@ -72,7 +72,7 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetDefinition<unknown>> = {
 
   petrolimex: defineWidget<PetrolimexConfig>({
     type: 'petrolimex',
-    title: 'Giá xăng dầu Petrolimex',
+    title: 'Xăng dầu',
     description:
       'Bảng giá bán lẻ xăng dầu Vùng 1 & Vùng 2 cập nhật từ Petrolimex, có fallback khi nguồn lỗi.',
     iconName: 'Fuel',
@@ -87,7 +87,7 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetDefinition<unknown>> = {
 
   'evn-calculator': defineWidget<EvnCalculatorConfig>({
     type: 'evn-calculator',
-    title: 'Tính tiền điện EVN 5 bậc',
+    title: 'Tiền điện EVN',
     description:
       'Tính tiền điện sinh hoạt theo biểu giá 5 bậc (QĐ 2892/QĐ-BCT từ 01/11/2026) với VAT 8% / 10%.',
     iconName: 'Zap',
@@ -121,11 +121,10 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetDefinition<unknown>> = {
 
   'pc-price-tracker': defineWidget<PcPriceTrackerConfig>({
     type: 'pc-price-tracker',
-    title: 'Theo dõi giá linh kiện PC',
+    title: 'RAM & Linh kiện',
     description:
-      'Cập nhật giá linh kiện từ các shop Việt Nam, đặt ngưỡng giá mục tiêu và hỗ trợ nhập tay khi bị chặn.',
+      'Theo dõi giá RAM, SSD, GPU từ các shop Việt Nam, gợi ý nhanh cấu hình và đặt giá mục tiêu.',
     iconName: 'Cpu',
-    hiddenFromCatalog: true,
     defaultSize: { w: 4, h: 5 },
     minSize: { w: 3, h: 3 },
     configSchema: PcPriceTrackerConfigSchema,
@@ -152,7 +151,7 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetDefinition<unknown>> = {
 
   'stock-watchlist': defineWidget<StockWatchlistConfig>({
     type: 'stock-watchlist',
-    title: 'Mã chứng khoán',
+    title: 'Chứng khoán',
     description:
       'Theo dõi tối đa 3 mã chứng khoán Việt Nam (.VN) và quốc tế theo thời gian thực.',
     iconName: 'TrendingUp',

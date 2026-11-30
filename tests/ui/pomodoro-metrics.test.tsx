@@ -415,4 +415,73 @@ describe('Pomodoro -> Deep Work & Water Cup Volume Flow', () => {
       screen.getByTestId('water-cup-prompt-water-ml'),
     ).toHaveTextContent('Cốc của bạn dung tích bao nhiêu ml?');
   });
+
+  it('liên kết 2 chiều nút Học ngay ↔ Focus Mode, hiển thị tiến độ còn thiếu và badge Đủ mục tiêu ngày ✓ + toast chúc mừng', async () => {
+    const doc = {
+      ...createDashboardFromTemplate('it-life'),
+      hasCompletedOnboarding: true,
+    };
+    window.localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify(doc));
+
+    render(<CornerHudRoot />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('accordion-widget-w-metrics-1')).toBeInTheDocument();
+    });
+
+    // Mở widget Chỉ số cá nhân
+    fireEvent.click(screen.getByRole('button', { name: /Chỉ số cá nhân/i }));
+
+    // Hiển thị dòng trạng thái còn thiếu cho Uống nước (1500/2000 ml) & Deep Work (3/6 giờ)
+    expect(screen.getByTestId('metric-goal-status-water-ml')).toHaveTextContent(
+      'Còn thiếu 500 ml',
+    );
+    expect(screen.getByTestId('metric-goal-status-deep-work')).toHaveTextContent(
+      'Còn thiếu 180 phút nữa để đủ mục tiêu hôm nay',
+    );
+
+    vi.useFakeTimers();
+
+    // Bấm ▶ Học ngay ngay trên dòng Deep Work -> kích hoạt Focus Mode & đồng bộ đếm ngược
+    fireEvent.click(screen.getByTestId('focus-start-btn-deep-work'));
+    expect(screen.getByRole('switch', { name: 'Focus Mode' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByTestId('focus-running-badge-deep-work')).toHaveTextContent(
+      'Đang học · 25:00',
+    );
+    expect(screen.getByTestId('accordion-widget-w-metrics-1')).toHaveTextContent(
+      '25:00 · 3/6 giờ',
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(screen.getByTestId('focus-running-badge-deep-work')).toHaveTextContent(
+      'Đang học · 24:57',
+    );
+    expect(screen.getByTestId('accordion-widget-w-metrics-1')).toHaveTextContent(
+      '24:57 · 3/6 giờ',
+    );
+
+    // Tạm dừng Focus trước khi bấm + hoàn thành mục tiêu Uống nước -> hiện badge Đủ mục tiêu ngày ✓ + toast chúc mừng Peak-End Rule
+    fireEvent.click(screen.getByRole('switch', { name: 'Focus Mode' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Tăng Uống nước (chọn dung tích cốc)' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '500 ml' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Tăng Uống nước thêm 500' }),
+    );
+
+    expect(screen.getByTestId('metric-goal-badge-water-ml')).toHaveTextContent(
+      'Đủ mục tiêu ngày ✓',
+    );
+    const celebrationToast = screen.getByTestId('hud-toast-banner');
+    expect(celebrationToast).toHaveAttribute('role', 'status');
+    expect(celebrationToast).toHaveTextContent(
+      'Chúc mừng! Bạn đã đạt 100% mục tiêu "Uống nước" hôm nay',
+    );
+  });
 });
