@@ -23,6 +23,7 @@ function ExportImportModalBody({
   const [entered, setEntered] = useState(false);
   const [activeTab, setActiveTab] = useState<'export' | 'import'>('export');
   const [copied, setCopied] = useState(false);
+  const [downloaded, setDownloaded] = useState(false);
 
   const [importText, setImportText] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
@@ -31,6 +32,8 @@ function ExportImportModalBody({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const downloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const rafId = requestAnimationFrame(() => {
@@ -45,6 +48,12 @@ function ExportImportModalBody({
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', handleKeyDown);
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+      }
+      if (downloadTimerRef.current !== null) {
+        clearTimeout(downloadTimerRef.current);
+      }
     };
   }, [onClose]);
 
@@ -57,8 +66,14 @@ function ExportImportModalBody({
     if (!exportJson) return;
     try {
       await navigator.clipboard.writeText(exportJson);
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+      }
       setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      copyTimerRef.current = setTimeout(() => {
+        setCopied(false);
+        copyTimerRef.current = null;
+      }, 1500);
     } catch {
       // Fallback: focus/select text if clipboard API unavailable
     }
@@ -76,6 +91,14 @@ function ExportImportModalBody({
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+    if (downloadTimerRef.current !== null) {
+      clearTimeout(downloadTimerRef.current);
+    }
+    setDownloaded(true);
+    downloadTimerRef.current = setTimeout(() => {
+      setDownloaded(false);
+      downloadTimerRef.current = null;
+    }, 1200);
   };
 
   const loadFile = async (file: File) => {
@@ -245,10 +268,23 @@ function ExportImportModalBody({
                     type="button"
                     disabled={!exportJson}
                     onClick={handleDownload}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-fg)] transition-transform active:scale-[0.97] disabled:opacity-50"
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-[transform,background-color,color,opacity] duration-[150ms] active:scale-[0.97] disabled:opacity-50 ${
+                      downloaded
+                        ? 'bg-emerald-500 text-zinc-950'
+                        : 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                    }`}
                   >
-                    <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
-                    <span>Tải xuống .json</span>
+                    {downloaded ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" strokeWidth={2.25} />
+                        <span>Đã lưu</span>
+                      </>
+                    ) : (
+                      <>
+                        <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        <span>Tải xuống .json</span>
+                      </>
+                    )}
                   </button>
                 </div>
               </div>

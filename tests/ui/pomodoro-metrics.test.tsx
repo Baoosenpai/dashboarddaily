@@ -179,7 +179,7 @@ describe('Pomodoro -> Deep Work & Water Cup Volume Flow', () => {
     vi.useFakeTimers();
 
     // Bắt đầu phiên Focus 25 phút và chạy hết về 00:00
-    fireEvent.click(screen.getByRole('button', { name: 'Focus' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Focus Mode' }));
     expect(screen.getByTestId('mini-pill-focus')).toHaveTextContent('25:00');
 
     act(() => {
@@ -189,7 +189,7 @@ describe('Pomodoro -> Deep Work & Water Cup Volume Flow', () => {
     expect(screen.getByTestId('pomodoro-clock')).toHaveTextContent('00:00');
     expect(screen.queryByTestId('mini-pill-focus')).not.toBeInTheDocument();
 
-    // Thông báo gọn xác nhận đã cộng +25 phút vào Deep Work
+    // Thông báo gọn xác nhận đã cộng +25 phút vào Deep Work kèm nút Hoàn tác
     expect(screen.getByRole('status')).toHaveTextContent(
       'Đã cộng +25 phút vào Deep Work',
     );
@@ -207,6 +207,17 @@ describe('Pomodoro -> Deep Work & Water Cup Volume Flow', () => {
     expect(deepWork?.value).toBe(3.42);
     const today = getTodayVnDate();
     expect(deepWork?.history.find((h) => h.date === today)?.value).toBe(3.42);
+
+    // Bấm Hoàn tác trên toast -> khôi phục lại số giờ Deep Work trước đó
+    fireEvent.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+    const restored = JSON.parse(
+      window.localStorage.getItem(DASHBOARD_STORAGE_KEY)!,
+    );
+    const restoredMetrics = restored.widgets['w-metrics-1'].config.metrics as Array<{
+      id: string;
+      value: number;
+    }>;
+    expect(restoredMetrics.find((m) => m.id === 'deep-work')?.value).toBe(3);
   });
 
   it('cộng thẳng số phút vào chỉ số Deep Work khi đơn vị là phút (chỉ 1 lần khi chạm 00:00)', async () => {
@@ -252,7 +263,7 @@ describe('Pomodoro -> Deep Work & Water Cup Volume Flow', () => {
     fireEvent.click(decBtn);
     expect(screen.getByTestId('pomodoro-clock')).toHaveTextContent('05:00');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Focus' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Focus Mode' }));
     act(() => {
       vi.advanceTimersByTime(6 * 60 * 1000);
     });

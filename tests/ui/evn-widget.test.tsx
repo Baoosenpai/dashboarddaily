@@ -133,5 +133,6 @@ describe('EvnCalculatorWidget', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tính tiền điện' }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByTestId('evn-total-amount')).toHaveTextContent('205.308 đ');
+    expect(screen.getByRole('button', { name: /Đã tính/i })).toBeInTheDocument();
   });
 });

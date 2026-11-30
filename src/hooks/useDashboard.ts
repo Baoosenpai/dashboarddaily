@@ -845,6 +845,7 @@ export function useDashboard(options?: UseDashboardOptions) {
       }
 
       if (updatedMetricName) {
+        undoSnapshotRef.current = current;
         const nextDoc: DashboardDocument = {
           ...current,
           updatedAt: now.toISOString(),
@@ -854,6 +855,7 @@ export function useDashboard(options?: UseDashboardOptions) {
         pushNotice({
           message: `Đã cộng +${durationMinutes} phút vào ${updatedMetricName}`,
           tone: 'info',
+          canUndo: true,
         });
         return;
       }

@@ -1,7 +1,7 @@
 'use client';
 
-import { useMemo, useRef, useState, type FormEvent } from 'react';
-import { Calculator } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Calculator, Check } from 'lucide-react';
 import { calculateEvn5Tier } from '@/lib/domain/evn';
 import type { WidgetComponentProps } from '@/lib/registry/types';
 import type { EvnCalculatorConfig } from '@/lib/schemas/widgets';
@@ -31,10 +31,20 @@ export function EvnCalculatorWidget({
     String(config.meterEnd),
   );
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [justCalculated, setJustCalculated] = useState(false);
 
   const kwhInputRef = useRef<HTMLInputElement | null>(null);
   const meterStartRef = useRef<HTMLInputElement | null>(null);
   const meterEndRef = useRef<HTMLInputElement | null>(null);
+  const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (confirmTimerRef.current !== null) {
+        clearTimeout(confirmTimerRef.current);
+      }
+    };
+  }, []);
 
   // Sync draft fields when committed config changes externally (e.g. reset / template / import)
   if (
@@ -49,6 +59,7 @@ export function EvnCalculatorWidget({
     setDraftMeterStartText(String(config.meterStart));
     setDraftMeterEndText(String(config.meterEnd));
     setValidationError(null);
+    if (justCalculated) setJustCalculated(false);
   }
 
   const effectiveKwh = useMemo(() => {
@@ -94,6 +105,27 @@ export function EvnCalculatorWidget({
     config.meterEnd,
   ]);
 
+  const triggerConfirmedFeedback = () => {
+    if (confirmTimerRef.current !== null) {
+      clearTimeout(confirmTimerRef.current);
+    }
+    setJustCalculated(true);
+    confirmTimerRef.current = setTimeout(() => {
+      setJustCalculated(false);
+      confirmTimerRef.current = null;
+    }, 1200);
+  };
+
+  const clearConfirmedFeedback = () => {
+    if (confirmTimerRef.current !== null) {
+      clearTimeout(confirmTimerRef.current);
+      confirmTimerRef.current = null;
+    }
+    if (justCalculated) {
+      setJustCalculated(false);
+    }
+  };
+
   const handleCalculate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setValidationError(null);
@@ -103,6 +135,7 @@ export function EvnCalculatorWidget({
       const parsed = trimmed === '' ? Number.NaN : Number(trimmed);
       if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1_000_000) {
         setValidationError('Vui lòng nhập tổng số điện hợp lệ (0–1.000.000 số).');
+        clearConfirmedFeedback();
         kwhInputRef.current?.focus();
         return;
       }
@@ -113,6 +146,7 @@ export function EvnCalculatorWidget({
       };
       setPrevConfig(nextConfig);
       onConfigChange(nextConfig);
+      triggerConfirmedFeedback();
       return;
     }
 
@@ -123,16 +157,19 @@ export function EvnCalculatorWidget({
 
     if (!Number.isFinite(startVal) || startVal < 0 || startVal > 10_000_000) {
       setValidationError('Chỉ số cũ không hợp lệ (0–10.000.000 số).');
+      clearConfirmedFeedback();
       meterStartRef.current?.focus();
       return;
     }
     if (!Number.isFinite(endVal) || endVal < 0 || endVal > 10_000_000) {
       setValidationError('Chỉ số mới không hợp lệ (0–10.000.000 số).');
+      clearConfirmedFeedback();
       meterEndRef.current?.focus();
       return;
     }
     if (endVal < startVal) {
       setValidationError('Chỉ số mới phải lớn hơn hoặc bằng chỉ số cũ.');
+      clearConfirmedFeedback();
       meterEndRef.current?.focus();
       return;
     }
@@ -145,6 +182,7 @@ export function EvnCalculatorWidget({
     };
     setPrevConfig(nextConfig);
     onConfigChange(nextConfig);
+    triggerConfirmedFeedback();
   };
 
   const kwhInputId = `evn-kwh-${instanceId}`;
@@ -164,6 +202,7 @@ export function EvnCalculatorWidget({
             onClick={() => {
               setDraftMode('total');
               setValidationError(null);
+              clearConfirmedFeedback();
             }}
             aria-pressed={draftMode === 'total'}
             className={`rounded px-2.5 text-xs font-medium transition-colors active:scale-[0.97] ${
@@ -179,6 +218,7 @@ export function EvnCalculatorWidget({
             onClick={() => {
               setDraftMode('meter');
               setValidationError(null);
+              clearConfirmedFeedback();
             }}
             aria-pressed={draftMode === 'meter'}
             className={`rounded px-2.5 text-xs font-medium transition-colors active:scale-[0.97] ${
@@ -239,15 +279,29 @@ export function EvnCalculatorWidget({
                 onChange={(event) => {
                   setDraftKwhText(event.target.value);
                   if (validationError) setValidationError(null);
+                  clearConfirmedFeedback();
                 }}
                 className="tabular-nums h-8 min-w-0 flex-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-sm font-medium text-white"
               />
               <button
                 type="submit"
-                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-fg)] transition-[transform,opacity] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-90"
+                className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-[transform,background-color,color,opacity] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-90 ${
+                  justCalculated
+                    ? 'bg-emerald-500 text-zinc-950'
+                    : 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                }`}
               >
-                <Calculator className="h-3.5 w-3.5" strokeWidth={2} />
-                <span>Tính tiền điện</span>
+                {justCalculated ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" strokeWidth={2.25} />
+                    <span>Đã tính</span>
+                  </>
+                ) : (
+                  <>
+                    <Calculator className="h-3.5 w-3.5" strokeWidth={2} />
+                    <span>Tính tiền điện</span>
+                  </>
+                )}
               </button>
             </div>
           </div>
@@ -272,6 +326,7 @@ export function EvnCalculatorWidget({
                   onChange={(event) => {
                     setDraftMeterStartText(event.target.value);
                     if (validationError) setValidationError(null);
+                    clearConfirmedFeedback();
                   }}
                   className="tabular-nums h-8 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-sm text-white"
                 />
@@ -295,6 +350,7 @@ export function EvnCalculatorWidget({
                   onChange={(event) => {
                     setDraftMeterEndText(event.target.value);
                     if (validationError) setValidationError(null);
+                    clearConfirmedFeedback();
                   }}
                   className="tabular-nums h-8 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-sm text-white"
                 />
@@ -310,10 +366,23 @@ export function EvnCalculatorWidget({
               </p>
               <button
                 type="submit"
-                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-fg)] transition-[transform,opacity] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-90"
+                className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-[transform,background-color,color,opacity] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-90 ${
+                  justCalculated
+                    ? 'bg-emerald-500 text-zinc-950'
+                    : 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                }`}
               >
-                <Calculator className="h-3.5 w-3.5" strokeWidth={2} />
-                <span>Tính tiền điện</span>
+                {justCalculated ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" strokeWidth={2.25} />
+                    <span>Đã tính</span>
+                  </>
+                ) : (
+                  <>
+                    <Calculator className="h-3.5 w-3.5" strokeWidth={2} />
+                    <span>Tính tiền điện</span>
+                  </>
+                )}
               </button>
             </div>
           </div>

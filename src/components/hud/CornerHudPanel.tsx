@@ -70,6 +70,12 @@ function formatVnHeaderParts(nowMs: number | null): {
   return { time, date };
 }
 
+const DISTRACTION_WIDGET_TYPES = new Set<string>([
+  'gold-price',
+  'petrolimex',
+  'stock-watchlist',
+]);
+
 interface MemoizedWidgetRowProps {
   instance: WidgetInstance;
   summaryText: string;
@@ -427,28 +433,30 @@ export function CornerHudPanel({
             </div>
           </header>
 
-          {/* Notice Banner */}
+          {/* Notice Banner (Floating Entrance Toast + Undo CTA) */}
           {notice ? (
             <div
+              key={`${notice.tone}:${notice.message}`}
               role={notice.tone === 'error' ? 'alert' : 'status'}
-              className={`flex shrink-0 items-center justify-between gap-2 border-b px-3.5 py-2 text-xs ${
+              data-testid="hud-toast-banner"
+              className={`hud-toast-enter mx-2.5 mt-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs backdrop-blur-md shadow-[0_8px_22px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.16)] ${
                 notice.tone === 'error'
-                  ? 'border-red-900/60 bg-red-950/50 text-red-200'
+                  ? 'border-red-500/40 bg-red-950/75 text-red-100'
                   : notice.tone === 'warning'
-                    ? 'border-amber-900/60 bg-amber-950/50 text-amber-200'
-                    : 'border-white/10 bg-white/[0.04] text-[#fafafa]'
+                    ? 'border-amber-500/40 bg-amber-950/75 text-amber-100'
+                    : 'border-white/15 bg-zinc-900/85 text-[#fafafa]'
               }`}
             >
-              <div className="flex min-w-0 items-center gap-1.5">
+              <div className="flex min-w-0 items-center gap-2">
                 {notice.tone === 'warning' || notice.tone === 'error' ? (
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                 ) : (
                   <Info
                     className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]"
-                    strokeWidth={1.5}
+                    strokeWidth={1.75}
                   />
                 )}
-                <span className="truncate">{notice.message}</span>
+                <span className="truncate font-medium">{notice.message}</span>
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5">
@@ -456,9 +464,9 @@ export function CornerHudPanel({
                   <button
                     type="button"
                     onClick={onUndoLastAction}
-                    className="inline-flex items-center gap-1 rounded border border-white/15 bg-white/10 px-1.5 py-0.5 text-[11px] font-medium text-[#fafafa]"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[color-mix(in_srgb,var(--accent)_50%,transparent)] bg-[color-mix(in_srgb,var(--accent)_18%,rgba(255,255,255,0.06))] px-2 py-0.5 text-[11px] font-semibold text-white transition-[transform,background-color,border-color] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--accent)_28%,rgba(255,255,255,0.1))]"
                   >
-                    <Undo2 className="h-3 w-3" strokeWidth={1.5} />
+                    <Undo2 className="h-3 w-3" strokeWidth={1.75} />
                     <span>Hoàn tác</span>
                   </button>
                 ) : null}
@@ -466,7 +474,7 @@ export function CornerHudPanel({
                   type="button"
                   onClick={onDismissNotice}
                   aria-label="Đóng thông báo"
-                  className="inline-flex h-5 w-5 items-center justify-center rounded opacity-75 hover:opacity-100"
+                  className="inline-flex h-5 w-5 items-center justify-center rounded-md text-zinc-400 transition-[color,background-color] duration-[150ms] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
                 >
                   <X className="h-3.5 w-3.5" strokeWidth={1.5} />
                 </button>
@@ -555,19 +563,33 @@ export function CornerHudPanel({
               </div>
             ) : (
               <div aria-label="Danh sách widget">
-                {visibleWidgets.map((instance) => (
-                  <MemoizedWidgetRow
-                    key={instance.instanceId}
-                    instance={instance}
-                    summaryText={getWidgetSummaryText(instance, telemetry)}
-                    isExpanded={Boolean(expandedMap[instance.instanceId])}
-                    density={appearance.density}
-                    onToggleExpand={handleToggleItem}
-                    onHideWidget={onHideWidget}
-                    onResetConfig={onResetWidgetConfig}
-                    onConfigChange={onConfigChange}
-                  />
-                ))}
+                {visibleWidgets.map((instance) => {
+                  const isDimmedInFocus =
+                    pomodoro.isRunning && DISTRACTION_WIDGET_TYPES.has(instance.type);
+                  return (
+                    <div
+                      key={instance.instanceId}
+                      data-widget-type={instance.type}
+                      data-focus-dimmed={isDimmedInFocus ? 'true' : undefined}
+                      className={
+                        isDimmedInFocus
+                          ? 'opacity-55 transition-opacity duration-200 focus-within:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-100'
+                          : 'transition-opacity duration-200'
+                      }
+                    >
+                      <MemoizedWidgetRow
+                        instance={instance}
+                        summaryText={getWidgetSummaryText(instance, telemetry)}
+                        isExpanded={Boolean(expandedMap[instance.instanceId])}
+                        density={appearance.density}
+                        onToggleExpand={handleToggleItem}
+                        onHideWidget={onHideWidget}
+                        onResetConfig={onResetWidgetConfig}
+                        onConfigChange={onConfigChange}
+                      />
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

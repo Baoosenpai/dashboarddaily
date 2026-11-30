@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccordionWidgetItem } from '@/components/hud/AccordionWidgetItem';
 import { CornerHudRoot } from '@/components/hud/CornerHudRoot';
+import { ExportImportModal } from '@/components/layout/ExportImportModal';
 import { clearWidgetQueryClientCache } from '@/hooks/useWidgetQuery';
 import { createDashboardFromTemplate } from '@/lib/domain/templates';
 import { DASHBOARD_STORAGE_KEY } from '@/lib/storage/local-storage-adapter';
@@ -475,16 +476,18 @@ describe('Glassy Corner HUD (432px)', () => {
     );
     expect(screen.queryByLabelText('Đặc kính')).not.toBeInTheDocument();
 
-    // Ẩn widget đầu tiên qua checkbox
-    const weatherCheckbox = screen.getByRole('checkbox', { name: 'Thời tiết' });
-    fireEvent.click(weatherCheckbox);
+    // Ẩn widget đầu tiên qua công tắc lò xo role="switch"
+    const weatherSwitch = screen.getByRole('switch', { name: 'Thời tiết' });
+    expect(weatherSwitch).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(weatherSwitch);
     expect(screen.getByTestId('active-widget-count')).toHaveTextContent('5 bật');
     expect(
       screen.queryByTestId('accordion-widget-w-weather-1'),
     ).not.toBeInTheDocument();
 
     // Bật lại widget
-    fireEvent.click(weatherCheckbox);
+    fireEvent.click(weatherSwitch);
+    expect(weatherSwitch).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('active-widget-count')).toHaveTextContent('6 bật');
     expect(screen.getByTestId('accordion-widget-w-weather-1')).toBeInTheDocument();
 
@@ -528,6 +531,7 @@ describe('Glassy Corner HUD (432px)', () => {
       target: { value: '100' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Tính tiền điện' }));
+    expect(screen.getByRole('button', { name: /Đã tính/i })).toBeInTheDocument();
     expect(screen.getByTestId('evn-total-amount')).toHaveTextContent('205.308 đ');
     expect(evnCard).toHaveTextContent('205.308 đ · 100 số');
 
@@ -543,10 +547,19 @@ describe('Glassy Corner HUD (432px)', () => {
     expect(evnToggle).toHaveAttribute('aria-expanded', 'false');
     expect(evnBody).toHaveClass('grid-rows-[0fr]');
 
-    // Chuyển sang fake timers sau khi load async xong để test Pomodoro chính xác
+    // Chuyển sang fake timers sau khi load async xong để test Pomodoro Focus #466 chính xác
     vi.useFakeTimers();
 
     expect(screen.getByTestId('pomodoro-clock')).toHaveTextContent('25:00');
+    expect(screen.getByTestId('pomodoro-progress-ring')).toBeInTheDocument();
+    expect(screen.getByTestId('pomodoro-moon-icon')).toHaveAttribute(
+      'data-active',
+      'false',
+    );
+    expect(screen.getByTestId('pomodoro-clock')).toHaveAttribute(
+      'data-active',
+      'false',
+    );
     expect(screen.queryByTestId('mini-pill-focus')).not.toBeInTheDocument();
     expect(screen.queryByTestId('pomodoro-progress-track')).not.toBeInTheDocument();
 
@@ -555,11 +568,43 @@ describe('Glassy Corner HUD (432px)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Giảm 5 phút Focus' }));
     expect(screen.getByTestId('pomodoro-clock')).toHaveTextContent('25:00');
 
-    // Bắt đầu Focus -> hiện trong Mini Pill (kèm chấm nhịp dịu) và thanh tiến độ 2px
-    fireEvent.click(screen.getByRole('button', { name: 'Focus' }));
+    // Bật công tắc Focus Mode -> biến hình Moon -> Timer, hiện Mini Pill, thanh tiến độ và làm dịu widget xao nhãng
+    const focusSwitch = screen.getByRole('switch', { name: 'Focus Mode' });
+    expect(focusSwitch).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(focusSwitch);
+
+    expect(focusSwitch).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('pomodoro-moon-icon')).toHaveAttribute(
+      'data-active',
+      'true',
+    );
+    expect(screen.getByTestId('pomodoro-clock')).toHaveAttribute(
+      'data-active',
+      'true',
+    );
+    expect(
+      screen.getByText('Đang tập trung · Tạm ẩn xao nhãng'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Đã bật Focus Mode 25 phút.',
+    );
     expect(screen.getByTestId('mini-pill-focus')).toHaveTextContent('25:00');
     expect(screen.getByTestId('mini-pill-focus-dot')).toHaveClass('hud-focus-dot');
     expect(screen.getByTestId('pomodoro-progress-track')).toBeInTheDocument();
+
+    const widgetList = screen.getByLabelText('Danh sách widget');
+    expect(
+      widgetList.querySelector('[data-widget-type="gold-price"]'),
+    ).toHaveAttribute('data-focus-dimmed', 'true');
+    expect(
+      widgetList.querySelector('[data-widget-type="petrolimex"]'),
+    ).toHaveAttribute('data-focus-dimmed', 'true');
+    expect(
+      widgetList.querySelector('[data-widget-type="stock-watchlist"]'),
+    ).toHaveAttribute('data-focus-dimmed', 'true');
+    expect(
+      widgetList.querySelector('[data-widget-type="weather"]'),
+    ).not.toHaveAttribute('data-focus-dimmed');
 
     act(() => {
       vi.advanceTimersByTime(3000);
@@ -570,10 +615,15 @@ describe('Glassy Corner HUD (432px)', () => {
       width: '0.2%',
     });
 
-    // Tạm dừng -> ẩn khỏi Mini Pill nhưng vẫn giữ tiến độ; Đặt lại -> ẩn tiến độ
-    fireEvent.click(screen.getByRole('button', { name: 'Tạm dừng' }));
+    // Tạm dừng -> tắt làm dịu xao nhãng, ẩn khỏi Mini Pill nhưng giữ tiến độ; Đặt lại -> ẩn tiến độ
+    fireEvent.click(focusSwitch);
+    expect(focusSwitch).toHaveAttribute('aria-checked', 'false');
     expect(screen.queryByTestId('mini-pill-focus')).not.toBeInTheDocument();
     expect(screen.getByTestId('pomodoro-progress-track')).toBeInTheDocument();
+    expect(
+      widgetList.querySelector('[data-widget-type="gold-price"]'),
+    ).not.toHaveAttribute('data-focus-dimmed');
+
     fireEvent.click(screen.getByRole('button', { name: 'Đặt lại đồng hồ Focus' }));
     expect(screen.getByTestId('pomodoro-clock')).toHaveTextContent('25:00');
     expect(screen.queryByTestId('pomodoro-progress-track')).not.toBeInTheDocument();
@@ -700,5 +750,39 @@ describe('Glassy Corner HUD (432px)', () => {
       'Crash cục bộ trong thẻ',
     );
     expect(screen.getByText('Nội dung an toàn vẫn chạy')).toBeInTheDocument();
+  });
+
+  it('hiển thị trạng thái xác nhận "Đã lưu" trong 1,2s khi tải xuống JSON cấu hình', () => {
+    vi.useFakeTimers();
+    const doc = createDashboardFromTemplate('it-life');
+    const origCreateObjectUrl = URL.createObjectURL;
+    const origRevokeObjectUrl = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:mock-export');
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    render(
+      <ExportImportModal
+        open={true}
+        document={doc}
+        onClose={() => {}}
+        onImportDocument={() => {}}
+      />,
+    );
+
+    const downloadBtn = screen.getByRole('button', { name: 'Tải xuống .json' });
+    fireEvent.click(downloadBtn);
+
+    expect(screen.getByRole('button', { name: /Đã lưu/i })).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1200);
+    });
+    expect(
+      screen.getByRole('button', { name: 'Tải xuống .json' }),
+    ).toBeInTheDocument();
+
+    URL.createObjectURL = origCreateObjectUrl;
+    URL.revokeObjectURL = origRevokeObjectUrl;
   });
 });

@@ -627,13 +627,17 @@ export function CustomizerTray({
                     key={instanceId}
                     className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs"
                   >
-                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={visible}
-                        onChange={() => onToggleVisibility(instanceId)}
-                        className="h-3.5 w-3.5 rounded accent-[var(--accent)]"
-                      />
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={visible}
+                        aria-label={title}
+                        onClick={() => onToggleVisibility(instanceId)}
+                        className="hud-switch hud-switch-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-zinc-950"
+                      >
+                        <span className="hud-switch-thumb" aria-hidden="true" />
+                      </button>
                       <span
                         className={`truncate ${
                           visible ? 'text-white' : 'text-zinc-400 line-through'
@@ -641,7 +645,7 @@ export function CustomizerTray({
                       >
                         {title}
                       </span>
-                    </label>
+                    </div>
 
                     <div className="flex shrink-0 items-center gap-1">
                       <button
