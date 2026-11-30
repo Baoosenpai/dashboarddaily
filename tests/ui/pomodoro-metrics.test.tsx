@@ -484,4 +484,99 @@ describe('Pomodoro -> Deep Work & Water Cup Volume Flow', () => {
       'Chúc mừng! Bạn đã đạt 100% mục tiêu "Uống nước" hôm nay',
     );
   });
+
+  it('bảo toàn dữ liệu uống nước & cộng tay Deep Work khi thao tác song song lúc Focus chạy, và Undo chỉ hoàn tác phiên Focus', async () => {
+    const base = createDashboardFromTemplate('it-life');
+    const doc = {
+      ...base,
+      hasCompletedOnboarding: true,
+      widgets: {
+        ...base.widgets,
+        'w-metrics-1': {
+          ...base.widgets['w-metrics-1']!,
+          config: {
+            metrics: [
+              {
+                id: 'water-ml',
+                name: 'Uống nước',
+                value: 0,
+                target: 2000,
+                unit: 'ml',
+                step: 250,
+                history: [],
+              },
+              {
+                id: 'deep-work',
+                name: 'Deep Work',
+                value: 1,
+                target: 6,
+                unit: 'giờ',
+                step: 1,
+                history: [],
+              },
+            ],
+          },
+        },
+      },
+    };
+    window.localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify(doc));
+
+    render(<CornerHudRoot />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('accordion-widget-w-metrics-1')).toBeInTheDocument();
+    });
+
+    // Mở thẻ Chỉ số cá nhân
+    fireEvent.click(screen.getByRole('button', { name: /Chỉ số cá nhân/i }));
+
+    vi.useFakeTimers();
+
+    // 1. Bật Focus Mode (25 phút) và cho chạy trước 5 giây -> 24:55
+    fireEvent.click(screen.getByRole('switch', { name: 'Focus Mode' }));
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(screen.getByTestId('pomodoro-clock')).toHaveTextContent('24:55');
+
+    // 2. Trong lúc Focus đang chạy: chọn cốc 300 ml, bấm + uống nước 2 lần -> 600 ml, đồng thời +1 giờ Deep Work thủ công -> 2 giờ
+    fireEvent.click(screen.getByTestId('water-cup-unset-water-ml'));
+    fireEvent.click(screen.getByRole('button', { name: '300 ml' }));
+    const plusWaterBtn = screen.getByRole('button', {
+      name: 'Tăng Uống nước thêm 300',
+    });
+    fireEvent.click(plusWaterBtn);
+    fireEvent.click(plusWaterBtn);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Tăng Deep Work thêm 1' }),
+    );
+
+    const metricsCard = screen.getByTestId('accordion-widget-w-metrics-1');
+    expect(metricsCard).toHaveTextContent(/600\s*ml\s*\/\s*2000\s*ml/);
+    expect(metricsCard).toHaveTextContent(/2\s*giờ\s*\/\s*6\s*giờ/);
+
+    // 3. Để Focus chạy hết về 00:00 -> tự cộng +25 phút (0.42 giờ) vào Deep Work
+    act(() => {
+      vi.advanceTimersByTime(25 * 60 * 1000);
+    });
+
+    expect(screen.getByTestId('pomodoro-clock')).toHaveTextContent('00:00');
+    expect(metricsCard).toHaveTextContent(/600\s*ml\s*\/\s*2000\s*ml/);
+    expect(metricsCard).toHaveTextContent(/2\.42\s*giờ\s*\/\s*6\s*giờ/);
+
+    // 4. Bấm Hoàn tác (Undo) trên toast Focus -> chỉ hoàn tác phần +0.42 giờ của Focus (về lại 2 / 6 giờ), giữ nguyên 600 ml nước đã uống
+    fireEvent.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+
+    expect(metricsCard).toHaveTextContent(/2\s*giờ\s*\/\s*6\s*giờ/);
+    expect(metricsCard).toHaveTextContent(/600\s*ml\s*\/\s*2000\s*ml/);
+
+    const storedAfterUndo = JSON.parse(
+      window.localStorage.getItem(DASHBOARD_STORAGE_KEY)!,
+    );
+    const savedMetrics = storedAfterUndo.widgets['w-metrics-1'].config
+      .metrics as Array<{ id: string; value: number; cupVolumeMl?: number }>;
+    expect(savedMetrics.find((m) => m.id === 'water-ml')?.value).toBe(600);
+    expect(savedMetrics.find((m) => m.id === 'water-ml')?.cupVolumeMl).toBe(300);
+    expect(savedMetrics.find((m) => m.id === 'deep-work')?.value).toBe(2);
+  });
 });

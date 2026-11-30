@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDashboardFromTemplate } from '@/lib/domain/templates';
+import { resolveDashboardAppearance } from '@/lib/hud/appearance';
 import {
   EXTENSION_BRIDGE_TIMEOUT_MS,
   createExtensionStorageRepository,
@@ -85,6 +86,112 @@ describe('localDashboardRepository (localStorage persistence & corruption recove
     await localDashboardRepository.clearAll();
     expect(window.localStorage.getItem(DASHBOARD_STORAGE_KEY)).toBeNull();
     expect(window.localStorage.getItem(DASHBOARD_CORRUPTED_BACKUP_KEY)).toBeNull();
+  });
+
+  it('migrates early v1 localStorage schema cleanly without re-triggering Onboarding and fills new glass defaults', async () => {
+    const legacyV1Doc = {
+      schemaVersion: 1,
+      id: 'tpl-student-study',
+      name: 'Bản v1 cũ',
+      updatedAt: '2026-10-01T00:00:00.000Z',
+      // Không có appearance, hasCompletedOnboarding, frameId, ambientEffect, cupVolumeMl
+      layouts: { lg: [], md: [], sm: [], xs: [], xxs: [] },
+      widgets: {
+        'w-exam-1': {
+          instanceId: 'w-exam-1',
+          type: 'exam-countdown',
+          title: 'Lịch thi THPT',
+          config: {
+            exams: [
+              {
+                id: 'legacy-exam-1',
+                title: 'Kỳ thi Đánh giá năng lực',
+                targetIso: '2027-03-15T08:00:00+07:00',
+              },
+            ],
+          },
+        },
+        'w-metrics-1': {
+          instanceId: 'w-metrics-1',
+          type: 'personal-metrics',
+          title: 'Chỉ số cá nhân',
+          config: {
+            metrics: [
+              {
+                id: 'water-ml',
+                name: 'Uống nước',
+                value: 750,
+                target: 2000,
+                unit: 'ml',
+                step: 250,
+                history: [],
+              },
+            ],
+          },
+        },
+      },
+    };
+
+    window.localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify(legacyV1Doc));
+    const loaded = await localDashboardRepository.loadDocument();
+
+    expect(loaded.recoveredFromCorruption).toBeUndefined();
+    expect(loaded.document.hasCompletedOnboarding).toBe(true);
+    expect(loaded.document.widgets['w-exam-1']).toEqual(legacyV1Doc.widgets['w-exam-1']);
+    expect(loaded.document.widgets['w-metrics-1']).toEqual(
+      legacyV1Doc.widgets['w-metrics-1'],
+    );
+
+    const appearance = resolveDashboardAppearance(loaded.document);
+    expect(appearance.glassAlpha).toBe(0.45);
+    expect(appearance.glassBlur).toBe(8);
+    expect(appearance.wallpaperScrim).toBe(0.2);
+    expect(appearance.frameId).toBe('none');
+    expect(appearance.ambientEffect).toBe('none');
+  });
+
+  it('safely quarantines type-corrupted fields (glassAlpha: "abc", > 3 stock symbols) and __proto__ keys without crashing', async () => {
+    const base = createDashboardFromTemplate('it-life');
+
+    // 1. Sai kiểu glassAlpha: "abc"
+    window.localStorage.setItem(
+      DASHBOARD_STORAGE_KEY,
+      JSON.stringify({
+        ...base,
+        hasCompletedOnboarding: true,
+        appearance: { glassAlpha: 'abc' },
+      }),
+    );
+    const badAlphaRes = await localDashboardRepository.loadDocument();
+    expect(badAlphaRes.recoveredFromCorruption).toBe(true);
+    expect(
+      window.localStorage.getItem(DASHBOARD_CORRUPTED_BACKUP_KEY),
+    ).toContain('"abc"');
+
+    // 2. Vượt quá 3 mã chứng khoán (4 mã)
+    window.localStorage.setItem(
+      DASHBOARD_STORAGE_KEY,
+      JSON.stringify({
+        ...base,
+        hasCompletedOnboarding: true,
+        widgets: {
+          ...base.widgets,
+          'w-stocks-1': {
+            ...base.widgets['w-stocks-1']!,
+            config: { symbols: ['^VNINDEX', 'FPT', 'VCB', 'HPG'] },
+          },
+        },
+      }),
+    );
+    const badStocksRes = await localDashboardRepository.loadDocument();
+    expect(badStocksRes.recoveredFromCorruption).toBe(true);
+
+    // 3. Chứa khóa __proto__ nguy hiểm
+    const protoPayload = JSON.stringify(base).slice(0, -1) + ',"__proto__":{"polluted":true}}';
+    window.localStorage.setItem(DASHBOARD_STORAGE_KEY, protoPayload);
+    const protoRes = await localDashboardRepository.loadDocument();
+    expect(protoRes.recoveredFromCorruption).toBe(true);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 });
 

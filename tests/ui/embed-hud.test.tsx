@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CornerHudRoot } from '@/components/hud/CornerHudRoot';
@@ -152,15 +153,78 @@ describe('CornerHudRoot embed mode (Chrome Side Panel)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Tùy biến/i }));
 
-    for (const label of ['Mèo Anh', 'Mèo Ta', '2 Bé Mèo']) {
+    for (const { label, frameId } of [
+      { label: 'Mèo Anh', frameId: 'cat-bsh' },
+      { label: 'Mèo Ta', frameId: 'cat-tabby' },
+      { label: '2 Bé Mèo', frameId: 'cat-duo' },
+    ] as const) {
       fireEvent.click(screen.getByRole('button', { name: label }));
       expect(panel).toHaveAttribute('data-cat-embed', 'true');
       expect(surface).toHaveClass('pt-[64px]');
+
+      // Giả lập lỗi tải ảnh PNG mèo -> chuyển ngay sang SVG fallback mượt, không hiện ảnh vỡ
+      const catImg = screen.getByTestId(`cat-frame-image-${frameId}`);
+      fireEvent.error(catImg);
+      expect(screen.getByTestId('cat-frame-fallback')).toBeInTheDocument();
+      expect(
+        screen.queryByTestId(`cat-frame-image-${frameId}`),
+      ).not.toBeInTheDocument();
     }
 
     // Chuyển sang khung vector -> trở lại padding chuẩn (không dư khoảng trống trên)
     fireEvent.click(screen.getByRole('button', { name: 'Cyber HUD' }));
     expect(panel).toHaveAttribute('data-cat-embed', 'false');
     expect(surface).not.toHaveClass('pt-[64px]');
+  });
+
+  it('thêm được widget RAM & Linh kiện (pc-price-tracker) từ AddWidgetDrawer và hiển thị đầy đủ Quick Presets', async () => {
+    const doc = {
+      ...createDashboardFromTemplate('student-study'),
+      hasCompletedOnboarding: true,
+    };
+    window.localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify(doc));
+
+    render(<CornerHudRoot mode="embed" />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('active-widget-count')).toHaveTextContent('4 bật');
+    });
+
+    // Mở Tùy biến -> tab Widget -> bấm "Thêm widget" mở AddWidgetDrawer
+    fireEvent.click(screen.getByRole('button', { name: /Tùy biến/i }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Widget' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm widget' }));
+
+    const drawer = screen.getByRole('dialog', { name: 'Thêm widget vào HUD' });
+    expect(within(drawer).getByText('RAM & Linh kiện')).toBeInTheDocument();
+
+    // Lọc đúng RAM & Linh kiện và bấm Thêm
+    fireEvent.change(
+      within(drawer).getByPlaceholderText('Tìm theo tên hoặc chức năng...'),
+      { target: { value: 'RAM & Linh kiện' } },
+    );
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Thêm' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('active-widget-count')).toHaveTextContent('5 bật');
+    });
+
+    // Bung thẻ RAM & Linh kiện vừa thêm -> xác nhận có đủ Quick Presets
+    const widgetList = screen.getByLabelText('Danh sách widget');
+    fireEvent.click(
+      within(widgetList).getByRole('button', { name: /RAM & Linh kiện/i }),
+    );
+    expect(
+      screen.getByRole('button', { name: /RAM DDR5 16GB 5600MHz/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /RAM DDR5 32GB Kit/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /SSD NVMe Gen4 1TB/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /RTX 4060 \/ 5060/i }),
+    ).toBeInTheDocument();
   });
 });

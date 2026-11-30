@@ -143,7 +143,8 @@ export function StockWatchlistWidget({
     return map;
   }, [data]);
 
-  const isStale = Boolean(meta?.stale) || meta?.source === 'stale-cache';
+  const isStale =
+    Boolean(meta?.stale) || meta?.source === 'stale-cache' || Boolean(error);
   const atLimit = normalizedSymbols.length >= MAX_SYMBOLS;
 
   return (
@@ -249,10 +250,12 @@ export function StockWatchlistWidget({
         </div>
       )}
 
-      {isStale || meta?.warning ? (
+      {data && (isStale || meta?.warning) ? (
         <div className="flex items-center justify-between gap-2 rounded-md border border-amber-900/60 bg-amber-950/40 px-2.5 py-1.5 text-xs text-amber-300">
           <span className="min-w-0 break-words">
-            {meta?.warning ?? 'Đang hiển thị dữ liệu chứng khoán lưu tạm.'}
+            {error ??
+              meta?.warning ??
+              'Đang hiển thị dữ liệu chứng khoán lưu tạm.'}
           </span>
           <button
             type="button"

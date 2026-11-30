@@ -164,11 +164,20 @@ export function useWidgetQuery<T>({
             | ApiErrorResponse;
 
           if (!response.ok || 'error' in payload) {
+            const errObj = 'error' in payload ? payload.error : null;
+            const errMsg =
+              errObj?.message ?? `Không thể tải dữ liệu (HTTP ${response.status}).`;
             if (!silent || record.data === null) {
-              const errObj = 'error' in payload ? payload.error : null;
-              record.error =
-                errObj?.message ?? `Không thể tải dữ liệu (HTTP ${response.status}).`;
+              record.error = errMsg;
               record.errorCode = errObj?.code ?? 'UPSTREAM_ERROR';
+              notifyRecordListeners(record);
+            } else {
+              record.meta = {
+                updatedAt: record.meta?.updatedAt ?? new Date().toISOString(),
+                source: record.meta?.source ?? 'stale-cache',
+                stale: true,
+                warning: errMsg,
+              };
               notifyRecordListeners(record);
             }
             return;
@@ -186,13 +195,24 @@ export function useWidgetQuery<T>({
           notifyRecordListeners(record);
         })
         .catch((err: unknown) => {
-          if (err instanceof DOMException && err.name === 'AbortError') return;
+          const isAbort = err instanceof DOMException && err.name === 'AbortError';
+          const errMsg = isAbort
+            ? 'Hết thời gian chờ phản hồi từ máy chủ.'
+            : err instanceof Error && err.message
+              ? err.message
+              : 'Lỗi kết nối máy chủ nội bộ.';
+
           if (!silent || record.data === null) {
-            record.error =
-              err instanceof Error && err.message
-                ? err.message
-                : 'Lỗi kết nối máy chủ nội bộ.';
-            record.errorCode = 'UPSTREAM_ERROR';
+            record.error = errMsg;
+            record.errorCode = isAbort ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_ERROR';
+            notifyRecordListeners(record);
+          } else {
+            record.meta = {
+              updatedAt: record.meta?.updatedAt ?? new Date().toISOString(),
+              source: record.meta?.source ?? 'stale-cache',
+              stale: true,
+              warning: errMsg,
+            };
             notifyRecordListeners(record);
           }
         })

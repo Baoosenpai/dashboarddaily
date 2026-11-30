@@ -44,6 +44,7 @@ import { GET as getPetrolimex } from '@/app/api/petrolimex/route';
 import { GET as getStocks } from '@/app/api/stocks/route';
 import { GET as getWeather } from '@/app/api/weather/route';
 import { POST as postPcPrice } from '@/app/api/pc-price/route';
+import { resetApiRateLimiters } from '@/lib/security/api-guards';
 
 const PETROLIMEX_HTML_FIXTURE = `
 <!doctype html>
@@ -69,6 +70,7 @@ const PETROLIMEX_HTML_FIXTURE = `
 
 describe('Petrolimex, Gold, Stocks, PC Price scrapers, domain helpers, and API routes', () => {
   beforeEach(() => {
+    resetApiRateLimiters();
     weatherCache.clear();
     petrolimexCache.clear();
     pcPriceCache.clear();
@@ -883,5 +885,208 @@ describe('Petrolimex, Gold, Stocks, PC Price scrapers, domain helpers, and API r
     const metricSameDay = applyMetricStep(metric, 1, fixedDate);
     expect(metricSameDay.history).toHaveLength(30);
     expect(metricSameDay.history[29]).toEqual({ date: '2026-11-28', value: 8 });
+  });
+
+  it('falls back cleanly to stale-cache/seed-fallback on Cloudflare 200 challenge pages and returns 422 BLOCKED_OR_DYNAMIC on /api/pc-price', async () => {
+    const cloudflareChallengeHtml = `
+      <!doctype html>
+      <html>
+        <head><title>Just a moment...</title></head>
+        <body>
+          <div id="cf-browser-verification">Checking your browser before accessing...</div>
+        </body>
+      </html>
+    `;
+
+    // 1. No cache -> /api/gold and /api/petrolimex fall back to seed-fallback (never crash or empty items)
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () =>
+        new Response(cloudflareChallengeHtml, {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+    );
+
+    const goldSeedRes = await getGold(new NextRequest('http://localhost/api/gold'));
+    const goldSeedBody = await goldSeedRes.json();
+    expect(goldSeedRes.status).toBe(200);
+    expect(goldSeedBody.source).toBe('seed-fallback');
+    expect(goldSeedBody.stale).toBe(true);
+    expect(goldSeedBody.data.brands.length).toBeGreaterThan(0);
+
+    const fuelSeedRes = await getPetrolimex(
+      new NextRequest('http://localhost/api/petrolimex'),
+    );
+    const fuelSeedBody = await fuelSeedRes.json();
+    expect(fuelSeedRes.status).toBe(200);
+    expect(fuelSeedBody.source).toBe('seed-fallback');
+    expect(fuelSeedBody.stale).toBe(true);
+    expect(fuelSeedBody.data.items.length).toBeGreaterThan(0);
+
+    // 2. With expired stale cache -> both return stale-cache + stale: true
+    goldCache.set('gold:latest', SEED_GOLD_SNAPSHOT, {
+      ttlMs: 0,
+      staleWindowMs: 60_000,
+      now: Date.now() - 1000,
+    });
+    petrolimexCache.set('petrolimex:latest', SEED_PETROLIMEX_SNAPSHOT, {
+      ttlMs: 0,
+      staleWindowMs: 60_000,
+      now: Date.now() - 1000,
+    });
+
+    const goldStaleRes = await getGold(new NextRequest('http://localhost/api/gold'));
+    const goldStaleBody = await goldStaleRes.json();
+    expect(goldStaleRes.status).toBe(200);
+    expect(goldStaleBody.source).toBe('stale-cache');
+    expect(goldStaleBody.stale).toBe(true);
+
+    const fuelStaleRes = await getPetrolimex(
+      new NextRequest('http://localhost/api/petrolimex'),
+    );
+    const fuelStaleBody = await fuelStaleRes.json();
+    expect(fuelStaleRes.status).toBe(200);
+    expect(fuelStaleBody.source).toBe('stale-cache');
+    expect(fuelStaleBody.stale).toBe(true);
+
+    // 3. /api/pc-price HTTP 200 Cloudflare HTML -> 422 BLOCKED_OR_DYNAMIC
+    const pcCfRes = await postPcPrice(
+      new NextRequest('http://localhost/api/pc-price', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url: 'https://gearvn.com/products/ram-ddr5' }),
+      }),
+    );
+    const pcCfBody = await pcCfRes.json();
+    expect(pcCfRes.status).toBe(422);
+    expect(pcCfBody.error.code).toBe('BLOCKED_OR_DYNAMIC');
+  });
+
+  it('rejects garbage price tokens ("Liên hệ", "-", "0", "999,999,999,999") and handles mixed . / , and mixed lượng + chỉ rows', () => {
+    expect(normalizeGoldPriceToVndChi('Liên hệ')).toBeNull();
+    expect(normalizeGoldPriceToVndChi('-')).toBeNull();
+    expect(normalizeGoldPriceToVndChi('0')).toBeNull();
+    expect(normalizeGoldPriceToVndChi('13.600.000')).toBe(13_600_000);
+    expect(normalizeGoldPriceToVndChi('13,600,000')).toBe(13_600_000);
+    expect(normalizeGoldPriceToVndChi('136.000.000')).toBe(13_600_000);
+    expect(normalizeGoldPriceToVndChi('8.450,50')).toBe(8_450_500);
+
+    const mixedAndDirtyHtml = `
+      <html><body>
+        <table>
+          <thead>
+            <tr><th>Loại vàng SJC</th><th>Mua vào</th><th>Bán ra</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Vàng miếng SJC 1L</td><td>134.000.000</td><td>136.000.000</td></tr>
+            <tr><td>Nhẫn trơn SJC 1 chỉ</td><td>13,400,000</td><td>13.600.000</td></tr>
+            <tr><td>Vàng nhẫn 9999 đặt trước</td><td>Liên hệ</td><td>13,500,000</td></tr>
+            <tr><td>Vàng lỗi giá không đồng</td><td>0</td><td>-</td></tr>
+            <tr><td>Vàng lỗi quá ngưỡng</td><td>999,999,999,999</td><td>Liên hệ</td></tr>
+          </tbody>
+        </table>
+      </body></html>
+    `;
+
+    const parsed = parseGoldBrandHtml(mixedAndDirtyHtml, 'sjc');
+    expect(parsed.items.map((item) => item.name)).toEqual([
+      'Vàng miếng SJC 1L',
+      'Nhẫn trơn SJC 1 chỉ',
+      'Vàng nhẫn 9999 đặt trước',
+    ]);
+    expect(parsed.items[0]).toMatchObject({
+      buyPrice: 13_400_000,
+      sellPrice: 13_600_000,
+    });
+    expect(parsed.items[1]).toMatchObject({
+      buyPrice: 13_400_000,
+      sellPrice: 13_600_000,
+    });
+    expect(parsed.items[2]).toMatchObject({
+      buyPrice: null,
+      sellPrice: 13_500_000,
+    });
+  });
+
+  it('guards against NaN/Infinity on Yahoo Finance missing fields, holiday nulls, and 1-element close arrays', () => {
+    // Missing regularMarketPrice, close contains multiple nulls and only 1 valid value
+    const holidaySparsePayload = {
+      chart: {
+        result: [
+          {
+            meta: {
+              symbol: 'VCB.VN',
+              currency: 'VND',
+              shortName: 'Vietcombank',
+            },
+            indicators: {
+              quote: [
+                {
+                  close: [null, null, 91500, null],
+                },
+              ],
+            },
+          },
+        ],
+        error: null,
+      },
+    };
+    const parsedSparse = parseYahooChartResponse(
+      holidaySparsePayload,
+      'VCB',
+      'VCB.VN',
+    );
+    expect(parsedSparse.price).toBe(91500);
+    expect(parsedSparse.previousClose).toBe(91500);
+    expect(parsedSparse.change).toBe(0);
+    expect(parsedSparse.changePercent).toBe(0);
+    expect(Number.isFinite(parsedSparse.change)).toBe(true);
+    expect(Number.isFinite(parsedSparse.changePercent)).toBe(true);
+
+    // Zero previousClose artifact in metadata must not divide by zero to Infinity
+    const zeroPrevClosePayload = {
+      chart: {
+        result: [
+          {
+            meta: {
+              symbol: 'HPG.VN',
+              currency: 'VND',
+              regularMarketPrice: 28500,
+              previousClose: 0,
+              chartPreviousClose: 0,
+            },
+            indicators: {
+              quote: [{ close: [28500] }],
+            },
+          },
+        ],
+        error: null,
+      },
+    };
+    const parsedZeroPrev = parseYahooChartResponse(
+      zeroPrevClosePayload,
+      'HPG',
+      'HPG.VN',
+    );
+    expect(parsedZeroPrev.previousClose).toBe(28500);
+    expect(parsedZeroPrev.change).toBe(0);
+    expect(parsedZeroPrev.changePercent).toBe(0);
+    expect(Number.isFinite(parsedZeroPrev.changePercent)).toBe(true);
+
+    // Completely null closes & no regularMarketPrice throws PARSE_FAILED instead of NaN
+    const emptyHolidayPayload = {
+      chart: {
+        result: [
+          {
+            meta: { symbol: 'FPT.VN' },
+            indicators: { quote: [{ close: [null, null] }] },
+          },
+        ],
+        error: null,
+      },
+    };
+    expect(() =>
+      parseYahooChartResponse(emptyHolidayPayload, 'FPT', 'FPT.VN'),
+    ).toThrowError();
   });
 });

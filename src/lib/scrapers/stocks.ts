@@ -210,16 +210,21 @@ export function parseYahooChartResponse(
   }
 
   const prevFromMeta =
-    typeof meta.previousClose === 'number' && Number.isFinite(meta.previousClose)
+    typeof meta.previousClose === 'number' &&
+    Number.isFinite(meta.previousClose) &&
+    meta.previousClose > 0
       ? meta.previousClose
       : undefined;
 
-  const prevFromSeries =
+  const seriesPrev =
     validCloses.length >= 2 ? validCloses[validCloses.length - 2] : undefined;
+  const prevFromSeries =
+    seriesPrev !== undefined && seriesPrev > 0 ? seriesPrev : undefined;
 
   const prevFromChart =
     typeof meta.chartPreviousClose === 'number' &&
-    Number.isFinite(meta.chartPreviousClose)
+    Number.isFinite(meta.chartPreviousClose) &&
+    meta.chartPreviousClose > 0
       ? meta.chartPreviousClose
       : undefined;
 
