@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { applyPomodoroFocusToMetrics } from '@/lib/domain/metrics';
+import {
+  normalizePersonalMetricsConfig,
+  recordCompletedFocusSessionInHistory,
+} from '@/lib/personal/metrics';
 import { createDashboardFromTemplate } from '@/lib/domain/templates';
 import { resolveDashboardAppearance } from '@/lib/hud/appearance';
 import {
@@ -823,25 +827,29 @@ export function useDashboard(options?: UseDashboardOptions) {
         const parsed = PersonalMetricsConfigSchema.safeParse(widget.config);
         if (!parsed.success) continue;
 
+        const normalizedConfig = normalizePersonalMetricsConfig(parsed.data);
         const result = applyPomodoroFocusToMetrics(
-          parsed.data.metrics,
+          normalizedConfig.metrics,
           durationMinutes,
           now,
         );
-        if (!result.updated || !result.matchedMetric) continue;
+
+        const nextMetricsConfig = recordCompletedFocusSessionInHistory(
+          normalizedConfig,
+          {
+            durationMinutes,
+            completedAt: now,
+            metricsBefore: normalizedConfig.metrics,
+            metricsAfter: result.updated
+              ? result.metrics
+              : normalizedConfig.metrics,
+          },
+        );
 
         nextWidgets[instanceId] = {
           ...widget,
-          config: {
-            ...parsed.data,
-            metrics: result.metrics,
-          } as Record<string, unknown>,
+          config: nextMetricsConfig as Record<string, unknown>,
         };
-        updatedMetricName = result.matchedMetric.name;
-        const reachedDailyGoal =
-          result.matchedMetric.target !== undefined &&
-          result.matchedMetric.target > 0 &&
-          result.matchedMetric.value >= result.matchedMetric.target;
 
         undoSnapshotRef.current = current;
         const nextDoc: DashboardDocument = {
@@ -850,13 +858,27 @@ export function useDashboard(options?: UseDashboardOptions) {
           widgets: nextWidgets,
         };
         commitDocument(nextDoc, true);
-        pushNotice({
-          message: reachedDailyGoal
-            ? `Chúc mừng! Đã cộng +${durationMinutes} phút vào ${updatedMetricName} — Đủ mục tiêu ngày ✓`
-            : `Tuyệt vời! Đã cộng +${durationMinutes} phút vào ${updatedMetricName}.`,
-          tone: 'info',
-          canUndo: true,
-        });
+
+        if (result.updated && result.matchedMetric) {
+          updatedMetricName = result.matchedMetric.name;
+          const reachedDailyGoal =
+            result.matchedMetric.target !== undefined &&
+            result.matchedMetric.target > 0 &&
+            result.matchedMetric.value >= result.matchedMetric.target;
+          pushNotice({
+            message: reachedDailyGoal
+              ? `Chúc mừng! Đã cộng +${durationMinutes} phút vào ${updatedMetricName} — Đủ mục tiêu ngày ✓`
+              : `Tuyệt vời! Đã cộng +${durationMinutes} phút vào ${updatedMetricName}.`,
+            tone: 'info',
+            canUndo: true,
+          });
+        } else {
+          pushNotice({
+            message: `Tuyệt vời! Đã ghi nhận phiên Focus ${durationMinutes} phút.`,
+            tone: 'info',
+            canUndo: true,
+          });
+        }
         return;
       }
 

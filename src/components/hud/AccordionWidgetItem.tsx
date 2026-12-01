@@ -45,6 +45,7 @@ export interface AccordionWidgetItemProps {
   title: string;
   iconName: WidgetIconName;
   summaryText: string;
+  summaryVisual?: ReactNode;
   livePomodoroSummary?: boolean;
   isExpanded: boolean;
   density?: HudDensity;
@@ -62,6 +63,7 @@ function AccordionWidgetItemBase({
   title,
   iconName,
   summaryText,
+  summaryVisual,
   livePomodoroSummary = false,
   isExpanded,
   density = 'comfortable',
@@ -162,6 +164,7 @@ function AccordionWidgetItemBase({
           </span>
 
           <span className="flex shrink-0 items-center gap-1.5">
+            {summaryVisual}
             <span className="tabular-nums max-w-[185px] truncate text-[13px] font-semibold text-white">
               {livePomodoroSummary ? (
                 <LivePomodoroSummaryText baseText={summaryText} />

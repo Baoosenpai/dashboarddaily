@@ -1759,4 +1759,99 @@ describe('Glassy Corner HUD (432px)', () => {
       expect(saved.widgets['w-music-1'].config.queue[1].playable).toBe(true);
     });
   });
+
+  it('hiển thị 3 vòng SVG tiến độ + XX% · 🔥 N ngày khi thu gọn Chỉ số cá nhân, check thói quen & +250ml có Hoàn tác 3.5s, Heatmap 28 ngày & Freeze, và Last-Time Tracker', async () => {
+    seedOnboardedItLife();
+    render(<CornerHudRoot />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('accordion-widget-w-metrics-1')).toBeInTheDocument();
+    });
+
+    vi.useFakeTimers();
+
+    // Khi thu gọn: hiện đủ 3 vòng tròn tiến độ SVG (#F5C24E, #38BDF8, #4ADE80) + chuỗi XX% · 🔥 N ngày
+    const metricsRow = screen.getByTestId('accordion-widget-w-metrics-1');
+    expect(within(metricsRow).getByTestId('hud-metrics-rings')).toBeInTheDocument();
+    expect(within(metricsRow).getByTestId('hud-ring-deep-work')).toBeInTheDocument();
+    expect(within(metricsRow).getByTestId('hud-ring-water')).toBeInTheDocument();
+    expect(within(metricsRow).getByTestId('hud-ring-habits')).toBeInTheDocument();
+    expect(metricsRow).toHaveTextContent(/\d+%\s*·\s*🔥\s*\d+\s*ngày/);
+
+    // Mở widget Chỉ số cá nhân -> hiện 3 thẻ gọn
+    fireEvent.click(within(metricsRow).getByRole('button', { name: /Chỉ số cá nhân/i }));
+    expect(screen.getByTestId('metrics-card-today')).toBeInTheDocument();
+    expect(screen.getByTestId('metrics-card-heatmap')).toBeInTheDocument();
+    expect(screen.getByTestId('metrics-card-last-time')).toBeInTheDocument();
+
+    // 1. Check 1 thói quen -> hiện thanh Hoàn tác 3.5s -> bấm Hoàn tác khôi phục trạng thái chưa check
+    const habitsList = within(metricsRow).getByTestId('metrics-habits-list');
+    const firstHabitCheckbox = within(habitsList).getAllByRole('checkbox')[0]!;
+    expect(firstHabitCheckbox).not.toBeChecked();
+    fireEvent.click(firstHabitCheckbox);
+    expect(firstHabitCheckbox).toBeChecked();
+
+    const undoBanner = within(metricsRow).getByTestId('metrics-inline-undo');
+    expect(undoBanner).toBeInTheDocument();
+    fireEvent.click(within(undoBanner).getByTestId('metrics-undo-btn'));
+    expect(firstHabitCheckbox).not.toBeChecked();
+    expect(within(metricsRow).queryByTestId('metrics-inline-undo')).not.toBeInTheDocument();
+
+    // 2. Bấm +250ml nước (1500 -> 1750 ml) -> hiện Hoàn tác -> bấm Hoàn tác về lại 1500 ml
+    fireEvent.click(within(metricsRow).getByTestId('water-quick-250-water-ml'));
+    expect(metricsRow).toHaveTextContent(/1750\s*ml/);
+    fireEvent.click(within(metricsRow).getByTestId('metrics-undo-btn'));
+    expect(metricsRow).toHaveTextContent(/1500\s*ml/);
+
+    // 3. Thử nút Đóng băng hôm nay -> cập nhật 2/2 -> 1/2 và disable nút
+    const freezeBtn = within(metricsRow).getByTestId('metrics-freeze-btn');
+    expect(freezeBtn).toHaveTextContent(/2\/2/);
+    fireEvent.click(freezeBtn);
+    expect(freezeBtn).toBeDisabled();
+    expect(freezeBtn).toHaveTextContent(/1\/2/);
+
+    // 4. Nhập nhãn phiên Focus và hoàn thành phiên 25 phút -> lưu vào dailyHistory.sessions và xem được trên Heatmap
+    const sessionInput = within(metricsRow).getByTestId('metrics-session-label-input');
+    fireEvent.change(sessionInput, { target: { value: 'Ôn CSDL' } });
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Focus Mode' }));
+    const overlay = screen.getByTestId('focus-overlay');
+    expect(within(overlay).getByTestId('focus-session-label-input')).toHaveValue('Ôn CSDL');
+    expect(within(overlay).getByTestId('focus-cycle-dots')).toHaveAttribute(
+      'data-sessions-today',
+      '0',
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(25 * 60 * 1000);
+    });
+
+    // Chu kỳ cập nhật lên 1 phiên và tắt Focus running
+    expect(within(metricsRow).getByTestId('metrics-cycle-dots')).toHaveAttribute(
+      'data-sessions-today',
+      '1',
+    );
+
+    // 5. Bấm vào ô cuối cùng trên Heatmap (hôm nay) -> hiện chi tiết ngày & phiên "Ôn CSDL · 25p"
+    const heatmapCells = within(
+      within(metricsRow).getByTestId('metrics-heatmap-grid'),
+    ).getAllByRole('button');
+    expect(heatmapCells).toHaveLength(28);
+    fireEvent.click(heatmapCells[27]!);
+
+    const detailBox = within(metricsRow).getByTestId('metrics-heatmap-detail');
+    expect(detailBox).toHaveTextContent(/Ôn CSDL/);
+    expect(detailBox).toHaveTextContent(/25p/);
+    expect(detailBox).toHaveTextContent(/1500 ml/);
+
+    // 6. Mở thẻ thu gọn "Lần cuối làm X" -> bấm "Vừa làm" cập nhật sang Hôm nay
+    expect(within(metricsRow).queryByTestId('metrics-last-time-list')).not.toBeInTheDocument();
+    fireEvent.click(within(metricsRow).getByTestId('metrics-last-time-toggle'));
+    const lastTimeList = within(metricsRow).getByTestId('metrics-last-time-list');
+    expect(lastTimeList).toHaveTextContent('Vệ sinh PC');
+    fireEvent.click(within(lastTimeList).getByTestId('last-time-done-lt-clean-pc'));
+    expect(within(lastTimeList).getByTestId('last-time-row-lt-clean-pc')).toHaveTextContent(
+      'Hôm nay',
+    );
+  });
 });

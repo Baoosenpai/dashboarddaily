@@ -50,6 +50,9 @@ export interface FocusOverlayProps {
   canDecrease: boolean;
   canIncrease: boolean;
   deepWorkStatus: FocusOverlayDeepWorkStatus | null;
+  sessionLabel?: string;
+  sessionsCompletedToday?: number;
+  onSessionLabelChange?: (label: string) => void;
   miniPlayerHidden?: boolean;
   onMiniPlayerHiddenChange?: (hidden: boolean) => void;
   onClockStyleChange: (style: FocusClockStyle) => void;
@@ -472,6 +475,9 @@ function ActiveFocusOverlay({
   canDecrease,
   canIncrease,
   deepWorkStatus,
+  sessionLabel: controlledSessionLabel,
+  sessionsCompletedToday = 0,
+  onSessionLabelChange,
   miniPlayerHidden: controlledHidden,
   onMiniPlayerHiddenChange,
   onClockStyleChange,
@@ -493,6 +499,7 @@ function ActiveFocusOverlay({
   const isDocVisible = useDocumentVisible();
   const music = useOptionalMusicQueue();
   const [lampOn, setLampOn] = useState(false);
+  const [uncontrolledSessionLabel, setUncontrolledSessionLabel] = useState('');
   const [waveSettled, setWaveSettled] = useState(false);
   const [quickUrl, setQuickUrl] = useState('');
   const [quickError, setQuickError] = useState<string | null>(null);
@@ -614,6 +621,23 @@ function ActiveFocusOverlay({
   };
 
   const track = music?.currentTrack ?? null;
+  const effectiveSessionLabel =
+    controlledSessionLabel ?? uncontrolledSessionLabel;
+  const handleSessionInputChange = (nextLabel: string) => {
+    const trimmed = nextLabel.slice(0, 60);
+    if (onSessionLabelChange) {
+      onSessionLabelChange(trimmed);
+    } else {
+      setUncontrolledSessionLabel(trimmed);
+    }
+  };
+  const safeSessionsToday = Math.max(0, sessionsCompletedToday);
+  const cycleFilledDots =
+    safeSessionsToday === 0
+      ? 0
+      : safeSessionsToday % 4 === 0
+        ? 4
+        : safeSessionsToday % 4;
 
   return (
     <section
@@ -946,6 +970,40 @@ function ActiveFocusOverlay({
                 </button>
               );
             })}
+          </div>
+
+          <div className="flex w-full max-w-[330px] items-center gap-2">
+            <input
+              type="text"
+              maxLength={60}
+              value={effectiveSessionLabel}
+              aria-label="Nhãn phiên Focus (Đang làm gì)"
+              data-testid="focus-session-label-input"
+              onChange={(event) => handleSessionInputChange(event.target.value)}
+              placeholder="Đang làm gì? (vd: Ôn CSDL, Fix bug...)"
+              className="h-7 min-w-0 flex-1 rounded-md border border-white/15 bg-black/35 px-2.5 text-xs text-white placeholder:text-zinc-300/65 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            />
+            <div
+              data-testid="focus-cycle-dots"
+              data-sessions-today={safeSessionsToday}
+              aria-label={`Chu kỳ hôm nay: ${cycleFilledDots}/4 (${safeSessionsToday} phiên)`}
+              title={`Chu kỳ hôm nay: ${cycleFilledDots}/4 (${safeSessionsToday} phiên)`}
+              className="flex shrink-0 items-center gap-1 rounded-full border border-white/15 bg-black/35 px-2 py-1"
+            >
+              {[0, 1, 2, 3].map((dotIdx) => (
+                <span
+                  key={dotIdx}
+                  aria-hidden="true"
+                  className={`text-[10px] leading-none ${
+                    dotIdx < cycleFilledDots
+                      ? 'text-[var(--accent)]'
+                      : 'text-white/30'
+                  }`}
+                >
+                  {dotIdx < cycleFilledDots ? '●' : '○'}
+                </span>
+              ))}
+            </div>
           </div>
 
           <div

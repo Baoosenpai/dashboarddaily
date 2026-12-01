@@ -1,6 +1,14 @@
 import { calculateEvn5Tier } from '@/lib/domain/evn';
 import { computeExamCountdown, VN_EXAM_PRESETS } from '@/lib/domain/exam';
 import { findDeepWorkMetricIndex } from '@/lib/domain/metrics';
+import {
+  computeDailyScorePct,
+  computeStreakStats,
+  extractDailyTargets,
+  getLiveTodayDayEntry,
+  getLocalDateKey,
+  normalizePersonalMetricsConfig,
+} from '@/lib/personal/metrics';
 import type {
   GoldPayload,
   PetrolimexPayload,
@@ -13,7 +21,6 @@ import {
   ExamCountdownConfigSchema,
   GoldPriceConfigSchema,
   PcPriceTrackerConfigSchema,
-  PersonalMetricsConfigSchema,
   PetrolimexConfigSchema,
   StockWatchlistConfigSchema,
   WeatherConfigSchema,
@@ -21,6 +28,64 @@ import {
   type ExamItem,
   type GoldPriceConfig,
 } from '@/lib/schemas/widgets';
+
+export interface PersonalMetricsHudSummary {
+  deepWorkPct: number;
+  waterPct: number;
+  habitsPct: number;
+  dailyScorePct: number;
+  streakDays: number;
+  summaryText: string;
+}
+
+export function getPersonalMetricsHudSummary(
+  config: unknown,
+  nowDate: Date = new Date(),
+  overrideDateKey?: string,
+): PersonalMetricsHudSummary {
+  const resolved = normalizePersonalMetricsConfig(config);
+  const todayKey = overrideDateKey ?? getLocalDateKey(nowDate);
+  const targets = extractDailyTargets(resolved.metrics);
+  const todayEntry = getLiveTodayDayEntry(resolved, todayKey);
+
+  const deepWorkPct = Math.round(
+    Math.max(
+      0,
+      Math.min(1, todayEntry.deepWorkMinutes / targets.deepWorkTargetMinutes),
+    ) * 100,
+  );
+  const waterPct = Math.round(
+    Math.max(0, Math.min(1, todayEntry.waterMl / targets.waterTargetMl)) * 100,
+  );
+  const habitsPct =
+    todayEntry.habitsTotal > 0
+      ? Math.round(
+          Math.max(0, Math.min(1, todayEntry.habitsDone / todayEntry.habitsTotal)) *
+            100,
+        )
+      : 0;
+
+  const dailyScorePct = computeDailyScorePct(todayEntry, targets);
+  const effectiveHistory =
+    dailyScorePct > 0 || todayEntry.frozen
+      ? {
+          ...resolved.dailyHistory,
+          [todayKey]: todayEntry,
+        }
+      : resolved.dailyHistory;
+
+  const streak = computeStreakStats(effectiveHistory, todayKey, targets);
+  const summaryText = `${dailyScorePct}% · 🔥 ${streak.currentStreak} ngày`;
+
+  return {
+    deepWorkPct,
+    waterPct,
+    habitsPct,
+    dailyScorePct,
+    streakDays: streak.currentStreak,
+    summaryText,
+  };
+}
 
 export interface LiveSummaryTelemetry {
   weather: WeatherPayload | null;
@@ -229,12 +294,12 @@ export function getWidgetSummaryText(
     }
 
     case 'personal-metrics': {
-      const parsed = PersonalMetricsConfigSchema.safeParse(instance.config);
-      const metrics = parsed.success ? parsed.data.metrics : [];
+      const resolved = normalizePersonalMetricsConfig(instance.config);
 
       if (telemetry.pomodoro?.isRunning) {
-        const deepIdx = findDeepWorkMetricIndex(metrics);
-        const targetMetric = deepIdx !== -1 ? metrics[deepIdx] : metrics[0];
+        const deepIdx = findDeepWorkMetricIndex(resolved.metrics);
+        const targetMetric =
+          deepIdx !== -1 ? resolved.metrics[deepIdx] : resolved.metrics[0];
         const timePrefix = telemetry.pomodoro.formattedTime
           ? `${telemetry.pomodoro.formattedTime} · `
           : '';
@@ -250,13 +315,9 @@ export function getWidgetSummaryText(
         return `${timePrefix}${targetMetric.value}${unitSuffix}`;
       }
 
-      const first = metrics[0];
-      if (!first) return 'Chưa có chỉ số';
-      const unitSuffix = first.unit ? ` ${first.unit}` : '';
-      if (first.target !== undefined) {
-        return `${first.value} / ${first.target}${unitSuffix}`;
-      }
-      return `${first.value}${unitSuffix}`;
+      const nowDate =
+        telemetry.nowMs !== null ? new Date(telemetry.nowMs) : new Date();
+      return getPersonalMetricsHudSummary(resolved, nowDate).summaryText;
     }
 
     case 'pc-price-tracker': {

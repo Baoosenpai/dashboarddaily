@@ -28,6 +28,10 @@ import { VN_EXAM_PRESETS } from '@/lib/domain/exam';
 import { findDeepWorkMetricIndex } from '@/lib/domain/metrics';
 import { getCssVarsForAppearance } from '@/lib/hud/appearance';
 import {
+  getLocalDateKey,
+  normalizePersonalMetricsConfig,
+} from '@/lib/personal/metrics';
+import {
   extractRon95Price,
   formatExamCountdownShort,
   formatGoldDomesticSummary,
@@ -157,9 +161,10 @@ function CornerHudWorkspace({
     toggleWidgetVisibility,
   } = dashboard;
 
-  const {
+    const {
     durationMinutes: pomodoroDurationMinutes,
     isRunning: pomodoroIsRunning,
+    completedCycleCount: pomodoroCompletedCycleCount,
     showProgress: pomodoroShowProgress,
     canDecrease: pomodoroCanDecrease,
     canIncrease: pomodoroCanIncrease,
@@ -172,6 +177,7 @@ function CornerHudWorkspace({
   } = usePomodoroControl();
 
   const [panelOpen, setPanelOpen] = useState(defaultOpen);
+  const [fallbackSessionLabel, setFallbackSessionLabel] = useState('');
   const [addDrawerOpen, setAddDrawerOpen] = useState(false);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [exportImportOpen, setExportImportOpen] = useState(false);
@@ -337,6 +343,10 @@ function CornerHudWorkspace({
     hasExamWidget,
     stocksUrl,
     deepWorkStatus,
+    metricsWidgetId,
+    metricsConfigSnapshot,
+    metricsSessionLabel,
+    metricsSessionsToday,
     musicWidgetId,
     persistedMusicConfig,
   } = useMemo(() => {
@@ -394,12 +404,25 @@ function CornerHudWorkspace({
     const selectedGoldBrand = gParsed?.success ? gParsed.data.selectedBrand : 'all';
 
     let nextDeepWork: FocusOverlayDeepWorkStatus | null = null;
+    let nextMetricsConfig: ReturnType<typeof normalizePersonalMetricsConfig> | null =
+      null;
+    let nextSessionLabel = '';
+    let nextSessionsToday = 0;
     if (metricsWidget) {
       const mParsed = PersonalMetricsConfigSchema.safeParse(metricsWidget.config);
       if (mParsed.success) {
-        const dwIdx = findDeepWorkMetricIndex(mParsed.data.metrics);
+        const normalizedMetrics = normalizePersonalMetricsConfig(mParsed.data);
+        nextMetricsConfig = normalizedMetrics;
+        nextSessionLabel = normalizedMetrics.activeSessionLabel;
+        const todayKey = getLocalDateKey(
+          nowMs !== null ? new Date(nowMs) : new Date(),
+        );
+        nextSessionsToday =
+          normalizedMetrics.dailyHistory[todayKey]?.sessions?.length ?? 0;
+
+        const dwIdx = findDeepWorkMetricIndex(normalizedMetrics.metrics);
         if (dwIdx !== -1) {
-          const dw = mParsed.data.metrics[dwIdx]!;
+          const dw = normalizedMetrics.metrics[dwIdx]!;
           nextDeepWork = {
             name: dw.name,
             value: dw.value,
@@ -434,10 +457,29 @@ function CornerHudWorkspace({
       hasExamWidget: Boolean(examWidget),
       stocksUrl: nextStocksUrl,
       deepWorkStatus: nextDeepWork,
+      metricsWidgetId: metricsWidget?.instanceId ?? null,
+      metricsConfigSnapshot: nextMetricsConfig,
+      metricsSessionLabel: nextSessionLabel,
+      metricsSessionsToday: nextSessionsToday,
       musicWidgetId: musicWidget?.instanceId ?? null,
       persistedMusicConfig: nextMusicConfig,
     };
-  }, [document]);
+  }, [document, nowMs]);
+
+  const handleFocusSessionLabelChange = useCallback(
+    (label: string) => {
+      const safeLabel = label.slice(0, 60);
+      if (metricsWidgetId && metricsConfigSnapshot) {
+        updateWidgetConfig(metricsWidgetId, {
+          ...metricsConfigSnapshot,
+          activeSessionLabel: safeLabel,
+        });
+      } else {
+        setFallbackSessionLabel(safeLabel);
+      }
+    },
+    [metricsWidgetId, metricsConfigSnapshot, updateWidgetConfig],
+  );
 
   const handlePersistMusicConfig = useCallback(
     (nextConfig: YoutubeMusicQueueConfig) => {
@@ -526,10 +568,18 @@ function CornerHudWorkspace({
     [appearance],
   );
 
+  const effectiveSessionLabel = metricsWidgetId
+    ? metricsSessionLabel
+    : fallbackSessionLabel;
+  const effectiveSessionsToday = metricsWidgetId
+    ? metricsSessionsToday
+    : pomodoroCompletedCycleCount;
+
   const stablePomodoroProp = useMemo(
     () => ({
       durationMinutes: pomodoroDurationMinutes,
       isRunning: pomodoroIsRunning,
+      sessionsCompletedToday: effectiveSessionsToday,
       showProgress: pomodoroShowProgress,
       canDecrease: pomodoroCanDecrease,
       canIncrease: pomodoroCanIncrease,
@@ -543,6 +593,7 @@ function CornerHudWorkspace({
     [
       pomodoroDurationMinutes,
       pomodoroIsRunning,
+      effectiveSessionsToday,
       pomodoroShowProgress,
       pomodoroCanDecrease,
       pomodoroCanIncrease,
@@ -735,6 +786,8 @@ function CornerHudWorkspace({
           telemetry={telemetry}
           focusOverlayPhase={focusOverlayPhase}
           deepWorkStatus={deepWorkStatus}
+          focusSessionLabel={effectiveSessionLabel}
+          onFocusSessionLabelChange={handleFocusSessionLabelChange}
           pomodoro={stablePomodoroProp}
           onExitFocusOverlay={handleExitFocusOverlay}
           onFocusClockStyleChange={handleFocusClockStyleChange}

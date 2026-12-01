@@ -11,6 +11,7 @@ import { usePomodoro } from '@/hooks/usePomodoro';
 export interface PomodoroControlContextValue {
   durationMinutes: number;
   isRunning: boolean;
+  completedCycleCount: number;
   showProgress: boolean;
   canDecrease: boolean;
   canIncrease: boolean;
@@ -71,6 +72,7 @@ export function PomodoroProvider({
     secondsLeft,
     formattedTime,
     isRunning,
+    completedCycleCount,
     progressRatio,
     showProgress,
     canDecrease,
@@ -87,6 +89,7 @@ export function PomodoroProvider({
     () => ({
       durationMinutes,
       isRunning,
+      completedCycleCount,
       showProgress,
       canDecrease,
       canIncrease,
@@ -100,6 +103,7 @@ export function PomodoroProvider({
     [
       durationMinutes,
       isRunning,
+      completedCycleCount,
       showProgress,
       canDecrease,
       canIncrease,

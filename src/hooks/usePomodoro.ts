@@ -22,6 +22,7 @@ export function usePomodoro(options?: UsePomodoroOptions) {
   const [durationMinutes, setDurationMinutes] = useState(POMODORO_DEFAULT_MINUTES);
   const [secondsLeft, setSecondsLeft] = useState(POMODORO_DEFAULT_MINUTES * 60);
   const [isRunning, setIsRunning] = useState(false);
+  const [completedCycleCount, setCompletedCycleCount] = useState(0);
 
   const secondsLeftRef = useRef(secondsLeft);
   const durationMinutesRef = useRef(durationMinutes);
@@ -55,6 +56,7 @@ export function usePomodoro(options?: UsePomodoroOptions) {
         isRunningRef.current = false;
         setSecondsLeft(0);
         setIsRunning(false);
+        setCompletedCycleCount((prev) => prev + 1);
         onCompleteRef.current?.(durationMinutesRef.current);
         return;
       }
@@ -143,6 +145,7 @@ export function usePomodoro(options?: UsePomodoroOptions) {
     secondsLeft,
     formattedTime: formatPomodoroTime(secondsLeft),
     isRunning,
+    completedCycleCount,
     progressRatio,
     showProgress,
     canDecrease: durationMinutes > POMODORO_MIN_MINUTES,

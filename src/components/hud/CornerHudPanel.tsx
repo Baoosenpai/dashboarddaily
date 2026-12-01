@@ -25,11 +25,13 @@ import { HudFrameOverlay } from '@/components/hud/frames/HudFrameOverlay';
 import { useDocumentVisible } from '@/hooks/useDocumentVisible';
 import type { DashboardNotice } from '@/hooks/useDashboard';
 import {
+  getPersonalMetricsHudSummary,
   getWidgetSummaryText,
   type LiveSummaryTelemetry,
 } from '@/lib/hud/summaries';
 import { getWidgetDefinition } from '@/lib/registry/widget-registry';
 import type { HudFocusSyncBridge } from '@/lib/registry/types';
+import { PersonalMetricsRingsSummary } from '@/widgets/personal-metrics/PersonalMetricsWidget';
 import type {
   AmbientEffectId,
   AppearanceAccentColor,
@@ -138,6 +140,7 @@ function ExpandedWidgetBody({
 interface MemoizedWidgetRowProps {
   instance: WidgetInstance;
   summaryText: string;
+  metricsNowMs?: number | null;
   isExpanded: boolean;
   density: HudDensity;
   focusSync?: HudFocusSyncBridge;
@@ -151,6 +154,7 @@ interface MemoizedWidgetRowProps {
 const MemoizedWidgetRow = memo(function MemoizedWidgetRow({
   instance,
   summaryText,
+  metricsNowMs,
   isExpanded,
   density,
   focusSync,
@@ -163,6 +167,18 @@ const MemoizedWidgetRow = memo(function MemoizedWidgetRow({
   const def = getWidgetDefinition(instance.type);
   const livePomodoroSummary =
     instance.type === 'personal-metrics' && Boolean(focusSync?.isRunning);
+  const metricsSummary = useMemo(
+    () =>
+      instance.type === 'personal-metrics'
+        ? getPersonalMetricsHudSummary(
+            instance.config,
+            metricsNowMs !== null && metricsNowMs !== undefined
+              ? new Date(metricsNowMs)
+              : new Date(),
+          )
+        : null,
+    [instance.type, instance.config, metricsNowMs],
+  );
 
   return (
     <AccordionWidgetItem
@@ -170,6 +186,11 @@ const MemoizedWidgetRow = memo(function MemoizedWidgetRow({
       title={instance.title ?? def.title}
       iconName={def.iconName}
       summaryText={summaryText}
+      summaryVisual={
+        metricsSummary ? (
+          <PersonalMetricsRingsSummary summary={metricsSummary} />
+        ) : undefined
+      }
       livePomodoroSummary={livePomodoroSummary}
       isExpanded={isExpanded}
       density={density}
@@ -203,11 +224,14 @@ export interface CornerHudPanelProps {
   telemetry: LiveSummaryTelemetry;
   focusOverlayPhase?: 'closed' | 'open' | 'closing';
   deepWorkStatus?: FocusOverlayDeepWorkStatus | null;
+  focusSessionLabel?: string;
+  onFocusSessionLabelChange?: (label: string) => void;
   pomodoro: {
     formattedTime?: string;
     secondsLeft?: number;
     durationMinutes: number;
     isRunning: boolean;
+    sessionsCompletedToday?: number;
     progressRatio?: number;
     showProgress: boolean;
     canDecrease: boolean;
@@ -270,6 +294,8 @@ export const CornerHudPanel = memo(function CornerHudPanel({
   telemetry,
   focusOverlayPhase = 'closed',
   deepWorkStatus = null,
+  focusSessionLabel = '',
+  onFocusSessionLabelChange,
   pomodoro,
   onExitFocusOverlay,
   onFocusClockStyleChange,
@@ -402,9 +428,15 @@ export const CornerHudPanel = memo(function CornerHudPanel({
     () => ({
       isRunning: pomodoro.isRunning,
       durationMinutes: pomodoro.durationMinutes,
+      sessionsCompletedToday: pomodoro.sessionsCompletedToday,
       startFocus: pomodoro.onStartFocus,
     }),
-    [pomodoro.isRunning, pomodoro.durationMinutes, pomodoro.onStartFocus],
+    [
+      pomodoro.isRunning,
+      pomodoro.durationMinutes,
+      pomodoro.sessionsCompletedToday,
+      pomodoro.onStartFocus,
+    ],
   );
 
   return (
@@ -700,6 +732,7 @@ export const CornerHudPanel = memo(function CornerHudPanel({
                       <MemoizedWidgetRow
                         instance={instance}
                         summaryText={getWidgetSummaryText(instance, telemetry)}
+                        metricsNowMs={isPersonalMetrics ? telemetry.nowMs : undefined}
                         isExpanded={Boolean(expandedMap[instance.instanceId])}
                         density={appearance.density}
                         focusSync={
@@ -754,6 +787,9 @@ export const CornerHudPanel = memo(function CornerHudPanel({
             canDecrease={pomodoro.canDecrease}
             canIncrease={pomodoro.canIncrease}
             deepWorkStatus={deepWorkStatus}
+            sessionLabel={focusSessionLabel}
+            sessionsCompletedToday={pomodoro.sessionsCompletedToday ?? 0}
+            onSessionLabelChange={onFocusSessionLabelChange}
             miniPlayerHidden={focusMiniPlayerHidden}
             onMiniPlayerHiddenChange={setFocusMiniPlayerHidden}
             onClockStyleChange={handleFocusClockStyle}

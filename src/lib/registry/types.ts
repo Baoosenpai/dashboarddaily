@@ -6,6 +6,7 @@ export interface HudFocusSyncBridge {
   isRunning: boolean;
   formattedTime?: string;
   durationMinutes: number;
+  sessionsCompletedToday?: number;
   startFocus: () => void;
 }
 

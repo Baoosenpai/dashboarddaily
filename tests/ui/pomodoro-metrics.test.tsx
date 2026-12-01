@@ -272,8 +272,14 @@ describe('Pomodoro -> Deep Work & Water Cup Volume Flow', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Đã cộng +5 phút vào Deep Work',
     );
+    expect(screen.getByTestId('hud-metrics-rings')).toBeInTheDocument();
     expect(screen.getByTestId('accordion-widget-w-metrics-1')).toHaveTextContent(
-      '20 / 120 phút',
+      /🔥\s*1 ngày/,
+    );
+    // Mở widget Chỉ số học tập để xác nhận chi tiết 20 phút / 120 phút
+    fireEvent.click(screen.getByRole('button', { name: /Chỉ số học tập/i }));
+    expect(screen.getByTestId('accordion-widget-w-metrics-1')).toHaveTextContent(
+      /20\s*phút\s*\/\s*120\s*phút/,
     );
   });
 

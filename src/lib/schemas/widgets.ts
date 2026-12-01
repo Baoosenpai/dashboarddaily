@@ -76,10 +76,76 @@ export const PersonalMetricItemSchema = z.object({
 });
 export type PersonalMetricItem = z.infer<typeof PersonalMetricItemSchema>;
 
+export const DateKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+export const DailyFocusSessionSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().max(60),
+  minutes: z.number().finite().positive().max(1440),
+  completedAt: z.string().min(1).max(64),
+});
+export type DailyFocusSession = z.infer<typeof DailyFocusSessionSchema>;
+
+export const DailyMetricsEntrySchema = z.object({
+  deepWorkMinutes: z.number().finite().min(0).max(1440).default(0),
+  waterMl: z.number().finite().min(0).max(50_000).default(0),
+  habitsDone: z.number().int().min(0).max(20).default(0),
+  habitsTotal: z.number().int().min(0).max(20).default(0),
+  frozen: z.boolean().optional(),
+  sessions: z.array(DailyFocusSessionSchema).max(40).optional(),
+});
+export type DailyMetricsEntry = z.infer<typeof DailyMetricsEntrySchema>;
+
+export const DailyHabitItemSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1).max(80),
+  completedDate: DateKeySchema.nullable().default(null),
+});
+export type DailyHabitItem = z.infer<typeof DailyHabitItemSchema>;
+
+export const LastTimeItemSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1).max(60),
+  intervalDays: z.number().int().min(1).max(3650),
+  lastDoneAt: z.string().max(64).nullable().default(null),
+});
+export type LastTimeItem = z.infer<typeof LastTimeItemSchema>;
+
+export function createDefaultDailyHabits(): DailyHabitItem[] {
+  return [
+    { id: 'habit-read', title: 'Đọc tài liệu / code 30p', completedDate: null },
+    { id: 'habit-move', title: 'Vận động 15p', completedDate: null },
+    { id: 'habit-sleep', title: 'Ngủ trước 0h', completedDate: null },
+  ];
+}
+
+export function createDefaultLastTimeItems(): LastTimeItem[] {
+  return [
+    { id: 'lt-clean-pc', title: 'Vệ sinh PC', intervalDays: 30, lastDoneAt: null },
+    { id: 'lt-backup', title: 'Backup dự án', intervalDays: 14, lastDoneAt: null },
+    { id: 'lt-bedsheet', title: 'Thay ga giường', intervalDays: 14, lastDoneAt: null },
+  ];
+}
+
 export const PersonalMetricsConfigSchema = z.object({
   metrics: z.array(PersonalMetricItemSchema).max(8),
+  dailyHistory: z
+    .record(DateKeySchema, DailyMetricsEntrySchema)
+    .default(() => ({})),
+  habits: z
+    .array(DailyHabitItemSchema)
+    .max(6)
+    .default(() => createDefaultDailyHabits()),
+  lastTimeItems: z
+    .array(LastTimeItemSchema)
+    .max(8)
+    .default(() => createDefaultLastTimeItems()),
+  activeSessionLabel: z.string().max(60).default(''),
 });
-export type PersonalMetricsConfig = z.infer<typeof PersonalMetricsConfigSchema>;
+export type PersonalMetricsConfig = z.input<typeof PersonalMetricsConfigSchema>;
+export type ResolvedPersonalMetricsConfig = z.output<
+  typeof PersonalMetricsConfigSchema
+>;
 
 // 6. Theo dõi giá linh kiện PC
 export const PcPartQuoteSnapshotSchema = z.object({
