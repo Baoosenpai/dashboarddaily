@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   Minus,
   Music2,
@@ -10,6 +10,8 @@ import {
   RotateCcw,
   SkipBack,
   SkipForward,
+  Volume2,
+  VolumeX,
   Waves,
   X,
 } from 'lucide-react';
@@ -236,7 +238,7 @@ function ChillWaterClock({
   return (
     <div
       data-testid="focus-clock-chill"
-      className="relative flex h-[172px] w-[184px] items-center justify-center"
+      className="relative flex h-[224px] w-[240px] items-center justify-center"
     >
       <svg
         viewBox="0 0 180 172"
@@ -334,16 +336,16 @@ function ChillWaterClock({
         />
       </svg>
 
-      {/* Sharp tabular-nums Countdown Centered inside Glass Bowl */}
+      {/* Sharp tabular-nums Countdown Centered inside Glass Bowl (130% scale) */}
       <div className="pointer-events-none absolute top-[54%] left-[41%] z-10 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center text-center">
         <span
-          className="tabular-nums text-[32px] font-bold leading-none tracking-tight text-white"
+          className="tabular-nums text-[42px] font-bold leading-none tracking-tight text-white"
           style={{ textShadow: '0 2px 6px rgba(0,0,0,0.85)' }}
         >
           {formattedTime}
         </span>
         <span
-          className="tabular-nums mt-1 whitespace-nowrap text-[10px] font-medium text-sky-100/95"
+          className="tabular-nums mt-1.5 whitespace-nowrap text-[13px] font-medium text-sky-100/95"
           style={{ textShadow: '0 1px 3px rgba(0,0,0,0.85)' }}
         >
           {statusLabel} · {remainingPctText}%
@@ -387,7 +389,32 @@ function CleanMinimalClock({
   );
 }
 
-export function FocusOverlay({
+const OCEAN_AMBIENT_BUBBLES: ReadonlyArray<{
+  left: string;
+  bottom: string;
+  sizePx: number;
+  delay: string;
+  duration: string;
+}> = [
+  { left: '9%', bottom: '-8px', sizePx: 4, delay: '0.2s', duration: '11.5s' },
+  { left: '18%', bottom: '-12px', sizePx: 6, delay: '2.4s', duration: '13.2s' },
+  { left: '29%', bottom: '-6px', sizePx: 3, delay: '4.8s', duration: '10.4s' },
+  { left: '41%', bottom: '-10px', sizePx: 5, delay: '1.3s', duration: '12.8s' },
+  { left: '54%', bottom: '-8px', sizePx: 7, delay: '3.6s', duration: '14.5s' },
+  { left: '66%', bottom: '-12px', sizePx: 4, delay: '6.1s', duration: '11.0s' },
+  { left: '76%', bottom: '-6px', sizePx: 5, delay: '0.9s', duration: '13.6s' },
+  { left: '84%', bottom: '-10px', sizePx: 3, delay: '5.2s', duration: '9.8s' },
+  { left: '91%', bottom: '-8px', sizePx: 6, delay: '2.9s', duration: '12.4s' },
+];
+
+export function FocusOverlay(props: FocusOverlayProps) {
+  if (props.phase === 'closed') {
+    return null;
+  }
+  return <ActiveFocusOverlay {...props} />;
+}
+
+function ActiveFocusOverlay({
   phase,
   clockStyle,
   formattedTime,
@@ -410,6 +437,9 @@ export function FocusOverlay({
   const [quickError, setQuickError] = useState<string | null>(null);
   const [thumbBrokenId, setThumbBrokenId] = useState<string | null>(null);
   const [shipBroken, setShipBroken] = useState(false);
+  const [miniPlayerHidden, setMiniPlayerHidden] = useState(false);
+  const reopenMusicBtnRef = useRef<HTMLButtonElement | null>(null);
+  const miniPlayBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (phase !== 'open') return undefined;
@@ -422,10 +452,6 @@ export function FocusOverlay({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [phase, onExit]);
-
-  if (phase === 'closed') {
-    return null;
-  }
 
   const remainingRatio = Math.max(0, Math.min(1, 1 - progressRatio));
   const statusLabel =
@@ -584,8 +610,63 @@ export function FocusOverlay({
         </div>
       </div>
 
+      {/* GPU-Light Ocean Ambient Layer (Underwater Sunbeams + Rising Sea Bubbles) */}
+      <div
+        data-testid="focus-ocean-ambient"
+        aria-hidden="true"
+        className="hud-focus-ocean-ambient pointer-events-none select-none absolute inset-0 overflow-hidden"
+      >
+        <div
+          data-testid="focus-ocean-sunbeams"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+        >
+          <div
+            className="hud-sunbeam-ray-a absolute -top-10 left-[12%] h-[68%] w-20 blur-[1px]"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(186, 230, 253, 0.14) 0%, rgba(56, 189, 248, 0.06) 55%, transparent 100%)',
+            }}
+          />
+          <div
+            className="hud-sunbeam-ray-b absolute -top-12 left-[42%] h-[74%] w-24 blur-[1px]"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(125, 211, 252, 0.05) 55%, transparent 100%)',
+            }}
+          />
+          <div
+            className="hud-sunbeam-ray-a absolute -top-8 left-[70%] h-[62%] w-16 blur-[1px]"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(165, 243, 252, 0.12) 0%, rgba(56, 189, 248, 0.05) 55%, transparent 100%)',
+              animationDelay: '3.2s',
+            }}
+          />
+        </div>
+
+        <div
+          data-testid="focus-ocean-bubbles"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+        >
+          {OCEAN_AMBIENT_BUBBLES.map((bubble, idx) => (
+            <span
+              key={idx}
+              className="hud-ocean-ambient-bubble absolute rounded-full border border-white/35 bg-white/10"
+              style={{
+                left: bubble.left,
+                bottom: bubble.bottom,
+                width: `${bubble.sizePx}px`,
+                height: `${bubble.sizePx}px`,
+                animationDelay: bubble.delay,
+                animationDuration: bubble.duration,
+              }}
+            />
+          ))}
+        </div>
+      </div>
+
       {/* Interactive Focus UI */}
-      <div className="relative z-10 flex min-h-0 flex-1 flex-col justify-between gap-2.5 p-3.5">
+      <div className="thin-scroll relative z-10 flex min-h-0 flex-1 flex-col justify-between gap-2 overflow-y-auto px-3.5 py-3">
         {/* Header Bar */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5">
@@ -614,7 +695,7 @@ export function FocusOverlay({
         </div>
 
         {/* Centerpiece: 4-Style Clock Switcher + Countdown + Action Buttons */}
-        <div className="flex flex-col items-center justify-center gap-3">
+        <div className="flex flex-col items-center justify-center gap-2">
           <div
             role="group"
             aria-label="Chọn mẫu đồng hồ Focus Mode"
@@ -644,7 +725,7 @@ export function FocusOverlay({
           <div
             data-testid="focus-clock-stage"
             data-clock-style={clockStyle}
-            className="flex min-h-[176px] items-center justify-center"
+            className="flex min-h-[224px] items-center justify-center"
           >
             {clockStyle === 'modern' ? (
               <ModernClock
@@ -727,125 +808,211 @@ export function FocusOverlay({
           </div>
         </div>
 
-        {/* Synchronized Mini Music Player Bar */}
+        {/* Synchronized Mini Music Player Bar (collapsible via × in session) */}
         {music ? (
-          <div
-            data-testid="focus-mini-player"
-            className="rounded-xl border border-white/15 bg-black/45 p-2.5 backdrop-blur-md"
-          >
-            {track ? (
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2">
-                  {thumbBrokenId === track.id ? (
-                    <div className="flex h-9 w-12 shrink-0 items-center justify-center rounded border border-white/12 bg-white/[0.06]">
-                      <Music2 className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.75} />
-                    </div>
-                  ) : (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={track.thumbnailUrl}
-                      alt={track.title}
-                      onError={() => setThumbBrokenId(track.id)}
-                      className="h-9 w-12 shrink-0 rounded border border-white/12 object-cover"
-                    />
-                  )}
+          miniPlayerHidden ? (
+            <div className="flex justify-end">
+              <button
+                ref={reopenMusicBtnRef}
+                type="button"
+                data-testid="focus-reopen-music-btn"
+                onClick={() => {
+                  setMiniPlayerHidden(false);
+                  requestAnimationFrame(() => miniPlayBtnRef.current?.focus());
+                }}
+                aria-label="Mở lại trình phát nhạc Focus Mode"
+                className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-white/15 bg-black/40 px-3 py-1 text-[11px] font-medium text-zinc-200 backdrop-blur-md transition-colors hover:bg-black/60 hover:text-white active:scale-[0.97]"
+              >
+                <Music2 className="h-3 w-3 text-[var(--accent)]" strokeWidth={1.75} />
+                <span>♪ Mở nhạc</span>
+              </button>
+            </div>
+          ) : (
+            <div
+              data-testid="focus-mini-player"
+              className="rounded-xl border border-white/15 bg-black/45 p-2.5 backdrop-blur-md"
+            >
+              {track ? (
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    {thumbBrokenId === track.id ? (
+                      <div className="flex h-9 w-12 shrink-0 items-center justify-center rounded border border-white/12 bg-white/[0.06]">
+                        <Music2 className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.75} />
+                      </div>
+                    ) : (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={track.thumbnailUrl}
+                        alt={track.title}
+                        onError={() => setThumbBrokenId(track.id)}
+                        className="h-9 w-12 shrink-0 rounded border border-white/12 object-cover"
+                      />
+                    )}
 
-                  <div className="min-w-0 flex-1">
-                    <p
-                      title={track.title}
-                      className="truncate text-xs font-medium text-white"
-                    >
-                      {track.title}
-                    </p>
-                    <div className="flex items-center gap-1.5 text-[10px] text-zinc-300">
-                      <span className="truncate">{track.authorName}</span>
-                      <span
-                        data-testid="focus-mini-track-counter"
-                        className="tabular-nums shrink-0 rounded bg-white/10 px-1 py-0.5 text-[9px] font-medium text-zinc-200"
+                    <div className="min-w-0 flex-1">
+                      <p
+                        title={track.title}
+                        className="truncate text-xs font-medium text-white"
                       >
-                        Bài {music.config.currentIndex + 1}/{music.config.queue.length}
-                      </span>
+                        {track.title}
+                      </p>
+                      <div className="flex items-center gap-1.5 text-[10px] text-zinc-300">
+                        <span className="truncate">{track.authorName}</span>
+                        <span
+                          data-testid="focus-mini-track-counter"
+                          className="tabular-nums shrink-0 rounded bg-white/10 px-1 py-0.5 text-[9px] font-medium text-zinc-200"
+                        >
+                          Bài {music.config.currentIndex + 1}/{music.config.queue.length}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={!music.canPlayPrev}
+                        onClick={music.playPrev}
+                        aria-label="Bài trước (Focus Mini Player)"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/15 bg-white/[0.06] text-white active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <SkipBack className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      </button>
+                      <button
+                        ref={miniPlayBtnRef}
+                        type="button"
+                        onClick={music.togglePlayPause}
+                        aria-label={
+                          music.isPlaying
+                            ? 'Tạm dừng nhạc (Focus Mini Player)'
+                            : 'Phát nhạc (Focus Mini Player)'
+                        }
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[var(--accent)] text-[var(--accent-fg)] active:scale-[0.97]"
+                      >
+                        {music.isPlaying ? (
+                          <Pause className="h-3.5 w-3.5" strokeWidth={2} />
+                        ) : (
+                          <Play className="h-3.5 w-3.5" strokeWidth={2} />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!music.canPlayNext}
+                        onClick={music.playNext}
+                        aria-label="Bài tiếp theo (Focus Mini Player)"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/15 bg-white/[0.06] text-white active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <SkipForward className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="focus-mini-close-btn"
+                        aria-label="Đóng trình phát nhạc"
+                        title="Tạm dừng và ẩn trình phát nhạc"
+                        onClick={() => {
+                          music.pause();
+                          setMiniPlayerHidden(true);
+                          requestAnimationFrame(() =>
+                            reopenMusicBtnRef.current?.focus(),
+                          );
+                        }}
+                        className="ml-0.5 inline-flex h-6 w-6 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/10 hover:text-white active:scale-[0.97]"
+                      >
+                        <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      </button>
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-1">
+                  {/* Slim Volume + Playback Progress Row */}
+                  <div className="flex items-center gap-2 pt-0.5">
                     <button
                       type="button"
-                      disabled={!music.canPlayPrev}
-                      onClick={music.playPrev}
-                      aria-label="Bài trước (Focus Mini Player)"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-white/15 bg-white/[0.06] text-white active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <SkipBack className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={music.togglePlayPause}
+                      onClick={music.toggleMute}
                       aria-label={
-                        music.isPlaying
-                          ? 'Tạm dừng nhạc (Focus Mini Player)'
-                          : 'Phát nhạc (Focus Mini Player)'
+                        music.isMuted || music.config.volume === 0
+                          ? 'Bật tiếng (Focus Mini Player)'
+                          : 'Tắt tiếng (Focus Mini Player)'
                       }
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-[var(--accent)] text-[var(--accent-fg)] active:scale-[0.97]"
+                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-zinc-300 transition-colors hover:bg-white/10 hover:text-white"
                     >
-                      {music.isPlaying ? (
-                        <Pause className="h-3.5 w-3.5" strokeWidth={2} />
+                      {music.isMuted || music.config.volume === 0 ? (
+                        <VolumeX className="h-3.5 w-3.5" strokeWidth={1.75} />
                       ) : (
-                        <Play className="h-3.5 w-3.5" strokeWidth={2} />
+                        <Volume2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                       )}
                     </button>
-                    <button
-                      type="button"
-                      disabled={!music.canPlayNext}
-                      onClick={music.playNext}
-                      aria-label="Bài tiếp theo (Focus Mini Player)"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-white/15 bg-white/[0.06] text-white active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <SkipForward className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    </button>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={music.isMuted ? 0 : music.config.volume}
+                      aria-label="Âm lượng nhạc (Focus Mini Player)"
+                      aria-valuetext={`${music.isMuted ? 0 : music.config.volume}%`}
+                      onChange={(event) => music.setVolume(Number(event.target.value))}
+                      className="min-h-[24px] !w-24 shrink-0"
+                    />
+                    <span className="tabular-nums w-7 shrink-0 text-[10px] text-zinc-300">
+                      {music.isMuted ? 0 : music.config.volume}%
+                    </span>
+                    <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-white/12">
+                      <div
+                        className="h-full bg-[var(--accent)] transition-[width] duration-300"
+                        style={{ width: `${trackPct}%` }}
+                      />
+                    </div>
                   </div>
                 </div>
-
-                <div className="h-1 w-full overflow-hidden rounded-full bg-white/12">
-                  <div
-                    className="h-full bg-[var(--accent)] transition-[width] duration-300"
-                    style={{ width: `${trackPct}%` }}
-                  />
-                </div>
-              </div>
-            ) : (
-              <form onSubmit={(e) => void handleQuickAdd(e)} className="space-y-1.5">
-                <p className="text-[11px] text-zinc-300">
-                  Chưa có bài — thêm link YouTube ở widget Nhạc hoặc dán nhanh tại đây:
-                </p>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    aria-label="Dán nhanh link YouTube trong Focus Mode"
-                    value={quickUrl}
-                    onChange={(event) => {
-                      setQuickUrl(event.target.value);
-                      if (quickError) setQuickError(null);
-                    }}
-                    placeholder="Dán 1 hoặc nhiều link YouTube..."
-                    className="h-7 min-w-0 flex-1 rounded border border-white/18 bg-black/40 px-2 text-xs text-white placeholder:text-zinc-400"
-                  />
-                  <button
-                    type="submit"
-                    disabled={music.isAddingTrack}
-                    className="inline-flex h-7 shrink-0 items-center rounded bg-[var(--accent)] px-2.5 text-xs font-semibold text-[var(--accent-fg)] disabled:opacity-50"
-                  >
-                    {music.isAddingTrack ? 'Đang lấy...' : 'Thêm'}
-                  </button>
-                </div>
-                {quickError ? (
-                  <p role="alert" className="text-[11px] text-red-300">
-                    {quickError}
-                  </p>
-                ) : null}
-              </form>
-            )}
-          </div>
+              ) : (
+                <form onSubmit={(e) => void handleQuickAdd(e)} className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] text-zinc-300">
+                      Chưa có bài — dán nhanh link YouTube để nghe khi tập trung:
+                    </p>
+                    <button
+                      type="button"
+                      data-testid="focus-mini-close-btn"
+                      aria-label="Đóng trình phát nhạc"
+                      title="Ẩn thanh nhạc"
+                      onClick={() => {
+                        music.pause();
+                        setMiniPlayerHidden(true);
+                        requestAnimationFrame(() =>
+                          reopenMusicBtnRef.current?.focus(),
+                        );
+                      }}
+                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+                    >
+                      <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      aria-label="Dán nhanh link YouTube trong Focus Mode"
+                      value={quickUrl}
+                      onChange={(event) => {
+                        setQuickUrl(event.target.value);
+                        if (quickError) setQuickError(null);
+                      }}
+                      placeholder="Dán 1 hoặc nhiều link YouTube..."
+                      className="h-7 min-w-0 flex-1 rounded border border-white/18 bg-black/40 px-2 text-xs text-white placeholder:text-zinc-400"
+                    />
+                    <button
+                      type="submit"
+                      disabled={music.isAddingTrack}
+                      className="inline-flex h-7 shrink-0 items-center rounded bg-[var(--accent)] px-2.5 text-xs font-semibold text-[var(--accent-fg)] disabled:opacity-50"
+                    >
+                      {music.isAddingTrack ? 'Đang thêm...' : 'Thêm'}
+                    </button>
+                  </div>
+                  {quickError ? (
+                    <p role="alert" className="text-[11px] text-red-300">
+                      {quickError}
+                    </p>
+                  ) : null}
+                </form>
+              )}
+            </div>
+          )
         ) : null}
       </div>
     </section>

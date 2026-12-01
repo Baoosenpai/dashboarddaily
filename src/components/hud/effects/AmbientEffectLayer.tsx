@@ -7,6 +7,7 @@ export interface AmbientEffectLayerProps {
   effect: AmbientEffectId;
   active: boolean;
   batterySaver: boolean;
+  hiddenForFocus?: boolean;
 }
 
 const STARLIGHT_DOTS: ReadonlyArray<{
@@ -48,6 +49,7 @@ export function AmbientEffectLayer({
   effect,
   active,
   batterySaver,
+  hiddenForFocus = false,
 }: AmbientEffectLayerProps) {
   const [isTabVisible, setIsTabVisible] = useState(() =>
     typeof document === 'undefined'
@@ -68,7 +70,7 @@ export function AmbientEffectLayer({
     return null;
   }
 
-  const isPaused = !active || batterySaver || !isTabVisible;
+  const isPaused = !active || batterySaver || !isTabVisible || hiddenForFocus;
 
   return (
     <div
@@ -76,7 +78,10 @@ export function AmbientEffectLayer({
       data-testid="ambient-effect-layer"
       data-effect={effect}
       data-paused={isPaused ? 'true' : 'false'}
-      className="pointer-events-none absolute inset-0 z-20 overflow-hidden rounded-2xl select-none"
+      data-hidden-focus={hiddenForFocus ? 'true' : 'false'}
+      className={`pointer-events-none absolute inset-0 z-20 overflow-hidden rounded-2xl select-none transition-opacity duration-300 ${
+        hiddenForFocus ? 'opacity-0' : 'opacity-100'
+      }`}
     >
       {effect === 'starlight'
         ? STARLIGHT_DOTS.map((star, index) => (

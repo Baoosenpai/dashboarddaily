@@ -598,6 +598,56 @@ input[type="range"]:active::-moz-range-thumb {
   }
 }
 
+@keyframes hud-ocean-ambient-fade {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes hud-sunbeam-sway-a {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: translate3d(0, 0, 0) rotate(-18deg);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(14px, 4px, 0) rotate(-14deg);
+  }
+}
+
+@keyframes hud-sunbeam-sway-b {
+  0%,
+  100% {
+    opacity: 0.9;
+    transform: translate3d(0, 0, 0) rotate(-12deg);
+  }
+  50% {
+    opacity: 0.6;
+    transform: translate3d(-12px, 3px, 0) rotate(-16deg);
+  }
+}
+
+@keyframes hud-ocean-ambient-bubble-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.85);
+  }
+  16% {
+    opacity: 0.5;
+  }
+  82% {
+    opacity: 0.4;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(8px, -360px, 0) scale(1.06);
+  }
+}
+
 .hud-focus-overlay {
   transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: opacity;
@@ -674,6 +724,30 @@ input[type="range"]:active::-moz-range-thumb {
     animation: hud-cup-bubble-rise 5.6s 0.7s ease-in infinite;
     will-change: transform, opacity;
   }
+
+  .hud-focus-overlay[data-state="open"] .hud-focus-ocean-ambient {
+    animation: hud-ocean-ambient-fade 1200ms 2200ms ease-out both;
+    will-change: opacity;
+  }
+
+  .hud-sunbeam-ray-a {
+    animation: hud-sunbeam-sway-a 11s ease-in-out infinite;
+    transform-origin: top center;
+    will-change: transform, opacity;
+  }
+
+  .hud-sunbeam-ray-b {
+    animation: hud-sunbeam-sway-b 13.5s ease-in-out infinite;
+    transform-origin: top center;
+    will-change: transform, opacity;
+  }
+
+  .hud-ocean-ambient-bubble {
+    animation-name: hud-ocean-ambient-bubble-rise;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+    will-change: transform, opacity;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -687,5 +761,9 @@ input[type="range"]:active::-moz-range-thumb {
 
   .hud-ocean-seafoam {
     opacity: 0;
+  }
+
+  .hud-ocean-ambient-bubble {
+    display: none;
   }
 }

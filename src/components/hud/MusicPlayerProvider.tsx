@@ -164,6 +164,7 @@ export interface MusicQueueContextValue {
   enqueueByUrl: (rawUrl: string) => Promise<EnqueueResult>;
   enqueueBatch: (rawInput: string) => Promise<EnqueueBatchResult>;
   togglePlayPause: () => void;
+  pause: () => void;
   playTrackAtIndex: (index: number) => void;
   playNext: () => void;
   playPrev: () => void;
@@ -770,6 +771,15 @@ export function MusicPlayerProvider({
     }
   }, [isPlaying]);
 
+  const pause = useCallback(() => {
+    shouldPlayRef.current = false;
+    setIsPlaying(false);
+    setPlayerError(null);
+    if (playerReadyRef.current && playerRef.current) {
+      playerRef.current.pauseVideo();
+    }
+  }, []);
+
   const playTrackAtIndex = useCallback(
     (index: number) => {
       const latest = configRef.current;
@@ -993,6 +1003,7 @@ export function MusicPlayerProvider({
       enqueueByUrl,
       enqueueBatch,
       togglePlayPause,
+      pause,
       playTrackAtIndex,
       playNext,
       playPrev,
@@ -1019,6 +1030,7 @@ export function MusicPlayerProvider({
       enqueueByUrl,
       enqueueBatch,
       togglePlayPause,
+      pause,
       playTrackAtIndex,
       playNext,
       playPrev,

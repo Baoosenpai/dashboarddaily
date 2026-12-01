@@ -1144,6 +1144,9 @@ describe('Glassy Corner HUD (432px)', () => {
     expect(overlay).toHaveAttribute('data-state', 'open');
     expect(screen.getByTestId('focus-overlay-scrim')).toHaveClass('bg-[#060a12]/25');
     expect(screen.getByTestId('focus-ocean-waves')).toBeInTheDocument();
+    expect(screen.getByTestId('focus-ocean-ambient')).toBeInTheDocument();
+    expect(screen.getByTestId('focus-ocean-sunbeams')).toBeInTheDocument();
+    expect(screen.getByTestId('focus-ocean-bubbles').children.length).toBe(9);
     expect(screen.getByTestId('focus-going-merry')).toHaveAttribute(
       'src',
       '/focus/going-merry.png',
@@ -1156,7 +1159,7 @@ describe('Glassy Corner HUD (432px)', () => {
 
     expect(screen.getByTestId('focus-clock-modern')).toBeInTheDocument();
 
-    // Chuyển lần lượt qua classic -> chill -> clean
+    // Chuyển lần lượt qua classic -> chill (cốc 130%) -> clean
     fireEvent.click(screen.getByTestId('focus-clock-style-classic'));
     const classicClock = screen.getByTestId('focus-clock-classic');
     expect(classicClock).toBeInTheDocument();
@@ -1168,6 +1171,7 @@ describe('Glassy Corner HUD (432px)', () => {
     fireEvent.click(screen.getByTestId('focus-clock-style-chill'));
     const chillClock = screen.getByTestId('focus-clock-chill');
     expect(chillClock).toBeInTheDocument();
+    expect(chillClock).toHaveClass('h-[224px]', 'w-[240px]');
     expect(chillClock).toHaveTextContent(/100%/);
 
     fireEvent.click(screen.getByTestId('focus-clock-style-clean'));
@@ -1377,5 +1381,153 @@ describe('Glassy Corner HUD (432px)', () => {
     expect(within(miniPlayer).getByTestId('focus-mini-track-counter')).toHaveTextContent(
       'Bài 3/3',
     );
+  });
+
+  it('chỉnh âm lượng, tắt tiếng, bấm × dừng nhạc/ẩn Mini Player, mở lại ♪ Mở nhạc và ẩn hiệu ứng xung đột khi bật Focus Mode', async () => {
+    const doc = createDashboardFromTemplate('it-life');
+    const seededDoc = {
+      ...doc,
+      hasCompletedOnboarding: true,
+      widgets: {
+        ...doc.widgets,
+        'w-music-1': {
+          instanceId: 'w-music-1',
+          type: 'yt-music-queue' as const,
+          title: 'Nhạc YouTube',
+          config: {
+            queue: [
+              {
+                id: 't-1',
+                videoId: 'jfKfPfyJRdk',
+                title: 'lofi hip hop radio - beats to relax/study to',
+                authorName: 'Lofi Girl',
+                thumbnailUrl: 'https://i.ytimg.com/vi/jfKfPfyJRdk/hqdefault.jpg',
+              },
+              {
+                id: 't-2',
+                videoId: '5qap5aO4i9A',
+                title: 'Synthwave Chill Radio',
+                authorName: 'Synth Wave',
+                thumbnailUrl: 'https://i.ytimg.com/vi/5qap5aO4i9A/hqdefault.jpg',
+              },
+            ],
+            currentIndex: 0,
+            volume: 70,
+            loopMode: 'all',
+            shuffle: false,
+          },
+        },
+      },
+      appearance: {
+        ...doc.appearance,
+        ambientEffect: 'petals' as const,
+        widgetOrder: [...Object.keys(doc.widgets), 'w-music-1'],
+        hiddenWidgetIds: [],
+      },
+    };
+    window.localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify(seededDoc));
+
+    render(<CornerHudRoot />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('ambient-effect-layer')).toBeInTheDocument();
+    });
+
+    vi.useFakeTimers();
+
+    // Trước khi bật Focus Mode: hiệu ứng cánh hoa đang chạy bình thường
+    expect(screen.getByTestId('ambient-effect-layer')).toHaveAttribute(
+      'data-paused',
+      'false',
+    );
+    expect(screen.getByTestId('ambient-effect-layer')).toHaveAttribute(
+      'data-hidden-focus',
+      'false',
+    );
+
+    // Bật Focus Mode -> cánh hoa tự ẩn/pause, Ocean Ambient (sunbeams + bubbles) xuất hiện
+    fireEvent.click(screen.getByRole('switch', { name: 'Focus Mode' }));
+    expect(screen.getByTestId('ambient-effect-layer')).toHaveAttribute(
+      'data-paused',
+      'true',
+    );
+    expect(screen.getByTestId('ambient-effect-layer')).toHaveAttribute(
+      'data-hidden-focus',
+      'true',
+    );
+    expect(screen.getByTestId('focus-ocean-sunbeams')).toBeInTheDocument();
+    expect(screen.getByTestId('focus-ocean-bubbles')).toBeInTheDocument();
+
+    const miniPlayer = screen.getByTestId('focus-mini-player');
+
+    // Chỉnh âm lượng 70% -> 35% + tắt/bật tiếng
+    const volumeSlider = within(miniPlayer).getByLabelText(
+      'Âm lượng nhạc (Focus Mini Player)',
+    );
+    fireEvent.change(volumeSlider, { target: { value: '35' } });
+    expect(miniPlayer).toHaveTextContent('35%');
+
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    const storedAfterVol = JSON.parse(
+      window.localStorage.getItem(DASHBOARD_STORAGE_KEY)!,
+    );
+    expect(storedAfterVol.widgets['w-music-1'].config.volume).toBe(35);
+
+    fireEvent.click(
+      within(miniPlayer).getByRole('button', { name: 'Tắt tiếng (Focus Mini Player)' }),
+    );
+    expect(miniPlayer).toHaveTextContent('0%');
+    fireEvent.click(
+      within(miniPlayer).getByRole('button', { name: 'Bật tiếng (Focus Mini Player)' }),
+    );
+    expect(miniPlayer).toHaveTextContent('35%');
+
+    // Bấm phát nhạc -> sau đó bấm nút × đóng Mini Player -> nhạc tạm dừng & chỉ còn nút "♪ Mở nhạc"
+    fireEvent.click(
+      within(miniPlayer).getByRole('button', { name: 'Phát nhạc (Focus Mini Player)' }),
+    );
+    expect(
+      within(miniPlayer).getByRole('button', { name: 'Tạm dừng nhạc (Focus Mini Player)' }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(within(miniPlayer).getByTestId('focus-mini-close-btn'));
+    expect(screen.queryByTestId('focus-mini-player')).not.toBeInTheDocument();
+    const reopenBtn = screen.getByTestId('focus-reopen-music-btn');
+    expect(reopenBtn).toHaveTextContent('♪ Mở nhạc');
+
+    // Kiểm tra trạng thái nhạc bên widget ngoài cũng đã tạm dừng
+    const musicAccordion = screen.getByTestId('accordion-widget-w-music-1');
+    fireEvent.click(within(musicAccordion).getByRole('button', { name: /Nhạc YouTube/i }));
+    expect(
+      within(musicAccordion).getByRole('button', { name: 'Phát nhạc' }),
+    ).toBeInTheDocument();
+
+    // Bấm "♪ Mở nhạc" -> khôi phục lại Mini Player trong cùng phiên Focus
+    fireEvent.click(reopenBtn);
+    expect(screen.getByTestId('focus-mini-player')).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('focus-mini-player')).getByRole('button', {
+        name: 'Phát nhạc (Focus Mini Player)',
+      }),
+    ).toBeInTheDocument();
+
+    // Đóng Mini Player -> thoát Focus Mode -> bật lại Focus Mode -> trạng thái ẩn tạm được reset về hiện đầy đủ
+    fireEvent.click(screen.getByTestId('focus-mini-close-btn'));
+    expect(screen.queryByTestId('focus-mini-player')).not.toBeInTheDocument();
+
+    fireEvent.click(
+      within(screen.getByTestId('focus-overlay')).getByRole('button', {
+        name: 'Thoát Focus Mode',
+      }),
+    );
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(screen.queryByTestId('focus-overlay')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Focus Mode' }));
+    expect(screen.getByTestId('focus-mini-player')).toBeInTheDocument();
   });
 });

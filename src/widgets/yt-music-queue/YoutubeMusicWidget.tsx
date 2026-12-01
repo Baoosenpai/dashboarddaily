@@ -178,6 +178,7 @@ function useStandaloneFallbackController(
     togglePlayPause: () => {
       if (normalized.queue.length > 0) setIsPlaying((p) => !p);
     },
+    pause: () => setIsPlaying(false),
     playTrackAtIndex: (idx) => {
       if (normalized.queue[idx]) {
         setIsPlaying(true);

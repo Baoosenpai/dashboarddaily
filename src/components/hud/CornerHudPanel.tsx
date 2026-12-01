@@ -704,11 +704,12 @@ export function CornerHudPanel({
           />
         </div>
 
-        {/* GPU-only Ambient Effect Overlay inside panel bounds */}
+        {/* GPU-only Ambient Effect Overlay inside panel bounds (auto-faded & paused while Ocean Focus Mode is open) */}
         <AmbientEffectLayer
           effect={appearance.ambientEffect}
-          active={open}
+          active={open && focusOverlayPhase === 'closed'}
           batterySaver={appearance.batterySaver}
+          hiddenForFocus={focusOverlayPhase !== 'closed'}
         />
       </div>
 
