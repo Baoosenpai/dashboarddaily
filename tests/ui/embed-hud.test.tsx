@@ -174,10 +174,23 @@ describe('CornerHudRoot embed mode (Chrome Side Panel)', () => {
       ).not.toBeInTheDocument();
     }
 
+    // Chuyển sang khung "8 Bé Mèo" ở /embed -> ẩn 3 bé cạnh bên (04/05/06), giữ 5 bé trên/dưới và chừa padding trên/dưới an toàn
+    fireEvent.click(within(settingsView).getByRole('button', { name: '8 Bé Mèo' }));
+    expect(panel).toHaveAttribute('data-cat-embed', 'true');
+    expect(surface).toHaveClass('pt-[74px]', 'pb-[68px]');
+    expect(settingsView).toHaveClass('pt-[74px]', 'pb-[68px]');
+    expect(screen.getByTestId('meo-8-be-01')).toBeInTheDocument();
+    expect(screen.getByTestId('meo-8-be-07')).toBeInTheDocument();
+    expect(screen.getByTestId('meo-8-be-08')).toBeInTheDocument();
+    expect(screen.queryByTestId('meo-8-be-04')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('meo-8-be-05')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('meo-8-be-06')).not.toBeInTheDocument();
+
     // Chuyển sang khung vector -> trở lại padding chuẩn (không dư khoảng trống trên)
     fireEvent.click(within(settingsView).getByRole('button', { name: 'Cyber HUD' }));
     expect(panel).toHaveAttribute('data-cat-embed', 'false');
     expect(surface).not.toHaveClass('pt-[64px]');
+    expect(surface).not.toHaveClass('pt-[74px]');
   });
 
   it('bật trực tiếp được widget RAM & Linh kiện (pc-price-tracker) trên tab Widget của SettingsView và hiển thị đầy đủ Quick Presets', async () => {

@@ -9,6 +9,7 @@ import {
   CatFrameOverlay,
   type CatFrameVariant,
 } from '@/components/hud/frames/CatFrameOverlay';
+import { Meo8BeFrameOverlay } from '@/components/hud/frames/Meo8BeFrameOverlay';
 import {
   VectorFrameOverlay,
   type VectorFrameVariant,
@@ -59,10 +60,16 @@ export function HudFrameOverlay({
       aria-hidden="true"
       data-testid="hud-frame-overlay"
       data-frame-id={frameId}
-      className="pointer-events-none absolute inset-0 z-30 overflow-visible select-none"
+      className={`pointer-events-none absolute inset-0 overflow-visible select-none ${
+        frameId === 'meo-8-be' ? '' : 'z-30'
+      }`}
     >
       {CAT_VARIANTS.has(frameId) ? (
         <CatFrameOverlay variant={frameId as CatFrameVariant} isEmbed={isEmbed} />
+      ) : null}
+
+      {frameId === 'meo-8-be' ? (
+        <Meo8BeFrameOverlay isEmbed={isEmbed} />
       ) : null}
 
       {VECTOR_VARIANTS.has(frameId) ? (

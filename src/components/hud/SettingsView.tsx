@@ -50,6 +50,7 @@ export interface SettingsViewProps {
   wallpaperUrl: string | null;
   hasCustomWallpaper: boolean;
   isCatFrameEmbed?: boolean;
+  frameInsetClass?: string;
   initialTab?: SettingsTabId;
   isModalBlocking?: boolean;
   onClose: () => void;
@@ -127,6 +128,7 @@ const CAT_FRAME_THUMBS: Readonly<Partial<Record<HudFrameId, string>>> = {
   'cat-bsh': '/frames/cat-bsh-top.png',
   'cat-tabby': '/frames/cat-tabby-top.png',
   'cat-duo': '/frames/cat-duo-top.png',
+  'meo-8-be': '/frames/meo-8-be/01_top_center_hero.png',
 };
 
 function renderSliderStyle(value: number, min: number, max: number): CSSProperties {
@@ -151,6 +153,9 @@ function FramePreviewVisual({
       <img
         src={catThumb}
         alt=""
+        loading="lazy"
+        decoding="async"
+        fetchPriority="low"
         draggable={false}
         className="h-7 w-auto object-contain"
       />
@@ -210,6 +215,7 @@ export function SettingsView({
   wallpaperUrl,
   hasCustomWallpaper,
   isCatFrameEmbed = false,
+  frameInsetClass,
   initialTab = 'appearance',
   isModalBlocking = false,
   onClose,
@@ -500,7 +506,7 @@ export function SettingsView({
       role="region"
       aria-label="Cài đặt Corner HUD"
       className={`absolute inset-0 z-[25] flex flex-col overflow-hidden bg-[#121016]/90 text-white backdrop-blur-xl ${
-        isCatFrameEmbed ? 'pt-[64px]' : ''
+        frameInsetClass ?? (isCatFrameEmbed ? 'pt-[64px]' : '')
       }`}
     >
       {/* Fixed Header */}

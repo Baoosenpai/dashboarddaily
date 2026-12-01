@@ -11,6 +11,7 @@ export const HUD_FRAME_OPTIONS: readonly HudFrameOption[] = [
   { id: 'cat-bsh', label: 'Mèo Anh', category: 'cat' },
   { id: 'cat-tabby', label: 'Mèo Ta', category: 'cat' },
   { id: 'cat-duo', label: '2 Bé Mèo', category: 'cat' },
+  { id: 'meo-8-be', label: '8 Bé Mèo', category: 'cat' },
   { id: 'silver-rose', label: 'Hoa hồng bạc', category: 'vector' },
   { id: 'cyber-hud', label: 'Cyber HUD', category: 'vector' },
   { id: 'sakura-dusk', label: 'Anh đào', category: 'vector' },

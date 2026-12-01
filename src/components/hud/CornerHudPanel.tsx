@@ -428,11 +428,30 @@ export const CornerHudPanel = memo(function CornerHudPanel({
   const hasVisibleGreeting =
     appearance.showHeaderGreeting && trimmedGreeting.length > 0;
   const isEmbed = mode === 'embed';
-  const isCatFrame =
+  const isMeo8Be = appearance.frameId === 'meo-8-be';
+  const isSimpleCatFrame =
     appearance.frameId === 'cat-bsh' ||
     appearance.frameId === 'cat-tabby' ||
     appearance.frameId === 'cat-duo';
-  const isCatFrameEmbed = isEmbed && isCatFrame;
+  const isCatFrameEmbed = isEmbed && (isSimpleCatFrame || isMeo8Be);
+  const frameTopInsetClass = isEmbed
+    ? isMeo8Be
+      ? 'pt-[74px]'
+      : isSimpleCatFrame
+        ? 'pt-[64px]'
+        : ''
+    : '';
+  const frameBottomInsetClass = isMeo8Be
+    ? isEmbed
+      ? 'pb-[68px]'
+      : 'max-[559px]:pb-[58px]'
+    : '';
+  const frameInsetClass = [frameTopInsetClass, frameBottomInsetClass]
+    .filter(Boolean)
+    .join(' ');
+  const standalonePositionClass = isMeo8Be
+    ? 'right-3 bottom-[60px] max-h-[calc(100dvh-136px)] w-[calc(100vw-24px)] min-[560px]:right-[74px] min-[560px]:bottom-[68px] min-[560px]:max-h-[calc(100dvh-160px)] sm:w-[432px]'
+    : 'right-3 bottom-[60px] max-h-[calc(100dvh-80px)] w-[calc(100vw-24px)] sm:right-5 sm:bottom-[64px] sm:w-[432px]';
 
   const needsTextShadow = hasCustomWallpaper || appearance.glassAlpha < 0.55;
   const shouldPauseAnimations = !open || !isDocVisible;
@@ -467,16 +486,16 @@ export const CornerHudPanel = memo(function CornerHudPanel({
       className={`${
         isEmbed
           ? 'glass-panel relative flex h-[100dvh] w-full flex-col overflow-hidden rounded-none border-0 shadow-none'
-          : `glass-panel hud-motion fixed right-3 bottom-[60px] z-40 flex max-h-[calc(100dvh-80px)] w-[calc(100vw-24px)] origin-bottom-right flex-col overflow-visible rounded-2xl transition-[opacity,transform] duration-[220ms] ease-[cubic-bezier(0.23,1,0.32,1)] sm:right-5 sm:bottom-[64px] sm:w-[432px] ${
+          : `glass-panel hud-motion fixed ${standalonePositionClass} z-40 flex origin-bottom-right flex-col overflow-visible rounded-2xl transition-[opacity,transform] duration-[220ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
               open
                 ? 'translate-y-0 scale-100 opacity-100'
                 : 'pointer-events-none translate-y-3 scale-[0.98] opacity-0'
             }`
       }${shouldPauseAnimations ? ' hud-paused-animations' : ''}`}
     >
-      {/* Inner Clipped Glass & Wallpaper Shell */}
+      {/* Inner Clipped Glass & Wallpaper Shell (z-10 keeps side cats z-0 strictly behind panel body) */}
       <div
-        className={`relative flex min-h-0 flex-1 flex-col overflow-hidden ${
+        className={`relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden ${
           isEmbed ? 'rounded-none' : 'rounded-2xl'
         }`}
       >
@@ -496,7 +515,7 @@ export const CornerHudPanel = memo(function CornerHudPanel({
           }
           className={`glass-panel-surface relative z-10 flex min-h-0 flex-1 flex-col ${
             isEmbed ? 'rounded-none border-0 shadow-none' : 'rounded-2xl'
-          } ${isCatFrameEmbed ? 'pt-[64px]' : ''}`}
+          } ${frameInsetClass}`}
         >
           {/* Header */}
           <header
@@ -760,6 +779,7 @@ export const CornerHudPanel = memo(function CornerHudPanel({
               wallpaperUrl={wallpaperUrl}
               hasCustomWallpaper={hasCustomWallpaper}
               isCatFrameEmbed={isCatFrameEmbed}
+              frameInsetClass={frameInsetClass}
               initialTab={settingsInitialTab}
               isModalBlocking={isModalBlocking}
               onClose={handleCloseSettings}
@@ -808,6 +828,8 @@ export const CornerHudPanel = memo(function CornerHudPanel({
             onSessionLabelChange={onFocusSessionLabelChange}
             miniPlayerHidden={focusMiniPlayerHidden}
             onMiniPlayerHiddenChange={setFocusMiniPlayerHidden}
+            frameTopInsetClass={frameTopInsetClass}
+            frameBottomInsetClass={frameBottomInsetClass}
             onClockStyleChange={handleFocusClockStyle}
             onToggleRun={pomodoro.onToggleFromOverlay ?? pomodoro.onToggleRun}
             onReset={pomodoro.onReset}

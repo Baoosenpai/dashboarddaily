@@ -1,6 +1,7 @@
 import {
   DEFAULT_DASHBOARD_APPEARANCE,
   FocusClockStyleSchema,
+  HudFrameIdSchema,
   normalizeFocusClockStyle,
   type AppearanceAccentColor,
   type DashboardAppearance,
@@ -9,7 +10,13 @@ import {
   type HudFontPreset,
 } from '@/lib/schemas/dashboard';
 
-export { FocusClockStyleSchema, normalizeFocusClockStyle, type FocusClockStyle };
+export {
+  FocusClockStyleSchema,
+  HudFrameIdSchema,
+  HudFrameIdSchema as HudFrameSchema,
+  normalizeFocusClockStyle,
+  type FocusClockStyle,
+};
 
 export interface AccentSwatchOption {
   color: AppearanceAccentColor;

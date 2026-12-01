@@ -55,6 +55,8 @@ export interface FocusOverlayProps {
   onSessionLabelChange?: (label: string) => void;
   miniPlayerHidden?: boolean;
   onMiniPlayerHiddenChange?: (hidden: boolean) => void;
+  frameTopInsetClass?: string;
+  frameBottomInsetClass?: string;
   onClockStyleChange: (style: FocusClockStyle) => void;
   onToggleRun: () => void;
   onReset: () => void;
@@ -480,6 +482,8 @@ function ActiveFocusOverlay({
   onSessionLabelChange,
   miniPlayerHidden: controlledHidden,
   onMiniPlayerHiddenChange,
+  frameTopInsetClass,
+  frameBottomInsetClass,
   onClockStyleChange,
   onToggleRun,
   onReset,
@@ -898,7 +902,11 @@ function ActiveFocusOverlay({
       ) : null}
 
       {/* Interactive Focus UI: Fixed Header (shrink-0) + Isolated Middle Stage (flex-1 overflow-hidden) + Mini Player (shrink-0) */}
-      <div className="relative z-10 flex min-h-0 flex-1 flex-col gap-2 px-3.5 py-3">
+      <div
+        className={`relative z-10 flex min-h-0 flex-1 flex-col gap-2 px-3.5 ${
+          frameTopInsetClass || 'pt-3'
+        } ${frameBottomInsetClass || 'pb-3'}`}
+      >
         {/* Fixed Header Cluster (never shifts vertically when switching elements) */}
         <div
           data-testid="focus-fixed-header"

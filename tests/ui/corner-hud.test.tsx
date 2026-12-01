@@ -1956,4 +1956,56 @@ describe('Glassy Corner HUD (432px)', () => {
       'Chưa ghi nhận',
     );
   });
+
+  it('chọn khung "8 Bé Mèo" (meo-8-be) trong SettingsView, render đủ 8 PNG với pointer-events-none và phân tầng z-index không che chữ', async () => {
+    seedOnboardedItLife();
+    render(<CornerHudRoot />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('active-widget-count')).toHaveTextContent('6 bật');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Tùy biến/i }));
+    const settingsView = await screen.findByTestId('settings-view');
+    fireEvent.click(within(settingsView).getByRole('tab', { name: 'Khung & FX' }));
+
+    // Nút chọn 8 Bé Mèo dùng ảnh thumbnail thật 01_top_center_hero.png, không emoji
+    const meo8Btn = within(settingsView).getByRole('button', { name: '8 Bé Mèo' });
+    const thumbImg = meo8Btn.querySelector('img');
+    expect(thumbImg).toHaveAttribute('src', '/frames/meo-8-be/01_top_center_hero.png');
+
+    fireEvent.click(meo8Btn);
+
+    const overlay = screen.getByTestId('hud-frame-overlay');
+    expect(overlay).toHaveAttribute('data-frame-id', 'meo-8-be');
+    expect(overlay).not.toHaveClass('z-30');
+
+    const expectedSources = [
+      { testId: 'meo-8-be-01', src: '/frames/meo-8-be/01_top_center_hero.png', layer: 'z-20' },
+      { testId: 'meo-8-be-02', src: '/frames/meo-8-be/02_top_left_paw_dangle.png', layer: 'z-20' },
+      { testId: 'meo-8-be-03', src: '/frames/meo-8-be/03_top_right_big_eyes.png', layer: 'z-20' },
+      { testId: 'meo-8-be-04', src: '/frames/meo-8-be/04_right_belly_up.png', layer: 'z-0' },
+      { testId: 'meo-8-be-05', src: '/frames/meo-8-be/05_left_sleep_tabby.png', layer: 'z-0' },
+      { testId: 'meo-8-be-06', src: '/frames/meo-8-be/06_left_lower_santa.png', layer: 'z-0' },
+      { testId: 'meo-8-be-07', src: '/frames/meo-8-be/07_bot_left_sit_tabby.png', layer: 'min-[560px]:z-0' },
+      { testId: 'meo-8-be-08', src: '/frames/meo-8-be/08_bot_right_stretch.png', layer: 'min-[560px]:z-0' },
+    ];
+
+    for (const item of expectedSources) {
+      const img = screen.getByTestId(item.testId);
+      expect(img).toHaveAttribute('src', item.src);
+      expect(img).toHaveAttribute('loading', 'lazy');
+      expect(img).toHaveAttribute('decoding', 'async');
+      expect(img).toHaveClass('pointer-events-none', 'select-none', item.layer);
+    }
+
+    // 3 bé cạnh bên tự ẩn trên màn hình hẹp < 560px
+    for (const sideId of ['meo-8-be-04', 'meo-8-be-05', 'meo-8-be-06']) {
+      expect(screen.getByTestId(sideId)).toHaveClass('hidden', 'min-[560px]:block');
+    }
+
+    // Kiểm tra lưu đúng frameId: "meo-8-be" vào localStorage
+    const stored = JSON.parse(window.localStorage.getItem(DASHBOARD_STORAGE_KEY)!);
+    expect(stored.appearance.frameId).toBe('meo-8-be');
+  });
 });
