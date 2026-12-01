@@ -183,13 +183,29 @@ function mockApiFetch() {
     }
 
     if (url.startsWith('/api/music/oembed')) {
+      const parsedReq = new URL(url, 'http://localhost');
+      const targetUrl = parsedReq.searchParams.get('url') ?? '';
+      let videoId = 'jfKfPfyJRdk';
+      let title = 'lofi hip hop radio - beats to relax/study to';
+      let authorName = 'Lofi Girl';
+
+      if (targetUrl.includes('5qap5aO4i9A')) {
+        videoId = '5qap5aO4i9A';
+        title = 'Synthwave Chill Radio';
+        authorName = 'Synth Wave';
+      } else if (targetUrl.includes('DWcJFNfaw9c')) {
+        videoId = 'DWcJFNfaw9c';
+        title = 'Study Rain Ambience';
+        authorName = 'Ambient Lab';
+      }
+
       return new Response(
         JSON.stringify({
-          videoId: 'jfKfPfyJRdk',
-          canonicalUrl: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
-          title: 'lofi hip hop radio - beats to relax/study to',
-          authorName: 'Lofi Girl',
-          thumbnailUrl: 'https://i.ytimg.com/vi/jfKfPfyJRdk/hqdefault.jpg',
+          videoId,
+          canonicalUrl: `https://www.youtube.com/watch?v=${videoId}`,
+          title,
+          authorName,
+          thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
           cached: false,
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -1128,18 +1144,31 @@ describe('Glassy Corner HUD (432px)', () => {
     expect(overlay).toHaveAttribute('data-state', 'open');
     expect(screen.getByTestId('focus-overlay-scrim')).toHaveClass('bg-[#060a12]/25');
     expect(screen.getByTestId('focus-ocean-waves')).toBeInTheDocument();
+    expect(screen.getByTestId('focus-going-merry')).toHaveAttribute(
+      'src',
+      '/focus/going-merry.png',
+    );
+
+    // Ẩn header, danh sách widget & thanh Pomodoro phía sau để tránh xuyên chữ khi Focus Mode mở
+    expect(screen.getByTestId('hud-panel-header')).toHaveClass('opacity-0');
+    expect(screen.getByTestId('hud-panel-body')).toHaveClass('opacity-0');
+    expect(screen.getByTestId('hud-pomodoro-wrapper')).toHaveClass('opacity-0');
+
     expect(screen.getByTestId('focus-clock-modern')).toBeInTheDocument();
 
     // Chuyển lần lượt qua classic -> chill -> clean
     fireEvent.click(screen.getByTestId('focus-clock-style-classic'));
-    expect(screen.getByTestId('focus-clock-classic')).toBeInTheDocument();
+    const classicClock = screen.getByTestId('focus-clock-classic');
+    expect(classicClock).toBeInTheDocument();
     expect(screen.getByTestId('focus-clock-stage')).toHaveAttribute(
       'data-clock-style',
       'classic',
     );
 
     fireEvent.click(screen.getByTestId('focus-clock-style-chill'));
-    expect(screen.getByTestId('focus-clock-chill')).toBeInTheDocument();
+    const chillClock = screen.getByTestId('focus-clock-chill');
+    expect(chillClock).toBeInTheDocument();
+    expect(chillClock).toHaveTextContent(/100%/);
 
     fireEvent.click(screen.getByTestId('focus-clock-style-clean'));
     expect(screen.getByTestId('focus-clock-clean')).toBeInTheDocument();
@@ -1245,5 +1274,108 @@ describe('Glassy Corner HUD (432px)', () => {
       }),
     );
     expect(screen.getByTestId('youtube-player-host')).toBe(hostBeforeFocus);
+  });
+
+  it('hỗ trợ dán nhiều link YouTube cùng lúc, hiển thị Bài X/Y và chuyển Next/Prev mượt cả ở ngoài widget lẫn Focus Mini Player', async () => {
+    const doc = createDashboardFromTemplate('it-life');
+    const musicDoc = {
+      ...doc,
+      hasCompletedOnboarding: true,
+      widgets: {
+        ...doc.widgets,
+        'w-music-1': {
+          instanceId: 'w-music-1',
+          type: 'yt-music-queue' as const,
+          title: 'Nhạc YouTube',
+          config: {
+            queue: [],
+            currentIndex: 0,
+            volume: 70,
+            loopMode: 'all',
+            shuffle: false,
+          },
+        },
+      },
+      appearance: {
+        ...doc.appearance,
+        widgetOrder: [...Object.keys(doc.widgets), 'w-music-1'],
+        hiddenWidgetIds: [],
+      },
+    };
+    window.localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify(musicDoc));
+
+    render(<CornerHudRoot />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('accordion-widget-w-music-1')).toBeInTheDocument();
+    });
+
+    const musicAccordion = screen.getByTestId('accordion-widget-w-music-1');
+    fireEvent.click(within(musicAccordion).getByRole('button', { name: /Nhạc YouTube/i }));
+
+    // Dán 3 link cùng lúc (kèm 1 link trùng để kiểm tra khử trùng)
+    const batchInput = within(musicAccordion).getByLabelText(/Dán link YouTube/i);
+    fireEvent.change(batchInput, {
+      target: {
+        value: [
+          'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+          'https://youtu.be/5qap5aO4i9A',
+          'https://youtu.be/jfKfPfyJRdk',
+          'https://music.youtube.com/watch?v=DWcJFNfaw9c',
+        ].join('\n'),
+      },
+    });
+    fireEvent.click(within(musicAccordion).getByRole('button', { name: 'Thêm' }));
+
+    await waitFor(() => {
+      expect(within(musicAccordion).getByTestId('yt-now-playing')).toHaveTextContent(
+        'lofi hip hop radio - beats to relax/study to',
+      );
+      expect(within(musicAccordion).getByTestId('yt-track-counter')).toHaveTextContent(
+        'Bài 1/3',
+      );
+    });
+
+    // Bấm Bài tiếp theo ở widget bên ngoài -> chuyển mượt sang Bài 2/3
+    fireEvent.click(
+      within(musicAccordion).getByRole('button', { name: 'Bài tiếp theo' }),
+    );
+    expect(within(musicAccordion).getByTestId('yt-now-playing')).toHaveTextContent(
+      'Synthwave Chill Radio',
+    );
+    expect(within(musicAccordion).getByTestId('yt-track-counter')).toHaveTextContent(
+      'Bài 2/3',
+    );
+
+    // Mở Focus Mode -> Mini Player đồng bộ Bài 2/3 -> bấm Next lên 3/3 -> Next vòng về 1/3 -> Prev lùi về 3/3
+    fireEvent.click(screen.getByRole('switch', { name: 'Focus Mode' }));
+    const miniPlayer = screen.getByTestId('focus-mini-player');
+    expect(within(miniPlayer).getByTestId('focus-mini-track-counter')).toHaveTextContent(
+      'Bài 2/3',
+    );
+
+    fireEvent.click(
+      within(miniPlayer).getByRole('button', { name: 'Bài tiếp theo (Focus Mini Player)' }),
+    );
+    expect(miniPlayer).toHaveTextContent('Study Rain Ambience');
+    expect(within(miniPlayer).getByTestId('focus-mini-track-counter')).toHaveTextContent(
+      'Bài 3/3',
+    );
+
+    fireEvent.click(
+      within(miniPlayer).getByRole('button', { name: 'Bài tiếp theo (Focus Mini Player)' }),
+    );
+    expect(miniPlayer).toHaveTextContent('lofi hip hop radio - beats to relax/study to');
+    expect(within(miniPlayer).getByTestId('focus-mini-track-counter')).toHaveTextContent(
+      'Bài 1/3',
+    );
+
+    fireEvent.click(
+      within(miniPlayer).getByRole('button', { name: 'Bài trước (Focus Mini Player)' }),
+    );
+    expect(miniPlayer).toHaveTextContent('Study Rain Ambience');
+    expect(within(miniPlayer).getByTestId('focus-mini-track-counter')).toHaveTextContent(
+      'Bài 3/3',
+    );
   });
 });

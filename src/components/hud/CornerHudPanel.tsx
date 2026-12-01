@@ -396,8 +396,13 @@ export function CornerHudPanel({
         >
           {/* Header */}
           <header
-            className={`shrink-0 border-b border-white/12 px-3.5 py-2.5 ${
+            data-testid="hud-panel-header"
+            className={`shrink-0 border-b border-white/12 px-3.5 py-2.5 transition-opacity duration-300 ${
               isCatFrameEmbed ? 'border-t' : ''
+            } ${
+              focusOverlayPhase !== 'closed'
+                ? 'opacity-0 pointer-events-none select-none'
+                : ''
             }`}
           >
             {hasVisibleGreeting ? (
@@ -481,13 +486,13 @@ export function CornerHudPanel({
             </div>
           </header>
 
-          {/* Notice Banner (Floating Entrance Toast + Undo CTA) */}
+          {/* Notice Banner (Absolute Floating Entrance Toast + Undo CTA to prevent layout shift) */}
           {notice ? (
             <div
               key={`${notice.tone}:${notice.message}`}
               role={notice.tone === 'error' ? 'alert' : 'status'}
               data-testid="hud-toast-banner"
-              className={`hud-toast-enter relative z-30 mx-2.5 mt-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs backdrop-blur-md shadow-[0_8px_22px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.16)] ${
+              className={`hud-toast-enter pointer-events-auto absolute inset-x-2.5 top-2 z-30 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs backdrop-blur-md shadow-[0_8px_22px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.16)] ${
                 notice.tone === 'error'
                   ? 'border-red-500/40 bg-red-950/75 text-red-100'
                   : notice.tone === 'warning'
@@ -531,7 +536,14 @@ export function CornerHudPanel({
           ) : null}
 
           {/* Scrollable Body: Onboarding OR Customizer + Accordion Stack */}
-          <div className="thin-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <div
+            data-testid="hud-panel-body"
+            className={`thin-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain transition-opacity duration-300 ${
+              focusOverlayPhase !== 'closed'
+                ? 'opacity-0 pointer-events-none select-none'
+                : ''
+            }`}
+          >
             {!isOnboarding && customizerOpen && document ? (
               <CustomizerTray
                 appearance={appearance}
@@ -647,20 +659,29 @@ export function CornerHudPanel({
             )}
           </div>
 
-          {/* Pinned Pomodoro Focus Bar */}
-          <PomodoroBar
-            formattedTime={pomodoro.formattedTime}
-            durationMinutes={pomodoro.durationMinutes}
-            isRunning={pomodoro.isRunning}
-            progressRatio={pomodoro.progressRatio}
-            showProgress={pomodoro.showProgress}
-            canDecrease={pomodoro.canDecrease}
-            canIncrease={pomodoro.canIncrease}
-            onDecrease={pomodoro.onDecrease}
-            onIncrease={pomodoro.onIncrease}
-            onToggleRun={pomodoro.onToggleRun}
-            onReset={pomodoro.onReset}
-          />
+          {/* Pinned Pomodoro Focus Bar (faded out visually when FocusOverlay covers HUD) */}
+          <div
+            data-testid="hud-pomodoro-wrapper"
+            className={`shrink-0 transition-opacity duration-300 ${
+              focusOverlayPhase !== 'closed'
+                ? 'opacity-0 pointer-events-none select-none'
+                : ''
+            }`}
+          >
+            <PomodoroBar
+              formattedTime={pomodoro.formattedTime}
+              durationMinutes={pomodoro.durationMinutes}
+              isRunning={pomodoro.isRunning}
+              progressRatio={pomodoro.progressRatio}
+              showProgress={pomodoro.showProgress}
+              canDecrease={pomodoro.canDecrease}
+              canIncrease={pomodoro.canIncrease}
+              onDecrease={pomodoro.onDecrease}
+              onIncrease={pomodoro.onIncrease}
+              onToggleRun={pomodoro.onToggleRun}
+              onReset={pomodoro.onReset}
+            />
+          </div>
 
           {/* Ocean Wave Focus Mode Overlay inside HUD glass container */}
           <FocusOverlay

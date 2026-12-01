@@ -13,6 +13,8 @@ vi.mock('node:dns/promises', () => ({
 import { GET as getMusicOembed } from '@/app/api/music/oembed/route';
 import { musicOembedCache } from '@/lib/cache/ttl-cache';
 import {
+  canNavigateNext,
+  canNavigatePrev,
   cycleLoopMode,
   enqueueTrack,
   getNextTrackIndex,
@@ -20,7 +22,11 @@ import {
   removeQueueTrack,
   reorderQueueTrack,
 } from '@/lib/music/queue';
-import { parseYouTubeUrl, parseYouTubeVideoId } from '@/lib/music/youtube';
+import {
+  parseMultipleYouTubeUrls,
+  parseYouTubeUrl,
+  parseYouTubeVideoId,
+} from '@/lib/music/youtube';
 import type { MusicTrackItem, YoutubeMusicQueueConfig } from '@/lib/schemas/widgets';
 import { resetApiRateLimiters } from '@/lib/security/api-guards';
 
@@ -201,5 +207,92 @@ describe('YouTube URL parser, Discord-style queue logic & /api/music/oembed', ()
     expect(okRes2.status).toBe(200);
     expect((await okRes2.json()).cached).toBe(true);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('parses and deduplicates batch multi-line / comma YouTube URLs cleanly', () => {
+    const batch = parseMultipleYouTubeUrls(`
+      https://www.youtube.com/watch?v=jfKfPfyJRdk,
+      <https://youtu.be/jfKfPfyJRdk>
+      https://youtu.be/5qap5aO4i9A
+      https://music.youtube.com/watch?v=DWcJFNfaw9c
+      http://www.youtube.com/watch?v=jfKfPfyJRdk
+      https://127.0.0.1/watch?v=jfKfPfyJRdk
+      not-a-url
+    `);
+
+    expect(batch.validUrls).toEqual([
+      {
+        videoId: 'jfKfPfyJRdk',
+        canonicalUrl: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+      },
+      {
+        videoId: '5qap5aO4i9A',
+        canonicalUrl: 'https://www.youtube.com/watch?v=5qap5aO4i9A',
+      },
+      {
+        videoId: 'DWcJFNfaw9c',
+        canonicalUrl: 'https://www.youtube.com/watch?v=DWcJFNfaw9c',
+      },
+    ]);
+    expect(batch.invalidCount).toBe(3);
+  });
+
+  it('skips playable:false tracks strictly in navigation direction and enforces loopMode off button boundaries', () => {
+    const blockedMiddleQueue: YoutubeMusicQueueConfig = {
+      queue: [
+        makeTrack(1, 'vid00000001'),
+        { ...makeTrack(2, 'vid00000002'), playable: false },
+        makeTrack(3, 'vid00000003'),
+      ],
+      currentIndex: 0,
+      volume: 70,
+      loopMode: 'off',
+      shuffle: false,
+    };
+
+    // Moving forward from index 0 skips unplayable index 1 -> jumps to index 2
+    expect(getNextTrackIndex(blockedMiddleQueue, { reason: 'manual' })).toEqual({
+      nextIndex: 2,
+      shouldPlay: true,
+    });
+
+    // Moving backward from index 2 skips unplayable index 1 -> lands on index 0 (never bounces forward)
+    expect(
+      getPrevTrackIndex({ ...blockedMiddleQueue, currentIndex: 2 }, { reason: 'error' }),
+    ).toBe(0);
+
+    // Boundaries when loopMode === 'off'
+    expect(canNavigatePrev({ ...blockedMiddleQueue, currentIndex: 0 })).toBe(false);
+    expect(canNavigateNext({ ...blockedMiddleQueue, currentIndex: 2 })).toBe(false);
+    expect(canNavigateNext({ ...blockedMiddleQueue, currentIndex: 0 })).toBe(true);
+    expect(canNavigatePrev({ ...blockedMiddleQueue, currentIndex: 2 })).toBe(true);
+
+    // LoopMode 'all' wraps freely around unplayable tracks
+    expect(
+      getPrevTrackIndex({ ...blockedMiddleQueue, currentIndex: 0, loopMode: 'all' }),
+    ).toBe(2);
+    expect(
+      canNavigatePrev({ ...blockedMiddleQueue, currentIndex: 0, loopMode: 'all' }),
+    ).toBe(true);
+    expect(
+      canNavigateNext({ ...blockedMiddleQueue, currentIndex: 2, loopMode: 'all' }),
+    ).toBe(true);
+
+    // When every track is unplayable, error direction recovery returns stopping signals
+    const allBlocked: YoutubeMusicQueueConfig = {
+      queue: [
+        { ...makeTrack(1, 'vid00000001'), playable: false },
+        { ...makeTrack(2, 'vid00000002'), playable: false },
+      ],
+      currentIndex: 0,
+      volume: 70,
+      loopMode: 'all',
+      shuffle: false,
+    };
+    expect(getPrevTrackIndex(allBlocked, { reason: 'error' })).toBeNull();
+    expect(getNextTrackIndex(allBlocked, { reason: 'error' })).toEqual({
+      nextIndex: null,
+      shouldPlay: false,
+    });
   });
 });

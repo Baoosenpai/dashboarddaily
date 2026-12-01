@@ -170,6 +170,7 @@ export const MusicTrackItemSchema = z.object({
   authorName: z.string().max(80).default('YouTube'),
   thumbnailUrl: HttpsUrlSchema,
   addedAt: z.string().datetime({ offset: true }).optional(),
+  playable: z.boolean().optional(),
 });
 export type MusicTrackItem = z.infer<typeof MusicTrackItemSchema>;
 
@@ -177,7 +178,7 @@ export const YoutubeMusicQueueConfigSchema = z.object({
   queue: z.array(MusicTrackItemSchema).max(MAX_MUSIC_QUEUE_TRACKS).default([]),
   currentIndex: z.number().int().min(0).default(0),
   volume: z.number().int().min(0).max(100).default(70),
-  loopMode: MusicLoopModeSchema.default('off'),
+  loopMode: MusicLoopModeSchema.default('all'),
   shuffle: z.boolean().default(false),
 });
 export type YoutubeMusicQueueConfig = z.infer<typeof YoutubeMusicQueueConfigSchema>;

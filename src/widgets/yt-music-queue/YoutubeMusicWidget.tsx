@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -25,6 +25,12 @@ import {
 } from '@/components/hud/MusicPlayerProvider';
 import type { WidgetComponentProps } from '@/lib/registry/types';
 import {
+  fetchYouTubeTrackFromOembed,
+  fetchYouTubeTracksBatch,
+} from '@/lib/music/oembed-client';
+import {
+  canNavigateNext,
+  canNavigatePrev,
   cycleLoopMode,
   enqueueTrack,
   getNextTrackIndex,
@@ -33,8 +39,7 @@ import {
   removeQueueTrack,
   reorderQueueTrack,
 } from '@/lib/music/queue';
-import { parseYouTubeUrl } from '@/lib/music/youtube';
-import { YoutubeOembedResponseSchema, type ApiErrorResponse } from '@/lib/schemas/api';
+import { parseMultipleYouTubeUrls, parseYouTubeUrl } from '@/lib/music/youtube';
 import {
   MAX_MUSIC_QUEUE_TRACKS,
   type MusicLoopMode,
@@ -75,6 +80,8 @@ function useStandaloneFallbackController(
     isPlaying,
     isMuted,
     isAddingTrack,
+    canPlayNext: canNavigateNext(normalized),
+    canPlayPrev: canNavigatePrev(normalized),
     currentTimeSec: 0,
     durationSec: 0,
     playerError: null,
@@ -83,31 +90,87 @@ function useStandaloneFallbackController(
       if (!parsed.ok) return { ok: false, error: parsed.error };
       setIsAddingTrack(true);
       try {
-        const res = await fetch(
-          `/api/music/oembed?url=${encodeURIComponent(parsed.canonicalUrl)}`,
-          { method: 'GET', cache: 'no-store' },
-        );
-        const json: unknown = await res.json();
-        if (!res.ok || (typeof json === 'object' && json !== null && 'error' in json)) {
-          const err = json as Partial<ApiErrorResponse>;
-          return { ok: false, error: err.error?.message ?? 'Lỗi tải metadata.' };
-        }
-        const meta = YoutubeOembedResponseSchema.safeParse(json);
-        if (!meta.success) {
-          return { ok: false, error: 'Dữ liệu metadata YouTube không hợp lệ.' };
-        }
-        const next = enqueueTrack(normalized, {
-          id: `yt-${Date.now().toString(36)}`,
-          videoId: meta.data.videoId,
-          title: meta.data.title,
-          authorName: meta.data.authorName || 'YouTube',
-          thumbnailUrl: meta.data.thumbnailUrl,
-        });
+        const fetched = await fetchYouTubeTrackFromOembed(parsed.canonicalUrl);
+        if (!fetched.ok) return { ok: false, error: fetched.error };
+        const next = enqueueTrack(normalized, fetched.item);
         if (!next.ok) return { ok: false, error: next.error };
         onConfigChange(next.state);
-        return { ok: true, title: meta.data.title };
-      } catch {
-        return { ok: false, error: 'Lỗi kết nối khi lấy metadata.' };
+        return { ok: true, title: fetched.item.title };
+      } finally {
+        setIsAddingTrack(false);
+      }
+    },
+    enqueueBatch: async (rawInput) => {
+      const { validUrls, invalidCount } = parseMultipleYouTubeUrls(rawInput);
+      if (validUrls.length === 0) {
+        return {
+          ok: false,
+          addedCount: 0,
+          duplicateCount: 0,
+          invalidCount,
+          failedCount: 0,
+          error:
+            invalidCount > 0
+              ? 'Không tìm thấy liên kết YouTube hợp lệ.'
+              : 'Vui lòng dán liên kết YouTube.',
+        };
+      }
+      const existingIds = new Set(normalized.queue.map((t) => t.videoId));
+      const nonDuplicates = validUrls.filter((u) => !existingIds.has(u.videoId));
+      const duplicateCount = validUrls.length - nonDuplicates.length;
+      const available = MAX_MUSIC_QUEUE_TRACKS - normalized.queue.length;
+      if (available <= 0) {
+        return {
+          ok: false,
+          addedCount: 0,
+          duplicateCount,
+          invalidCount,
+          failedCount: 0,
+          error: `Hàng đợi đã đạt tối đa ${MAX_MUSIC_QUEUE_TRACKS} bài.`,
+        };
+      }
+      if (nonDuplicates.length === 0) {
+        return {
+          ok: false,
+          addedCount: 0,
+          duplicateCount,
+          invalidCount,
+          failedCount: 0,
+          error: 'Tất cả bài hát đã có trong hàng đợi.',
+        };
+      }
+
+      setIsAddingTrack(true);
+      try {
+        const { items, errors } = await fetchYouTubeTracksBatch(
+          nonDuplicates.slice(0, available).map((u) => u.canonicalUrl),
+        );
+        if (items.length === 0) {
+          return {
+            ok: false,
+            addedCount: 0,
+            duplicateCount,
+            invalidCount,
+            failedCount: errors.length,
+            error: errors[0] ?? 'Lỗi tải metadata.',
+          };
+        }
+        let working = normalized;
+        let addedCount = 0;
+        for (const item of items) {
+          const res = enqueueTrack(working, item);
+          if (!res.ok) break;
+          working = res.state;
+          addedCount += 1;
+        }
+        onConfigChange(working);
+        return {
+          ok: true,
+          addedCount,
+          duplicateCount,
+          invalidCount,
+          failedCount: errors.length,
+        };
       } finally {
         setIsAddingTrack(false);
       }
@@ -175,6 +238,7 @@ export function YoutubeMusicWidget({
 
   const [urlInput, setUrlInput] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [batchNote, setBatchNote] = useState<string | null>(null);
   const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
 
   const {
@@ -183,10 +247,12 @@ export function YoutubeMusicWidget({
     isPlaying,
     isMuted,
     isAddingTrack,
+    canPlayNext,
+    canPlayPrev,
     currentTimeSec,
     durationSec,
     playerError,
-    enqueueByUrl,
+    enqueueBatch,
     togglePlayPause,
     playTrackAtIndex,
     playNext,
@@ -200,20 +266,35 @@ export function YoutubeMusicWidget({
     clearQueue,
   } = music;
 
-  const handleSubmit = async (event: FormEvent) => {
-    event.preventDefault();
+  const submitUrls = async () => {
     setFormError(null);
+    setBatchNote(null);
     const trimmed = urlInput.trim();
     if (!trimmed) {
       setFormError('Vui lòng dán liên kết YouTube.');
       return;
     }
-    const result = await enqueueByUrl(trimmed);
+    const result = await enqueueBatch(trimmed);
     if (!result.ok) {
       setFormError(result.error ?? 'Không thể thêm bài vào hàng đợi.');
       return;
     }
     setUrlInput('');
+    if (result.message) {
+      setBatchNote(result.message);
+    }
+  };
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    await submitUrls();
+  };
+
+  const handleTextareaKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      void submitUrls();
+    }
   };
 
   const progressPct =
@@ -228,32 +309,39 @@ export function YoutubeMusicWidget({
           htmlFor={`yt-url-${instanceId}`}
           className="block text-[11px] font-medium text-[var(--text-secondary)]"
         >
-          Dán link YouTube (watch, youtu.be, shorts, music)
+          Dán link YouTube (hỗ trợ 1 hoặc nhiều link mỗi dòng)
         </label>
-        <div className="flex items-center gap-1.5">
-          <input
+        <div className="flex items-stretch gap-1.5">
+          <textarea
             id={`yt-url-${instanceId}`}
-            type="url"
+            rows={2}
             value={urlInput}
+            onKeyDown={handleTextareaKeyDown}
             onChange={(event) => {
               setUrlInput(event.target.value);
               if (formError) setFormError(null);
+              if (batchNote) setBatchNote(null);
             }}
-            placeholder="https://www.youtube.com/watch?v=..."
-            className="h-8 min-w-0 flex-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--text-primary)]"
+            placeholder="https://www.youtube.com/watch?v=... (dán nhiều link mỗi dòng hoặc cách bởi dấu phẩy)"
+            className="min-h-[42px] min-w-0 flex-1 resize-none rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs leading-snug text-[var(--text-primary)]"
           />
           <button
             type="submit"
             disabled={isAddingTrack || queueState.queue.length >= MAX_MUSIC_QUEUE_TRACKS}
-            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md bg-[var(--accent)] px-2.5 text-xs font-semibold text-[var(--accent-fg)] active:scale-[0.97] disabled:opacity-50"
+            className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[var(--accent)] px-2.5 text-xs font-semibold text-[var(--accent-fg)] active:scale-[0.97] disabled:opacity-50"
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-            <span>{isAddingTrack ? 'Đang lấy...' : 'Thêm'}</span>
+            <span>{isAddingTrack ? 'Đang thêm...' : 'Thêm'}</span>
           </button>
         </div>
         {formError ? (
           <p role="alert" className="text-[11px] text-red-600 dark:text-red-400">
             {formError}
+          </p>
+        ) : null}
+        {batchNote ? (
+          <p role="status" className="text-[11px] text-emerald-400">
+            {batchNote}
           </p>
         ) : null}
         {playerError ? (
@@ -310,9 +398,15 @@ export function YoutubeMusicWidget({
                   >
                     {currentTrack.title}
                   </p>
-                  <p className="truncate text-[11px] text-[var(--text-secondary)]">
-                    {currentTrack.authorName}
-                  </p>
+                  <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+                    <span className="truncate">{currentTrack.authorName}</span>
+                    <span
+                      data-testid="yt-track-counter"
+                      className="tabular-nums shrink-0 rounded bg-white/8 px-1.5 py-0.5 text-[10px] font-medium text-zinc-200"
+                    >
+                      Bài {queueState.currentIndex + 1}/{queueState.queue.length}
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -349,8 +443,9 @@ export function YoutubeMusicWidget({
                   <button
                     type="button"
                     aria-label="Bài trước"
+                    disabled={!canPlayPrev}
                     onClick={playPrev}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-primary)] active:scale-[0.97]"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-primary)] active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <SkipBack className="h-3.5 w-3.5" strokeWidth={1.75} />
                   </button>
@@ -369,8 +464,9 @@ export function YoutubeMusicWidget({
                   <button
                     type="button"
                     aria-label="Bài tiếp theo"
+                    disabled={!canPlayNext}
                     onClick={playNext}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-primary)] active:scale-[0.97]"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-primary)] active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <SkipForward className="h-3.5 w-3.5" strokeWidth={1.75} />
                   </button>
@@ -463,15 +559,24 @@ export function YoutubeMusicWidget({
                         {isActive && isPlaying ? '▶' : `${idx + 1}.`}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p
-                          className={`truncate text-[11px] font-medium ${
-                            isActive
-                              ? 'text-[var(--accent)]'
-                              : 'text-[var(--text-primary)]'
-                          }`}
-                        >
-                          {track.title}
-                        </p>
+                        <div className="flex items-center gap-1.5">
+                          <p
+                            className={`truncate text-[11px] font-medium ${
+                              track.playable === false
+                                ? 'text-zinc-400 line-through'
+                                : isActive
+                                  ? 'text-[var(--accent)]'
+                                  : 'text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {track.title}
+                          </p>
+                          {track.playable === false ? (
+                            <span className="shrink-0 rounded border border-amber-400/35 bg-amber-500/20 px-1 py-0.5 text-[9px] font-medium text-amber-200">
+                              Chặn nhúng
+                            </span>
+                          ) : null}
+                        </div>
                         <p className="truncate text-[10px] text-[var(--text-secondary)]">
                           {track.authorName}
                         </p>

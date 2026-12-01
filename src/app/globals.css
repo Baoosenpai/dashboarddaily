@@ -506,7 +506,7 @@ input[type="range"]:active::-moz-range-thumb {
 /* Focus Mode Ocean Wave curtain (GPU-composited transform + opacity only) */
 @keyframes hud-ocean-wave-rise {
   0% {
-    opacity: 0.4;
+    opacity: 0.35;
     transform: translate3d(0, 100%, 0);
   }
   100% {
@@ -546,19 +546,60 @@ input[type="range"]:active::-moz-range-thumb {
   }
 }
 
+@keyframes hud-seafoam-fade-out {
+  0%,
+  72% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes hud-going-merry-sway {
+  0%,
+  100% {
+    transform: rotate(-4deg) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: rotate(4deg) translate3d(0, -5px, 0);
+  }
+}
+
 @keyframes hud-flip-card-tick {
   0% {
     opacity: 0.72;
-    transform: perspective(260px) rotateX(-16deg) scaleY(0.96);
+    transform: perspective(360px) rotateX(-24deg) scaleY(0.95);
+  }
+  55% {
+    opacity: 0.96;
+    transform: perspective(360px) rotateX(4deg) scaleY(1.01);
   }
   100% {
     opacity: 1;
-    transform: perspective(260px) rotateX(0deg) scaleY(1);
+    transform: perspective(360px) rotateX(0deg) scaleY(1);
+  }
+}
+
+@keyframes hud-cup-bubble-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.75);
+  }
+  20% {
+    opacity: 0.65;
+  }
+  85% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -64px, 0) scale(1.1);
   }
 }
 
 .hud-focus-overlay {
-  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: opacity;
 }
 
@@ -574,7 +615,7 @@ input[type="range"]:active::-moz-range-thumb {
 
 @media (prefers-reduced-motion: no-preference) {
   .hud-focus-overlay[data-state="open"] .hud-focus-wave-curtain {
-    animation: hud-ocean-wave-rise 500ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: hud-ocean-wave-rise 3000ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
     will-change: transform, opacity;
   }
 
@@ -584,17 +625,53 @@ input[type="range"]:active::-moz-range-thumb {
   }
 
   .hud-ocean-crest-1 {
-    animation: hud-ocean-crest-sway-1 7s ease-in-out infinite;
+    animation: hud-ocean-crest-sway-1 7.6s ease-in-out infinite;
     will-change: transform;
   }
 
   .hud-ocean-crest-2 {
-    animation: hud-ocean-crest-sway-2 5.4s ease-in-out infinite;
+    animation: hud-ocean-crest-sway-2 5.8s ease-in-out infinite;
+    will-change: transform;
+  }
+
+  .hud-focus-overlay[data-state="open"] .hud-ocean-seafoam {
+    animation: hud-seafoam-fade-out 3600ms ease-out forwards;
+    will-change: opacity;
+  }
+
+  .hud-focus-overlay[data-state="closing"] .hud-ocean-seafoam {
+    opacity: 0;
+  }
+
+  .hud-going-merry-ship {
+    animation: hud-going-merry-sway 4.2s ease-in-out infinite;
+    transform-origin: center bottom;
     will-change: transform;
   }
 
   .hud-flip-tick {
-    animation: hud-flip-card-tick 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: hud-flip-card-tick 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform-origin: center center;
+    will-change: transform, opacity;
+  }
+
+  .hud-cup-bubble-1 {
+    animation: hud-cup-bubble-rise 4.4s ease-in infinite;
+    will-change: transform, opacity;
+  }
+
+  .hud-cup-bubble-2 {
+    animation: hud-cup-bubble-rise 5.2s 1.3s ease-in infinite;
+    will-change: transform, opacity;
+  }
+
+  .hud-cup-bubble-3 {
+    animation: hud-cup-bubble-rise 4.8s 2.4s ease-in infinite;
+    will-change: transform, opacity;
+  }
+
+  .hud-cup-bubble-4 {
+    animation: hud-cup-bubble-rise 5.6s 0.7s ease-in infinite;
     will-change: transform, opacity;
   }
 }
@@ -606,5 +683,9 @@ input[type="range"]:active::-moz-range-thumb {
 
   .hud-focus-overlay[data-state="closing"] {
     transition-duration: 140ms;
+  }
+
+  .hud-ocean-seafoam {
+    opacity: 0;
   }
 }

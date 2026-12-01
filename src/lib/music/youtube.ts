@@ -139,3 +139,66 @@ export function parseYouTubeVideoId(rawInput: string): string | null {
   const parsed = parseYouTubeUrl(rawInput);
   return parsed.ok ? parsed.videoId : null;
 }
+
+export interface ParsedYouTubeBatchItem {
+  videoId: string;
+  canonicalUrl: string;
+}
+
+export interface ParsedBatchYouTubeUrlsResult {
+  validUrls: ParsedYouTubeBatchItem[];
+  invalidCount: number;
+}
+
+const WRAPPER_CHARS = new Set(['"', "'", '<', '>', '(', ')', '[', ']', '{', '}']);
+
+function stripOuterWrapperChars(rawToken: string): string {
+  let start = 0;
+  let end = rawToken.length;
+  while (start < end && WRAPPER_CHARS.has(rawToken[start] ?? '')) {
+    start += 1;
+  }
+  while (end > start && WRAPPER_CHARS.has(rawToken[end - 1] ?? '')) {
+    end -= 1;
+  }
+  return rawToken.slice(start, end);
+}
+
+/**
+ * Splits multi-link input pasted by users (newlines, commas, whitespace),
+ * validates every candidate strictly via parseYouTubeUrl, and deduplicates by videoId.
+ */
+export function parseMultipleYouTubeUrls(
+  rawInput: string,
+): ParsedBatchYouTubeUrlsResult {
+  if (typeof rawInput !== 'string') {
+    return { validUrls: [], invalidCount: 0 };
+  }
+
+  const tokens = rawInput
+    .split(/[\s,;]+/)
+    .map((part) => stripOuterWrapperChars(part.trim()))
+    .filter(Boolean);
+
+  const seenVideoIds = new Set<string>();
+  const validUrls: ParsedYouTubeBatchItem[] = [];
+  let invalidCount = 0;
+
+  for (const token of tokens) {
+    const parsed = parseYouTubeUrl(token);
+    if (!parsed.ok) {
+      invalidCount += 1;
+      continue;
+    }
+    if (seenVideoIds.has(parsed.videoId)) {
+      continue;
+    }
+    seenVideoIds.add(parsed.videoId);
+    validUrls.push({
+      videoId: parsed.videoId,
+      canonicalUrl: parsed.canonicalUrl,
+    });
+  }
+
+  return { validUrls, invalidCount };
+}

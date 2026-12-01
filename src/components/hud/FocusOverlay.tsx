@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import {
   Minus,
   Music2,
@@ -125,54 +125,86 @@ function ModernClock({
 function ClassicFlipClock({
   formattedTime,
   statusLabel,
+  secondsLeft,
+  isRunning,
 }: {
   formattedTime: string;
   statusLabel: string;
+  secondsLeft: number;
+  isRunning: boolean;
 }) {
   const [mm = '00', ss = '00'] = formattedTime.split(':');
+  const colonVisible = !isRunning || secondsLeft % 2 === 0;
+
   return (
     <div
       data-testid="focus-clock-classic"
-      className="flex flex-col items-center gap-2 py-2"
+      className="flex flex-col items-center gap-2.5 py-1"
     >
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2.5">
         <div
           key={`mm-${mm}`}
-          className="hud-flip-tick relative flex h-24 w-24 items-center justify-center overflow-hidden rounded-xl border border-white/18 bg-zinc-900/90 shadow-[0_12px_28px_rgba(0,0,0,0.45)]"
+          className="hud-flip-tick relative flex h-[104px] w-[96px] items-center justify-center overflow-hidden rounded-xl border border-white/15 bg-[#0c1018] shadow-2xl"
         >
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-white/[0.05]"
+            className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-[#121722]"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-black/65 shadow-[0_1px_0_rgba(255,255,255,0.1)]"
+            className="pointer-events-none absolute inset-x-0 top-0 h-px bg-white/15"
           />
-          <span className="tabular-nums relative z-10 text-4xl font-bold tracking-tight text-white">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-1/2 z-20 h-[2px] -translate-y-1/2 bg-black/85 shadow-[0_1px_0_rgba(255,255,255,0.08)]"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-0 top-1/2 z-30 h-3 w-1.5 -translate-y-1/2 rounded-r-sm border-y border-white/15 bg-black/90"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute right-0 top-1/2 z-30 h-3 w-1.5 -translate-y-1/2 rounded-l-sm border-y border-white/15 bg-black/90"
+          />
+          <span className="tabular-nums relative z-10 text-[42px] font-bold leading-none tracking-tight text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]">
             {mm}
           </span>
         </div>
 
         <span
           aria-hidden="true"
-          className="text-3xl font-bold text-[var(--accent)]"
+          className={`text-3xl font-bold text-[var(--accent)] transition-opacity duration-200 ${
+            colonVisible ? 'opacity-100' : 'opacity-35'
+          }`}
         >
           :
         </span>
 
         <div
           key={`ss-${ss}`}
-          className="hud-flip-tick relative flex h-24 w-24 items-center justify-center overflow-hidden rounded-xl border border-white/18 bg-zinc-900/90 shadow-[0_12px_28px_rgba(0,0,0,0.45)]"
+          className="hud-flip-tick relative flex h-[104px] w-[96px] items-center justify-center overflow-hidden rounded-xl border border-white/15 bg-[#0c1018] shadow-2xl"
         >
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-white/[0.05]"
+            className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-[#121722]"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-black/65 shadow-[0_1px_0_rgba(255,255,255,0.1)]"
+            className="pointer-events-none absolute inset-x-0 top-0 h-px bg-white/15"
           />
-          <span className="tabular-nums relative z-10 text-4xl font-bold tracking-tight text-white">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-1/2 z-20 h-[2px] -translate-y-1/2 bg-black/85 shadow-[0_1px_0_rgba(255,255,255,0.08)]"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-0 top-1/2 z-30 h-3 w-1.5 -translate-y-1/2 rounded-r-sm border-y border-white/15 bg-black/90"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute right-0 top-1/2 z-30 h-3 w-1.5 -translate-y-1/2 rounded-l-sm border-y border-white/15 bg-black/90"
+          />
+          <span className="tabular-nums relative z-10 text-[42px] font-bold leading-none tracking-tight text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]">
             {ss}
           </span>
         </div>
@@ -193,62 +225,127 @@ function ChillWaterClock({
   remainingRatio: number;
   statusLabel: string;
 }) {
+  const reactId = useId().replace(/:/g, '');
+  const cupClipId = `chill-cup-clip-${reactId}`;
+  const waterGradId = `chill-water-grad-${reactId}`;
+
   const clampedRemaining = Math.max(0, Math.min(1, remainingRatio));
-  const emptyOffsetPct = Math.round((1 - clampedRemaining) * 100);
+  const waterDropPx = Math.round((1 - clampedRemaining) * 114);
   const remainingPctText = Math.round(clampedRemaining * 100);
 
   return (
     <div
       data-testid="focus-clock-chill"
-      className="relative flex h-44 w-44 items-center justify-center overflow-hidden rounded-[30px] border border-white/20 bg-white/[0.07] backdrop-blur-md shadow-[0_14px_34px_rgba(0,0,0,0.35)]"
+      className="relative flex h-[172px] w-[184px] items-center justify-center"
     >
-      {/* Rising / draining warm chill water container driven strictly by GPU translate3d */}
-      <div
+      <svg
+        viewBox="0 0 180 172"
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
-        style={{ transform: `translate3d(0, ${emptyOffsetPct}%, 0)` }}
+        className="pointer-events-none h-full w-full drop-shadow-[0_14px_26px_rgba(0,0,0,0.45)]"
       >
-        <div
-          className="hud-ocean-crest-2 absolute -top-4 left-0 h-6 w-[200%] opacity-65"
-          style={{ color: 'rgba(251, 146, 60, 0.36)' }}
-        >
-          <svg
-            viewBox="0 0 1200 120"
-            preserveAspectRatio="none"
-            className="h-full w-full fill-current"
-          >
-            <path d="M0,45 C150,95 350,0 600,45 C850,90 1050,5 1200,45 L1200,120 L0,120 Z" />
-          </svg>
-        </div>
-        <div
-          className="hud-ocean-crest-1 absolute -top-3 left-0 h-6 w-[200%]"
-          style={{ color: 'rgba(251, 191, 36, 0.32)' }}
-        >
-          <svg
-            viewBox="0 0 1200 120"
-            preserveAspectRatio="none"
-            className="h-full w-full fill-current"
-          >
-            <path d="M0,35 C200,85 400,-5 600,40 C800,85 1000,0 1200,35 L1200,120 L0,120 Z" />
-          </svg>
-        </div>
-        <div
-          className="h-full w-full"
-          style={{
-            background:
-              'linear-gradient(180deg, rgba(251, 191, 36, 0.34) 0%, rgba(244, 114, 182, 0.24) 60%, color-mix(in srgb, var(--accent) 26%, rgba(15, 23, 42, 0.4)) 100%)',
-          }}
-        />
-      </div>
+        <defs>
+          <clipPath id={cupClipId}>
+            <path d="M 27 25 L 38 140 Q 40 153 54 153 L 94 153 Q 108 153 110 140 L 121 25 Z" />
+          </clipPath>
+          <linearGradient id={waterGradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="rgba(56, 189, 248, 0.50)" />
+            <stop offset="55%" stopColor="rgba(14, 116, 144, 0.56)" />
+            <stop offset="100%" stopColor="rgba(7, 32, 68, 0.72)" />
+          </linearGradient>
+        </defs>
 
-      <div className="relative z-10 flex flex-col items-center text-center">
+        {/* Glass Cup Handle (Right Side) */}
+        <path
+          d="M 121 48 C 149 48, 149 114, 113 114"
+          fill="none"
+          stroke="rgba(255, 255, 255, 0.44)"
+          strokeWidth="6.5"
+          strokeLinecap="round"
+        />
+        <path
+          d="M 121 48 C 149 48, 149 114, 113 114"
+          fill="none"
+          stroke="rgba(255, 255, 255, 0.16)"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+
+        {/* Transparent Glass Cup Bowl Tint */}
+        <path
+          d="M 26 24 L 38 141 Q 40 154 54 154 L 94 154 Q 108 154 110 141 L 122 24 Z"
+          fill="rgba(255, 255, 255, 0.05)"
+        />
+
+        {/* Animated Liquid + Rising Bubbles inside Clipped Cup Interior */}
+        <g clipPath={`url(#${cupClipId})`}>
+          <g
+            style={{
+              transform: `translate3d(0, ${waterDropPx}px, 0)`,
+              transition: 'transform 500ms cubic-bezier(0.22, 1, 0.36, 1)',
+            }}
+          >
+            <path
+              d="M 8 36 Q 41 29 74 36 T 140 36 L 140 176 L 8 176 Z"
+              fill="rgba(186, 230, 253, 0.24)"
+            />
+            <path
+              d="M 8 40 Q 41 47 74 40 T 140 40 L 140 176 L 8 176 Z"
+              fill={`url(#${waterGradId})`}
+            />
+            <path
+              d="M 8 40 Q 41 47 74 40 T 140 40"
+              fill="none"
+              stroke="rgba(224, 242, 254, 0.72)"
+              strokeWidth="1.5"
+            />
+            {/* Slow ambient bubbles */}
+            <circle className="hud-cup-bubble-1" cx="52" cy="134" r="2.2" fill="rgba(224, 242, 254, 0.55)" />
+            <circle className="hud-cup-bubble-2" cx="72" cy="142" r="2.8" fill="rgba(255, 255, 255, 0.48)" />
+            <circle className="hud-cup-bubble-3" cx="92" cy="130" r="1.9" fill="rgba(186, 230, 253, 0.60)" />
+            <circle className="hud-cup-bubble-4" cx="62" cy="124" r="1.6" fill="rgba(255, 255, 255, 0.45)" />
+          </g>
+        </g>
+
+        {/* Glass Specular Highlight Streak (Left Curved Edge) */}
+        <path
+          d="M 35 40 Q 39 90 46 138"
+          fill="none"
+          stroke="rgba(255, 255, 255, 0.34)"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+        />
+
+        {/* Cup Outer Silhouette + Thin Elliptical Rim */}
+        <path
+          d="M 26 24 L 38 141 Q 40 154 54 154 L 94 154 Q 108 154 110 141 L 122 24"
+          fill="none"
+          stroke="rgba(255, 255, 255, 0.48)"
+          strokeWidth="1.75"
+          strokeLinejoin="round"
+        />
+        <ellipse
+          cx="74"
+          cy="24"
+          rx="48"
+          ry="8"
+          fill="rgba(255, 255, 255, 0.06)"
+          stroke="rgba(255, 255, 255, 0.55)"
+          strokeWidth="1.6"
+        />
+      </svg>
+
+      {/* Sharp tabular-nums Countdown Centered inside Glass Bowl */}
+      <div className="pointer-events-none absolute top-[54%] left-[41%] z-10 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center text-center">
         <span
-          className="tabular-nums text-4xl font-bold tracking-tight text-white"
-          style={{ textShadow: '0 1px 4px rgba(0,0,0,0.85)' }}
+          className="tabular-nums text-[32px] font-bold leading-none tracking-tight text-white"
+          style={{ textShadow: '0 2px 6px rgba(0,0,0,0.85)' }}
         >
           {formattedTime}
         </span>
-        <span className="tabular-nums mt-1 text-[11px] font-medium text-amber-100/90">
+        <span
+          className="tabular-nums mt-1 whitespace-nowrap text-[10px] font-medium text-sky-100/95"
+          style={{ textShadow: '0 1px 3px rgba(0,0,0,0.85)' }}
+        >
           {statusLabel} · {remainingPctText}%
         </span>
       </div>
@@ -312,6 +409,7 @@ export function FocusOverlay({
   const [quickUrl, setQuickUrl] = useState('');
   const [quickError, setQuickError] = useState<string | null>(null);
   const [thumbBrokenId, setThumbBrokenId] = useState<string | null>(null);
+  const [shipBroken, setShipBroken] = useState(false);
 
   useEffect(() => {
     if (phase !== 'open') return undefined;
@@ -346,7 +444,7 @@ export function FocusOverlay({
       setQuickError('Dán link YouTube để phát.');
       return;
     }
-    const res = await music.enqueueByUrl(trimmed);
+    const res = await music.enqueueBatch(trimmed);
     if (!res.ok) {
       setQuickError(res.error ?? 'Link YouTube chưa hợp lệ.');
       return;
@@ -378,44 +476,111 @@ export function FocusOverlay({
         className="pointer-events-none absolute inset-0 border border-white/15 bg-[#060a12]/25 backdrop-blur-[2px]"
       />
 
-      {/* 2 GPU-composited Ocean SVG Wave Layers */}
+      {/* 2 GPU-composited Ocean SVG Wave Layers + Fading White Seafoam + Going Merry */}
       <div
         data-testid="focus-ocean-waves"
         aria-hidden="true"
         className="hud-focus-wave-curtain pointer-events-none absolute inset-0 overflow-hidden"
       >
-        {/* Wave Layer 2 (far crest) */}
-        <div
-          className="hud-ocean-crest-2 absolute inset-x-0 bottom-0 h-[82%] w-[200%]"
-          style={{
-            color: 'color-mix(in srgb, var(--accent) 16%, rgba(14, 116, 144, 0.24))',
-          }}
-        >
+        {/* Wave Layer 2 (far swell with icy-blue fading seafoam) */}
+        <div className="hud-ocean-crest-2 absolute inset-x-0 bottom-0 h-[82%] w-[200%]">
           <svg
             viewBox="0 0 1200 120"
             preserveAspectRatio="none"
-            className="h-14 w-full fill-current"
+            className="h-14 w-full"
           >
-            <path d="M0,48 C220,96 420,8 600,48 C780,88 980,8 1200,48 L1200,120 L0,120 Z" />
+            <path
+              d="M0,48 C220,96 420,8 600,48 C780,88 980,8 1200,48 L1200,120 L0,120 Z"
+              fill="rgba(14, 74, 142, 0.24)"
+            />
+            <path
+              d="M0,48 C220,96 420,8 600,48 C780,88 980,8 1200,48"
+              fill="none"
+              stroke="rgba(186, 230, 253, 0.55)"
+              strokeWidth="4"
+              strokeLinecap="round"
+              className="hud-ocean-seafoam"
+            />
           </svg>
-          <div className="h-full w-full bg-current" />
+          <div
+            className="h-full w-full"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(14, 74, 142, 0.24) 0%, rgba(7, 32, 68, 0.30) 100%)',
+            }}
+          />
         </div>
 
-        {/* Wave Layer 1 (near ocean swell) */}
-        <div
-          className="hud-ocean-crest-1 absolute inset-x-0 bottom-0 h-[76%] w-[200%]"
-          style={{
-            color: 'color-mix(in srgb, var(--accent) 22%, rgba(6, 10, 18, 0.44))',
-          }}
-        >
+        {/* Going Merry Pirate Ship sailing gently along top wave waterline */}
+        <div className="hud-going-merry-ship pointer-events-none select-none absolute right-3 bottom-[73%] z-10 w-[62px]">
+          {shipBroken ? (
+            <svg
+              data-testid="focus-going-merry-fallback"
+              viewBox="0 0 64 56"
+              className="h-auto w-full drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
+            >
+              <path
+                d="M12,38 L52,38 L46,48 L18,48 Z"
+                fill="#92400e"
+                stroke="#fde68a"
+                strokeWidth="1.5"
+              />
+              <path
+                d="M31,10 L31,38"
+                stroke="#fef3c7"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+              />
+              <path d="M32,12 L48,30 L32,33 Z" fill="#fffbeb" opacity="0.92" />
+              <path d="M30,15 L17,31 L30,33 Z" fill="#fde68a" opacity="0.85" />
+            </svg>
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              data-testid="focus-going-merry"
+              src="/focus/going-merry.png"
+              alt=""
+              onError={() => setShipBroken(true)}
+              className="pointer-events-none select-none h-auto w-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
+            />
+          )}
+        </div>
+
+        {/* Wave Layer 1 (near swell with bright white fading seafoam crest) */}
+        <div className="hud-ocean-crest-1 absolute inset-x-0 bottom-0 h-[76%] w-[200%]">
           <svg
             viewBox="0 0 1200 120"
             preserveAspectRatio="none"
-            className="h-14 w-full fill-current"
+            className="h-14 w-full"
           >
-            <path d="M0,36 C180,90 420,-4 600,38 C780,80 1020,2 1200,36 L1200,120 L0,120 Z" />
+            <path
+              d="M0,36 C180,90 420,-4 600,38 C780,80 1020,2 1200,36 L1200,120 L0,120 Z"
+              fill="rgba(12, 64, 124, 0.28)"
+            />
+            <path
+              d="M0,40 C180,94 420,0 600,42 C780,84 1020,6 1200,40"
+              fill="none"
+              stroke="rgba(255, 255, 255, 0.36)"
+              strokeWidth="9"
+              strokeLinecap="round"
+              className="hud-ocean-seafoam"
+            />
+            <path
+              d="M0,36 C180,90 420,-4 600,38 C780,80 1020,2 1200,36"
+              fill="none"
+              stroke="rgba(255, 255, 255, 0.85)"
+              strokeWidth="5"
+              strokeLinecap="round"
+              className="hud-ocean-seafoam"
+            />
           </svg>
-          <div className="h-full w-full bg-current" />
+          <div
+            className="h-full w-full"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(12, 64, 124, 0.28) 0%, rgba(8, 38, 82, 0.30) 55%, rgba(7, 32, 68, 0.32) 100%)',
+            }}
+          />
         </div>
       </div>
 
@@ -491,6 +656,8 @@ export function FocusOverlay({
               <ClassicFlipClock
                 formattedTime={formattedTime}
                 statusLabel={statusLabel}
+                secondsLeft={secondsLeft}
+                isRunning={isRunning}
               />
             ) : clockStyle === 'chill' ? (
               <ChillWaterClock
@@ -590,17 +757,24 @@ export function FocusOverlay({
                     >
                       {track.title}
                     </p>
-                    <p className="truncate text-[10px] text-zinc-300">
-                      {track.authorName}
-                    </p>
+                    <div className="flex items-center gap-1.5 text-[10px] text-zinc-300">
+                      <span className="truncate">{track.authorName}</span>
+                      <span
+                        data-testid="focus-mini-track-counter"
+                        className="tabular-nums shrink-0 rounded bg-white/10 px-1 py-0.5 text-[9px] font-medium text-zinc-200"
+                      >
+                        Bài {music.config.currentIndex + 1}/{music.config.queue.length}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
+                      disabled={!music.canPlayPrev}
                       onClick={music.playPrev}
                       aria-label="Bài trước (Focus Mini Player)"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-white/15 bg-white/[0.06] text-white active:scale-[0.97]"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-white/15 bg-white/[0.06] text-white active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <SkipBack className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </button>
@@ -622,9 +796,10 @@ export function FocusOverlay({
                     </button>
                     <button
                       type="button"
+                      disabled={!music.canPlayNext}
                       onClick={music.playNext}
                       aria-label="Bài tiếp theo (Focus Mini Player)"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-white/15 bg-white/[0.06] text-white active:scale-[0.97]"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-white/15 bg-white/[0.06] text-white active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <SkipForward className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </button>
@@ -645,14 +820,14 @@ export function FocusOverlay({
                 </p>
                 <div className="flex items-center gap-1.5">
                   <input
-                    type="url"
+                    type="text"
                     aria-label="Dán nhanh link YouTube trong Focus Mode"
                     value={quickUrl}
                     onChange={(event) => {
                       setQuickUrl(event.target.value);
                       if (quickError) setQuickError(null);
                     }}
-                    placeholder="https://www.youtube.com/watch?v=..."
+                    placeholder="Dán 1 hoặc nhiều link YouTube..."
                     className="h-7 min-w-0 flex-1 rounded border border-white/18 bg-black/40 px-2 text-xs text-white placeholder:text-zinc-400"
                   />
                   <button

@@ -63,6 +63,10 @@ export async function GET(
     const response = await safeFetchText(oembedUrl, {
       timeoutMs: 5000,
       maxBytes: 200_000,
+      headers: {
+        'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8',
+        Accept: 'application/json',
+      },
     });
 
     if (!response.ok) {
@@ -76,10 +80,17 @@ export async function GET(
           { headers: { 'Cache-Control': 'no-store' } },
         );
       }
-      if (response.status === 401 || response.status === 403 || response.status === 404) {
+      if (response.status === 401 || response.status === 403) {
         return apiErrorResponse(
           'PARSE_FAILED',
-          'Không tìm thấy hoặc video YouTube không hỗ trợ nhúng.',
+          'Video YouTube này bị chủ kênh tắt quyền nhúng phát bên ngoài.',
+          403,
+        );
+      }
+      if (response.status === 404) {
+        return apiErrorResponse(
+          'PARSE_FAILED',
+          'Không tìm thấy video YouTube hoặc video đang ở chế độ riêng tư.',
           404,
         );
       }

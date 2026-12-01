@@ -11,6 +11,8 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  canNavigateNext,
+  canNavigatePrev,
   cycleLoopMode,
   enqueueTrack,
   getNextTrackIndex,
@@ -19,15 +21,14 @@ import {
   removeQueueTrack,
   reorderQueueTrack,
 } from '@/lib/music/queue';
-import { parseYouTubeUrl } from '@/lib/music/youtube';
 import {
-  YoutubeOembedResponseSchema,
-  type ApiErrorResponse,
-} from '@/lib/schemas/api';
+  fetchYouTubeTrackFromOembed,
+  fetchYouTubeTracksBatch,
+} from '@/lib/music/oembed-client';
+import { parseMultipleYouTubeUrls, parseYouTubeUrl } from '@/lib/music/youtube';
 import {
   MAX_MUSIC_QUEUE_TRACKS,
   type MusicLoopMode,
-  type MusicTrackItem,
   type YoutubeMusicQueueConfig,
 } from '@/lib/schemas/widgets';
 
@@ -83,7 +84,7 @@ export const DEFAULT_MUSIC_QUEUE_CONFIG: YoutubeMusicQueueConfig = {
   queue: [],
   currentIndex: 0,
   volume: 70,
-  loopMode: 'off',
+  loopMode: 'all',
   shuffle: false,
 };
 
@@ -133,29 +134,35 @@ function loadYouTubeIframeApi(): Promise<YtNamespace | null> {
   return ytApiPromise;
 }
 
-function createTrackId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return `yt-${crypto.randomUUID().slice(0, 8)}`;
-  }
-  return `yt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-}
-
 export interface EnqueueResult {
   ok: boolean;
   title?: string;
   error?: string;
 }
 
+export interface EnqueueBatchResult {
+  ok: boolean;
+  addedCount: number;
+  duplicateCount: number;
+  invalidCount: number;
+  failedCount: number;
+  message?: string;
+  error?: string;
+}
+
 export interface MusicQueueContextValue {
   config: YoutubeMusicQueueConfig;
-  currentTrack: MusicTrackItem | null;
+  currentTrack: YoutubeMusicQueueConfig['queue'][number] | null;
   isPlaying: boolean;
   isMuted: boolean;
   isAddingTrack: boolean;
+  canPlayNext: boolean;
+  canPlayPrev: boolean;
   currentTimeSec: number;
   durationSec: number;
   playerError: string | null;
   enqueueByUrl: (rawUrl: string) => Promise<EnqueueResult>;
+  enqueueBatch: (rawInput: string) => Promise<EnqueueBatchResult>;
   togglePlayPause: () => void;
   playTrackAtIndex: (index: number) => void;
   playNext: () => void;
@@ -219,6 +226,8 @@ export function MusicPlayerProvider({
   const hasPersistedRef = useRef(Boolean(persistedConfig));
   const shouldPlayRef = useRef(false);
   const isMutedRef = useRef(isMuted);
+  const isAddingRef = useRef(false);
+  const lastNavigationDirectionRef = useRef<'next' | 'prev'>('next');
   const mountedRef = useRef(true);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YtPlayerInstance | null>(null);
@@ -268,31 +277,59 @@ export function MusicPlayerProvider({
     (reason: 'ended' | 'error', failedErrorCode?: number) => {
       const latest = configRef.current;
       const failedTrack = latest.queue[latest.currentIndex];
+      let workingState = latest;
 
       if (reason === 'error' && failedTrack) {
         failedTrackIdsRef.current.add(failedTrack.id);
+        workingState = {
+          ...latest,
+          queue: latest.queue.map((item, idx) =>
+            idx === latest.currentIndex ? { ...item, playable: false } : item,
+          ),
+        };
       } else {
         failedTrackIdsRef.current.clear();
+        lastNavigationDirectionRef.current = 'next';
       }
 
-      const resolution = getNextTrackIndex(latest, { reason });
-      if (resolution.nextIndex === null) {
+      const direction =
+        reason === 'error' ? lastNavigationDirectionRef.current : 'next';
+
+      let nextIdx: number | null = null;
+      let shouldPlay = false;
+
+      if (direction === 'prev') {
+        nextIdx = getPrevTrackIndex(workingState, { reason: 'error' });
+        shouldPlay = nextIdx !== null;
+      } else {
+        const resolution = getNextTrackIndex(workingState, { reason });
+        nextIdx = resolution.nextIndex;
+        shouldPlay = resolution.shouldPlay;
+      }
+
+      if (nextIdx === null) {
         shouldPlayRef.current = false;
         setIsPlaying(false);
         setCurrentTimeSec(0);
+        if (reason === 'error') {
+          setPlayerError('Không thể phát các video trong hàng đợi.');
+          commitConfig(workingState);
+        }
         return;
       }
 
-      const candidateTrack = latest.queue[resolution.nextIndex];
+      const candidateTrack = workingState.queue[nextIdx];
       if (
         reason === 'error' &&
         candidateTrack &&
-        failedTrackIdsRef.current.has(candidateTrack.id)
+        (failedTrackIdsRef.current.has(candidateTrack.id) ||
+          candidateTrack.playable === false)
       ) {
         failedTrackIdsRef.current.clear();
         shouldPlayRef.current = false;
         setIsPlaying(false);
         setPlayerError('Không thể phát các video trong hàng đợi.');
+        commitConfig(workingState);
         notifyRef.current?.(
           'Không thể phát các video trong hàng đợi YouTube.',
           'warning',
@@ -300,22 +337,25 @@ export function MusicPlayerProvider({
         return;
       }
 
-      if (reason === 'error' && (failedErrorCode === 101 || failedErrorCode === 150)) {
+      if (
+        reason === 'error' &&
+        (failedErrorCode === 101 || failedErrorCode === 150)
+      ) {
         const skippedName = failedTrack?.title ?? 'Video';
         notifyRef.current?.(
-          `"${skippedName}" bị chủ kênh chặn nhúng — tự chuyển bài tiếp theo.`,
+          `"${skippedName}" bị chủ kênh chặn nhúng — tự bỏ qua bài này.`,
           'warning',
         );
       }
 
-      shouldPlayRef.current = resolution.shouldPlay;
-      setIsPlaying(resolution.shouldPlay);
+      shouldPlayRef.current = shouldPlay;
+      setIsPlaying(shouldPlay);
       setCurrentTimeSec(0);
 
       // Loop-one same video restart cleanly even when currentIndex doesn't change
       if (
         reason === 'ended' &&
-        resolution.nextIndex === latest.currentIndex &&
+        nextIdx === workingState.currentIndex &&
         playerReadyRef.current &&
         playerRef.current
       ) {
@@ -324,10 +364,21 @@ export function MusicPlayerProvider({
         return;
       }
 
-      commitConfig({
-        ...latest,
-        currentIndex: resolution.nextIndex,
-      });
+      const nextState: YoutubeMusicQueueConfig = {
+        ...workingState,
+        currentIndex: nextIdx,
+      };
+      commitConfig(nextState);
+
+      if (
+        candidateTrack &&
+        shouldPlay &&
+        playerReadyRef.current &&
+        playerRef.current
+      ) {
+        loadedVideoIdRef.current = candidateTrack.videoId;
+        playerRef.current.loadVideoById(candidateTrack.videoId);
+      }
     },
     [commitConfig],
   );
@@ -370,6 +421,9 @@ export function MusicPlayerProvider({
           modestbranding: 1,
           rel: 0,
           playsinline: 1,
+          ...(typeof window !== 'undefined' && window.location.origin.startsWith('http')
+            ? { origin: window.location.origin }
+            : {}),
         },
         events: {
           onReady: (event) => {
@@ -486,6 +540,13 @@ export function MusicPlayerProvider({
         return { ok: false, error: parsed.error };
       }
 
+      if (isAddingRef.current) {
+        return {
+          ok: false,
+          error: 'Đang thêm bài hát, vui lòng đợi giây lát...',
+        };
+      }
+
       if (configRef.current.queue.length >= MAX_MUSIC_QUEUE_TRACKS) {
         return {
           ok: false,
@@ -493,47 +554,19 @@ export function MusicPlayerProvider({
         };
       }
 
+      isAddingRef.current = true;
       setIsAddingTrack(true);
       setPlayerError(null);
       try {
-        const res = await fetch(
-          `/api/music/oembed?url=${encodeURIComponent(parsed.canonicalUrl)}`,
-          { method: 'GET', cache: 'no-store' },
-        );
-        const rawJson: unknown = await res.json();
+        const fetched = await fetchYouTubeTrackFromOembed(parsed.canonicalUrl);
         if (!mountedRef.current) {
           return { ok: false, error: 'Đã hủy thao tác.' };
         }
-
-        if (
-          !res.ok ||
-          (typeof rawJson === 'object' && rawJson !== null && 'error' in rawJson)
-        ) {
-          const errBody = rawJson as Partial<ApiErrorResponse>;
-          return {
-            ok: false,
-            error:
-              errBody.error?.message ??
-              'Không thể lấy thông tin bài hát từ YouTube.',
-          };
+        if (!fetched.ok) {
+          return { ok: false, error: fetched.error };
         }
 
-        const parsedMeta = YoutubeOembedResponseSchema.safeParse(rawJson);
-        if (!parsedMeta.success) {
-          return {
-            ok: false,
-            error: 'Dữ liệu metadata YouTube không hợp lệ.',
-          };
-        }
-
-        const newItem: MusicTrackItem = {
-          id: createTrackId(),
-          videoId: parsedMeta.data.videoId,
-          title: parsedMeta.data.title,
-          authorName: parsedMeta.data.authorName || 'YouTube',
-          thumbnailUrl: parsedMeta.data.thumbnailUrl,
-        };
-
+        const newItem = fetched.item;
         const wasEmpty = configRef.current.queue.length === 0;
         const nextResult = enqueueTrack(configRef.current, newItem);
         if (!nextResult.ok) {
@@ -548,13 +581,161 @@ export function MusicPlayerProvider({
         }
 
         commitConfig(nextResult.state);
+
+        if (wasEmpty && playerReadyRef.current && playerRef.current) {
+          loadedVideoIdRef.current = newItem.videoId;
+          playerRef.current.loadVideoById(newItem.videoId);
+        }
+
         return { ok: true, title: newItem.title };
-      } catch {
+      } finally {
+        isAddingRef.current = false;
+        if (mountedRef.current) {
+          setIsAddingTrack(false);
+        }
+      }
+    },
+    [commitConfig],
+  );
+
+  const enqueueBatch = useCallback(
+    async (rawInput: string): Promise<EnqueueBatchResult> => {
+      if (isAddingRef.current) {
         return {
           ok: false,
-          error: 'Lỗi kết nối khi lấy thông tin bài hát YouTube.',
+          addedCount: 0,
+          duplicateCount: 0,
+          invalidCount: 0,
+          failedCount: 0,
+          error: 'Đang thêm bài hát, vui lòng đợi giây lát...',
+        };
+      }
+
+      const { validUrls, invalidCount } = parseMultipleYouTubeUrls(rawInput);
+      if (validUrls.length === 0) {
+        return {
+          ok: false,
+          addedCount: 0,
+          duplicateCount: 0,
+          invalidCount,
+          failedCount: 0,
+          error:
+            invalidCount > 0
+              ? 'Không tìm thấy liên kết YouTube hợp lệ.'
+              : 'Vui lòng dán liên kết YouTube.',
+        };
+      }
+
+      const snapshotBeforeFetch = configRef.current;
+      const availableSlots =
+        MAX_MUSIC_QUEUE_TRACKS - snapshotBeforeFetch.queue.length;
+      if (availableSlots <= 0) {
+        return {
+          ok: false,
+          addedCount: 0,
+          duplicateCount: 0,
+          invalidCount,
+          failedCount: 0,
+          error: `Hàng đợi đã đạt tối đa ${MAX_MUSIC_QUEUE_TRACKS} bài.`,
+        };
+      }
+
+      const existingIds = new Set(snapshotBeforeFetch.queue.map((t) => t.videoId));
+      const nonDuplicates = validUrls.filter(
+        (item) => !existingIds.has(item.videoId),
+      );
+      const duplicateCount = validUrls.length - nonDuplicates.length;
+
+      if (nonDuplicates.length === 0) {
+        return {
+          ok: false,
+          addedCount: 0,
+          duplicateCount,
+          invalidCount,
+          failedCount: 0,
+          error:
+            duplicateCount === 1
+              ? 'Bài hát này đã có trong hàng đợi.'
+              : 'Tất cả bài hát vừa dán đã có trong hàng đợi.',
+        };
+      }
+
+      const targetBatch = nonDuplicates.slice(0, availableSlots);
+      isAddingRef.current = true;
+      setIsAddingTrack(true);
+      setPlayerError(null);
+
+      try {
+        const { items, errors } = await fetchYouTubeTracksBatch(
+          targetBatch.map((entry) => entry.canonicalUrl),
+          { concurrency: 3 },
+        );
+
+        if (!mountedRef.current) {
+          return {
+            ok: false,
+            addedCount: 0,
+            duplicateCount,
+            invalidCount,
+            failedCount: errors.length,
+            error: 'Đã hủy thao tác.',
+          };
+        }
+
+        if (items.length === 0) {
+          return {
+            ok: false,
+            addedCount: 0,
+            duplicateCount,
+            invalidCount,
+            failedCount: errors.length,
+            error: errors[0] ?? 'Không thể lấy thông tin bài hát từ YouTube.',
+          };
+        }
+
+        let latestState = configRef.current;
+        const wasEmpty = latestState.queue.length === 0;
+        let actualAdded = 0;
+
+        for (const item of items) {
+          const appended = enqueueTrack(latestState, item);
+          if (!appended.ok) break;
+          latestState = appended.state;
+          actualAdded += 1;
+        }
+
+        if (wasEmpty && actualAdded > 0) {
+          shouldPlayRef.current = true;
+          setIsPlaying(true);
+          setCurrentTimeSec(0);
+          setDurationSec(0);
+        }
+
+        commitConfig(latestState);
+
+        if (wasEmpty && items[0] && playerReadyRef.current && playerRef.current) {
+          loadedVideoIdRef.current = items[0].videoId;
+          playerRef.current.loadVideoById(items[0].videoId);
+        }
+
+        const skippedCount = duplicateCount + invalidCount + errors.length;
+        const message =
+          actualAdded > 1 || skippedCount > 0
+            ? `Đã thêm ${actualAdded} bài${
+                skippedCount > 0 ? ` (bỏ qua ${skippedCount} link trùng/lỗi)` : ''
+              }.`
+            : undefined;
+
+        return {
+          ok: true,
+          addedCount: actualAdded,
+          duplicateCount,
+          invalidCount,
+          failedCount: errors.length,
+          message,
         };
       } finally {
+        isAddingRef.current = false;
         if (mountedRef.current) {
           setIsAddingTrack(false);
         }
@@ -595,6 +776,7 @@ export function MusicPlayerProvider({
       const track = latest.queue[index];
       if (!track) return;
 
+      lastNavigationDirectionRef.current = 'next';
       failedTrackIdsRef.current.clear();
       shouldPlayRef.current = true;
       setIsPlaying(true);
@@ -602,13 +784,19 @@ export function MusicPlayerProvider({
       setCurrentTimeSec(0);
       setDurationSec(0);
 
-      if (index === latest.currentIndex && playerReadyRef.current && playerRef.current) {
+      const nextState: YoutubeMusicQueueConfig = {
+        ...latest,
+        queue: latest.queue.map((item, idx) =>
+          idx === index ? { ...item, playable: undefined } : item,
+        ),
+        currentIndex: index,
+      };
+      commitConfig(nextState);
+
+      if (playerReadyRef.current && playerRef.current) {
         loadedVideoIdRef.current = track.videoId;
         playerRef.current.loadVideoById(track.videoId);
-        return;
       }
-
-      commitConfig({ ...latest, currentIndex: index });
     },
     [commitConfig],
   );
@@ -618,8 +806,14 @@ export function MusicPlayerProvider({
     if (latest.queue.length === 0) return;
 
     const resolution = getNextTrackIndex(latest, { reason: 'manual' });
-    if (resolution.nextIndex === null) return;
+    if (
+      resolution.nextIndex === null ||
+      (!resolution.shouldPlay && latest.loopMode === 'off')
+    ) {
+      return;
+    }
 
+    lastNavigationDirectionRef.current = 'next';
     failedTrackIdsRef.current.clear();
     shouldPlayRef.current = true;
     setIsPlaying(true);
@@ -627,26 +821,44 @@ export function MusicPlayerProvider({
     setCurrentTimeSec(0);
     setDurationSec(0);
 
-    if (
-      resolution.nextIndex === latest.currentIndex &&
-      playerReadyRef.current &&
-      playerRef.current
-    ) {
-      playerRef.current.seekTo(0, true);
-      playerRef.current.playVideo();
+    if (resolution.nextIndex === latest.currentIndex) {
+      if (playerReadyRef.current && playerRef.current) {
+        const stayTrack = latest.queue[latest.currentIndex];
+        if (stayTrack) {
+          loadedVideoIdRef.current = stayTrack.videoId;
+        }
+        playerRef.current.seekTo(0, true);
+        playerRef.current.playVideo();
+      }
       return;
     }
 
-    commitConfig({ ...latest, currentIndex: resolution.nextIndex });
+    const nextState: YoutubeMusicQueueConfig = {
+      ...latest,
+      currentIndex: resolution.nextIndex,
+    };
+    commitConfig(nextState);
+
+    const targetTrack = nextState.queue[nextState.currentIndex];
+    if (targetTrack && playerReadyRef.current && playerRef.current) {
+      loadedVideoIdRef.current = targetTrack.videoId;
+      playerRef.current.loadVideoById(targetTrack.videoId);
+    }
   }, [commitConfig]);
 
   const playPrev = useCallback(() => {
     const latest = configRef.current;
     if (latest.queue.length === 0) return;
 
-    const prevIndex = getPrevTrackIndex(latest);
-    if (prevIndex === null) return;
+    const prevIndex = getPrevTrackIndex(latest, { reason: 'manual' });
+    if (
+      prevIndex === null ||
+      (prevIndex === latest.currentIndex && latest.loopMode === 'off')
+    ) {
+      return;
+    }
 
+    lastNavigationDirectionRef.current = 'prev';
     failedTrackIdsRef.current.clear();
     shouldPlayRef.current = true;
     setIsPlaying(true);
@@ -654,17 +866,29 @@ export function MusicPlayerProvider({
     setCurrentTimeSec(0);
     setDurationSec(0);
 
-    if (
-      prevIndex === latest.currentIndex &&
-      playerReadyRef.current &&
-      playerRef.current
-    ) {
-      playerRef.current.seekTo(0, true);
-      playerRef.current.playVideo();
+    if (prevIndex === latest.currentIndex) {
+      if (playerReadyRef.current && playerRef.current) {
+        const stayTrack = latest.queue[latest.currentIndex];
+        if (stayTrack) {
+          loadedVideoIdRef.current = stayTrack.videoId;
+        }
+        playerRef.current.seekTo(0, true);
+        playerRef.current.playVideo();
+      }
       return;
     }
 
-    commitConfig({ ...latest, currentIndex: prevIndex });
+    const nextState: YoutubeMusicQueueConfig = {
+      ...latest,
+      currentIndex: prevIndex,
+    };
+    commitConfig(nextState);
+
+    const targetTrack = nextState.queue[nextState.currentIndex];
+    if (targetTrack && playerReadyRef.current && playerRef.current) {
+      loadedVideoIdRef.current = targetTrack.videoId;
+      playerRef.current.loadVideoById(targetTrack.videoId);
+    }
   }, [commitConfig]);
 
   const cycleLoop = useCallback(() => {
@@ -751,6 +975,9 @@ export function MusicPlayerProvider({
     commitConfig({ ...configRef.current, queue: [], currentIndex: 0 });
   }, [commitConfig]);
 
+  const canPlayNext = canNavigateNext(activeConfig);
+  const canPlayPrev = canNavigatePrev(activeConfig);
+
   const contextValue = useMemo<MusicQueueContextValue>(
     () => ({
       config: activeConfig,
@@ -758,10 +985,13 @@ export function MusicPlayerProvider({
       isPlaying,
       isMuted,
       isAddingTrack,
+      canPlayNext,
+      canPlayPrev,
       currentTimeSec,
       durationSec,
       playerError,
       enqueueByUrl,
+      enqueueBatch,
       togglePlayPause,
       playTrackAtIndex,
       playNext,
@@ -781,10 +1011,13 @@ export function MusicPlayerProvider({
       isPlaying,
       isMuted,
       isAddingTrack,
+      canPlayNext,
+      canPlayPrev,
       currentTimeSec,
       durationSec,
       playerError,
       enqueueByUrl,
+      enqueueBatch,
       togglePlayPause,
       playTrackAtIndex,
       playNext,

@@ -110,13 +110,13 @@ function DrawerContent({
       <div
         aria-hidden="true"
         onClick={onClose}
-        className={`fixed inset-0 bg-black/50 transition-opacity duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
+        className={`fixed inset-0 bg-black/65 backdrop-blur-[2px] transition-opacity duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
           entered ? 'opacity-100' : 'opacity-0'
         }`}
       />
 
       <aside
-        className={`glass-surface thin-scroll relative z-10 flex h-full w-full max-w-md flex-col border-l border-white/15 overscroll-contain transition-transform duration-[180ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
+        className={`thin-scroll relative z-10 flex h-full w-full max-w-md flex-col border-l border-white/15 bg-[#0f131d]/95 text-[#fafafa] backdrop-blur-xl shadow-[-16px_0_48px_rgba(0,0,0,0.65)] overscroll-contain transition-transform duration-[180ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
           entered ? 'translate-x-0' : 'translate-x-full'
         }`}
       >

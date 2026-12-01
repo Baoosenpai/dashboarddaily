@@ -39,6 +39,10 @@ export function cycleLoopMode(current: MusicLoopMode): MusicLoopMode {
   }
 }
 
+function isPlayableTrack(track: MusicTrackItem | undefined): boolean {
+  return Boolean(track && track.playable !== false);
+}
+
 export function getNextTrackIndex(
   state: Pick<YoutubeMusicQueueConfig, 'queue' | 'currentIndex' | 'loopMode' | 'shuffle'>,
   options?: {
@@ -54,27 +58,45 @@ export function getNextTrackIndex(
   const currentIdx = Math.max(0, Math.min(count - 1, state.currentIndex));
   const reason = options?.reason ?? 'manual';
 
-  // Loop-one repeats the same track ONLY on natural end, never on embed error (101/150)
-  if (reason === 'ended' && state.loopMode === 'one') {
+  // Loop-one repeats the same track ONLY on natural end when still playable, never on embed error (101/150)
+  if (
+    reason === 'ended' &&
+    state.loopMode === 'one' &&
+    isPlayableTrack(state.queue[currentIdx])
+  ) {
     return { nextIndex: currentIdx, shouldPlay: true };
   }
 
   if (state.shuffle && count > 1) {
+    const candidates: number[] = [];
+    for (let i = 0; i < count; i += 1) {
+      if (i !== currentIdx && isPlayableTrack(state.queue[i])) {
+        candidates.push(i);
+      }
+    }
+    if (candidates.length === 0) {
+      return { nextIndex: null, shouldPlay: false };
+    }
     const rng = options?.rng ?? Math.random;
-    const rawPick = Math.floor(Math.max(0, Math.min(0.999999, rng())) * (count - 1));
-    const nextIdx = rawPick >= currentIdx ? rawPick + 1 : rawPick;
-    return { nextIndex: nextIdx, shouldPlay: true };
+    const pickedSlot = Math.floor(
+      Math.max(0, Math.min(0.999999, rng())) * candidates.length,
+    );
+    const nextIdx = candidates[pickedSlot] ?? candidates[0] ?? null;
+    if (nextIdx !== null) {
+      return { nextIndex: nextIdx, shouldPlay: true };
+    }
   }
 
-  if (currentIdx + 1 < count) {
-    return { nextIndex: currentIdx + 1, shouldPlay: true };
+  // Forward scan respecting playable tracks and loopMode wrap rules
+  const maxSteps = state.loopMode === 'all' ? count - 1 : count - 1 - currentIdx;
+  for (let step = 1; step <= maxSteps; step += 1) {
+    const candidateIdx = (currentIdx + step) % count;
+    if (isPlayableTrack(state.queue[candidateIdx])) {
+      return { nextIndex: candidateIdx, shouldPlay: true };
+    }
   }
 
-  if (state.loopMode === 'all') {
-    return { nextIndex: 0, shouldPlay: true };
-  }
-
-  // Reached end of queue with loop off
+  // Reached end of queue with loop off (or no subsequent playable tracks)
   if (reason === 'manual' && count > 0) {
     return { nextIndex: currentIdx, shouldPlay: false };
   }
@@ -84,13 +106,27 @@ export function getNextTrackIndex(
 
 export function getPrevTrackIndex(
   state: Pick<YoutubeMusicQueueConfig, 'queue' | 'currentIndex' | 'loopMode'>,
+  options?: {
+    reason?: 'manual' | 'error';
+  },
 ): number | null {
   const count = state.queue.length;
   if (count === 0) return null;
 
   const currentIdx = Math.max(0, Math.min(count - 1, state.currentIndex));
-  if (currentIdx > 0) {
-    return currentIdx - 1;
+  const reason = options?.reason ?? 'manual';
+
+  // Backward scan respecting playable tracks and loopMode wrap rules
+  const maxSteps = state.loopMode === 'all' ? count - 1 : currentIdx;
+  for (let step = 1; step <= maxSteps; step += 1) {
+    const candidateIdx = (currentIdx - step + count) % count;
+    if (isPlayableTrack(state.queue[candidateIdx])) {
+      return candidateIdx;
+    }
+  }
+
+  if (reason === 'error') {
+    return null;
   }
 
   if (state.loopMode === 'all') {
@@ -98,6 +134,40 @@ export function getPrevTrackIndex(
   }
 
   return 0;
+}
+
+export function canNavigateNext(
+  state: Pick<YoutubeMusicQueueConfig, 'queue' | 'currentIndex' | 'loopMode' | 'shuffle'>,
+): boolean {
+  if (state.queue.length <= 1) return false;
+  if (state.loopMode === 'all' || state.shuffle) {
+    return state.queue.some(
+      (track, idx) => idx !== state.currentIndex && isPlayableTrack(track),
+    );
+  }
+  const resolution = getNextTrackIndex(state, { reason: 'manual' });
+  return (
+    resolution.shouldPlay &&
+    resolution.nextIndex !== null &&
+    resolution.nextIndex !== state.currentIndex
+  );
+}
+
+export function canNavigatePrev(
+  state: Pick<YoutubeMusicQueueConfig, 'queue' | 'currentIndex' | 'loopMode'>,
+): boolean {
+  const count = state.queue.length;
+  if (count <= 1) return false;
+  const currentIdx = Math.max(0, Math.min(count - 1, state.currentIndex));
+  if (state.loopMode === 'all') {
+    return state.queue.some(
+      (track, idx) => idx !== currentIdx && isPlayableTrack(track),
+    );
+  }
+  for (let i = 0; i < currentIdx; i += 1) {
+    if (isPlayableTrack(state.queue[i])) return true;
+  }
+  return false;
 }
 
 export function enqueueTrack(

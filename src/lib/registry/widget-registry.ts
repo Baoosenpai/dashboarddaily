@@ -180,7 +180,7 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetDefinition<unknown>> = {
       queue: [],
       currentIndex: 0,
       volume: 70,
-      loopMode: 'off',
+      loopMode: 'all',
       shuffle: false,
     }),
     Component: YoutubeMusicWidget,
