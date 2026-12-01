@@ -9,7 +9,10 @@ import {
   CatFrameOverlay,
   type CatFrameVariant,
 } from '@/components/hud/frames/CatFrameOverlay';
-import { Meo8BeFrameOverlay } from '@/components/hud/frames/Meo8BeFrameOverlay';
+import {
+  StickerPackFrameOverlay,
+  type StickerPackVariant,
+} from '@/components/hud/frames/StickerPackFrameOverlay';
 import {
   VectorFrameOverlay,
   type VectorFrameVariant,
@@ -26,6 +29,12 @@ const CAT_VARIANTS: ReadonlySet<HudFrameId> = new Set([
   'cat-bsh',
   'cat-tabby',
   'cat-duo',
+]);
+
+const STICKER_PACK_VARIANTS: ReadonlySet<HudFrameId> = new Set([
+  'meo-8-be',
+  'onepiece',
+  'spiderman',
 ]);
 
 const VECTOR_VARIANTS: ReadonlySet<HudFrameId> = new Set([
@@ -55,21 +64,26 @@ export function HudFrameOverlay({
     return null;
   }
 
+  const isStickerPack = STICKER_PACK_VARIANTS.has(frameId);
+
   return (
     <div
       aria-hidden="true"
       data-testid="hud-frame-overlay"
       data-frame-id={frameId}
       className={`pointer-events-none absolute inset-0 overflow-visible select-none ${
-        frameId === 'meo-8-be' ? '' : 'z-30'
+        isStickerPack ? '' : 'z-30'
       }`}
     >
       {CAT_VARIANTS.has(frameId) ? (
         <CatFrameOverlay variant={frameId as CatFrameVariant} isEmbed={isEmbed} />
       ) : null}
 
-      {frameId === 'meo-8-be' ? (
-        <Meo8BeFrameOverlay isEmbed={isEmbed} />
+      {isStickerPack ? (
+        <StickerPackFrameOverlay
+          variant={frameId as StickerPackVariant}
+          isEmbed={isEmbed}
+        />
       ) : null}
 
       {VECTOR_VARIANTS.has(frameId) ? (

@@ -428,20 +428,23 @@ export const CornerHudPanel = memo(function CornerHudPanel({
   const hasVisibleGreeting =
     appearance.showHeaderGreeting && trimmedGreeting.length > 0;
   const isEmbed = mode === 'embed';
-  const isMeo8Be = appearance.frameId === 'meo-8-be';
+  const isStickerPackFrame =
+    appearance.frameId === 'meo-8-be' ||
+    appearance.frameId === 'onepiece' ||
+    appearance.frameId === 'spiderman';
   const isSimpleCatFrame =
     appearance.frameId === 'cat-bsh' ||
     appearance.frameId === 'cat-tabby' ||
     appearance.frameId === 'cat-duo';
-  const isCatFrameEmbed = isEmbed && (isSimpleCatFrame || isMeo8Be);
+  const isCatFrameEmbed = isEmbed && (isSimpleCatFrame || isStickerPackFrame);
   const frameTopInsetClass = isEmbed
-    ? isMeo8Be
+    ? isStickerPackFrame
       ? 'pt-[74px]'
       : isSimpleCatFrame
         ? 'pt-[64px]'
         : ''
     : '';
-  const frameBottomInsetClass = isMeo8Be
+  const frameBottomInsetClass = isStickerPackFrame
     ? isEmbed
       ? 'pb-[68px]'
       : 'max-[559px]:pb-[58px]'
@@ -449,8 +452,10 @@ export const CornerHudPanel = memo(function CornerHudPanel({
   const frameInsetClass = [frameTopInsetClass, frameBottomInsetClass]
     .filter(Boolean)
     .join(' ');
-  const standalonePositionClass = isMeo8Be
-    ? 'right-3 bottom-[60px] max-h-[calc(100dvh-136px)] w-[calc(100vw-24px)] min-[560px]:right-[74px] min-[560px]:bottom-[68px] min-[560px]:max-h-[calc(100dvh-160px)] sm:w-[432px]'
+  const standalonePositionClass = isStickerPackFrame
+    ? appearance.frameId === 'spiderman'
+      ? 'right-3 bottom-[60px] max-h-[calc(100dvh-136px)] w-[calc(100vw-24px)] min-[560px]:right-[82px] min-[560px]:bottom-[74px] min-[560px]:max-h-[calc(100dvh-210px)] sm:w-[432px]'
+      : 'right-3 bottom-[60px] max-h-[calc(100dvh-136px)] w-[calc(100vw-24px)] min-[560px]:right-[82px] min-[560px]:bottom-[72px] min-[560px]:max-h-[calc(100dvh-176px)] sm:w-[432px]'
     : 'right-3 bottom-[60px] max-h-[calc(100dvh-80px)] w-[calc(100vw-24px)] sm:right-5 sm:bottom-[64px] sm:w-[432px]';
 
   const needsTextShadow = hasCustomWallpaper || appearance.glassAlpha < 0.55;

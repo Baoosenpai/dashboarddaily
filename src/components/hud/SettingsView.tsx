@@ -129,6 +129,8 @@ const CAT_FRAME_THUMBS: Readonly<Partial<Record<HudFrameId, string>>> = {
   'cat-tabby': '/frames/cat-tabby-top.png',
   'cat-duo': '/frames/cat-duo-top.png',
   'meo-8-be': '/frames/meo-8-be/01_top_center_hero.png',
+  onepiece: '/frames/onepiece/01_top_chopper_sleep.png',
+  spiderman: '/frames/spiderman/01_top_center_spidey_headphones.png',
 };
 
 function renderSliderStyle(value: number, min: number, max: number): CSSProperties {

@@ -186,6 +186,21 @@ describe('CornerHudRoot embed mode (Chrome Side Panel)', () => {
     expect(screen.queryByTestId('meo-8-be-05')).not.toBeInTheDocument();
     expect(screen.queryByTestId('meo-8-be-06')).not.toBeInTheDocument();
 
+    // Tương thích One Piece & Spider-Man ở /embed: ẩn sticker cạnh bên, giữ padding an toàn
+    fireEvent.click(within(settingsView).getByRole('button', { name: 'One Piece' }));
+    expect(panel).toHaveAttribute('data-cat-embed', 'true');
+    expect(surface).toHaveClass('pt-[74px]', 'pb-[68px]');
+    expect(screen.getByTestId('onepiece-01')).toBeInTheDocument();
+    expect(screen.queryByTestId('onepiece-04')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('onepiece-05')).not.toBeInTheDocument();
+
+    fireEvent.click(within(settingsView).getByRole('button', { name: 'Spider-Man' }));
+    expect(panel).toHaveAttribute('data-cat-embed', 'true');
+    expect(surface).toHaveClass('pt-[74px]', 'pb-[68px]');
+    expect(screen.getByTestId('spiderman-01')).toBeInTheDocument();
+    expect(screen.queryByTestId('spiderman-03')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('spiderman-04')).not.toBeInTheDocument();
+
     // Chuyển sang khung vector -> trở lại padding chuẩn (không dư khoảng trống trên)
     fireEvent.click(within(settingsView).getByRole('button', { name: 'Cyber HUD' }));
     expect(panel).toHaveAttribute('data-cat-embed', 'false');

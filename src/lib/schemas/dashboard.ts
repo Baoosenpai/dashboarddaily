@@ -48,6 +48,8 @@ export const HudFrameIdSchema = z.enum([
   'cat-tabby',
   'cat-duo',
   'meo-8-be',
+  'onepiece',
+  'spiderman',
   'silver-rose',
   'cyber-hud',
   'sakura-dusk',

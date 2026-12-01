@@ -2008,4 +2008,80 @@ describe('Glassy Corner HUD (432px)', () => {
     const stored = JSON.parse(window.localStorage.getItem(DASHBOARD_STORAGE_KEY)!);
     expect(stored.appearance.frameId).toBe('meo-8-be');
   });
+
+  it('chọn khung "One Piece" (onepiece) và "Spider-Man" (spiderman) trong SettingsView, render đúng PNG với pointer-events-none và viền nhấn dịu', async () => {
+    seedOnboardedItLife();
+    render(<CornerHudRoot />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('active-widget-count')).toHaveTextContent('6 bật');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Tùy biến/i }));
+    const settingsView = await screen.findByTestId('settings-view');
+    fireEvent.click(within(settingsView).getByRole('tab', { name: 'Khung & FX' }));
+
+    // 1. One Piece (7 sticker + viền vàng nhẹ)
+    const opBtn = within(settingsView).getByRole('button', { name: 'One Piece' });
+    expect(opBtn.querySelector('img')).toHaveAttribute(
+      'src',
+      '/frames/onepiece/01_top_chopper_sleep.png',
+    );
+    fireEvent.click(opBtn);
+
+    const overlay = screen.getByTestId('hud-frame-overlay');
+    expect(overlay).toHaveAttribute('data-frame-id', 'onepiece');
+    expect(screen.getByTestId('onepiece-border-accent')).toHaveClass('border-amber-300/40');
+
+    const opAssets = [
+      { testId: 'onepiece-01', src: '/frames/onepiece/01_top_chopper_sleep.png', layer: 'z-20' },
+      { testId: 'onepiece-02', src: '/frames/onepiece/02_top_left_luffy_chibi.png', layer: 'z-20' },
+      { testId: 'onepiece-03', src: '/frames/onepiece/03_top_right_merry_head.png', layer: 'z-20' },
+      { testId: 'onepiece-04', src: '/frames/onepiece/04_right_asce.png', layer: 'z-0' },
+      { testId: 'onepiece-05', src: '/frames/onepiece/05_left_chopper_manga.png', layer: 'z-0' },
+      { testId: 'onepiece-06', src: '/frames/onepiece/06_bot_left_jolly_roger.png', layer: 'z-20' },
+      { testId: 'onepiece-07', src: '/frames/onepiece/07_bot_right_going_merry.png', layer: 'z-20' },
+    ];
+    for (const item of opAssets) {
+      const img = screen.getByTestId(item.testId);
+      expect(img).toHaveAttribute('src', item.src);
+      expect(img).toHaveAttribute('loading', 'lazy');
+      expect(img).toHaveAttribute('decoding', 'async');
+      expect(img).toHaveClass('pointer-events-none', 'select-none', item.layer);
+    }
+    expect(screen.getByTestId('onepiece-04')).toHaveClass('hidden', 'min-[560px]:block');
+    expect(screen.getByTestId('onepiece-05')).toHaveClass('hidden', 'min-[560px]:block');
+
+    // 2. Spider-Man (6 sticker + viền đỏ dịu)
+    const spideyBtn = within(settingsView).getByRole('button', { name: 'Spider-Man' });
+    expect(spideyBtn.querySelector('img')).toHaveAttribute(
+      'src',
+      '/frames/spiderman/01_top_center_spidey_headphones.png',
+    );
+    fireEvent.click(spideyBtn);
+
+    expect(overlay).toHaveAttribute('data-frame-id', 'spiderman');
+    expect(screen.getByTestId('spiderman-border-accent')).toHaveClass('border-red-400/40');
+
+    const spideyAssets = [
+      { testId: 'spiderman-01', src: '/frames/spiderman/01_top_center_spidey_headphones.png', layer: 'z-20' },
+      { testId: 'spiderman-02', src: '/frames/spiderman/02_top_left_black_cap.png', layer: 'z-20' },
+      { testId: 'spiderman-03', src: '/frames/spiderman/03_right_friendly_note.png', layer: 'z-0' },
+      { testId: 'spiderman-04', src: '/frames/spiderman/04_left_filmstrip.png', layer: 'z-0' },
+      { testId: 'spiderman-05', src: '/frames/spiderman/05_bot_right_cd_disc.png', layer: 'z-20' },
+      { testId: 'spiderman-06', src: '/frames/spiderman/06_bot_left_swing_comic.png', layer: 'z-20' },
+    ];
+    for (const item of spideyAssets) {
+      const img = screen.getByTestId(item.testId);
+      expect(img).toHaveAttribute('src', item.src);
+      expect(img).toHaveAttribute('loading', 'lazy');
+      expect(img).toHaveAttribute('decoding', 'async');
+      expect(img).toHaveClass('pointer-events-none', 'select-none', item.layer);
+    }
+    expect(screen.getByTestId('spiderman-03')).toHaveClass('hidden', 'min-[560px]:block');
+    expect(screen.getByTestId('spiderman-04')).toHaveClass('hidden', 'min-[560px]:block');
+
+    const stored = JSON.parse(window.localStorage.getItem(DASHBOARD_STORAGE_KEY)!);
+    expect(stored.appearance.frameId).toBe('spiderman');
+  });
 });
