@@ -1,7 +1,9 @@
 'use client';
 
 import {
+  memo,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -30,6 +32,7 @@ import {
   useOptionalMusicQueue,
   type MusicQueueContextValue,
 } from '@/components/hud/MusicPlayerProvider';
+import { MusicProgressBar } from '@/components/hud/MusicProgressBar';
 import type { WidgetComponentProps } from '@/lib/registry/types';
 import {
   fetchYouTubeTrackFromOembed,
@@ -53,13 +56,6 @@ import {
   type MusicLoopMode,
   type YoutubeMusicQueueConfig,
 } from '@/lib/schemas/widgets';
-
-function formatTrackTime(seconds: number): string {
-  const safe = Math.max(0, Math.floor(seconds));
-  const mins = Math.floor(safe / 60);
-  const secs = safe % 60;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
 
 function getLoopAriaLabel(mode: MusicLoopMode): string {
   switch (mode) {
@@ -97,8 +93,6 @@ function useStandaloneFallbackController(
     isAddingTrack,
     canPlayNext: canNavigateNext(normalized),
     canPlayPrev: canNavigatePrev(normalized),
-    currentTimeSec: 0,
-    durationSec: 0,
     playerError: null,
     enqueueByUrl: async (rawUrl) => {
       const parsed = parseYouTubeUrl(rawUrl);
@@ -267,7 +261,7 @@ function useStandaloneFallbackController(
   };
 }
 
-export function YoutubeMusicWidget({
+export const YoutubeMusicWidget = memo(function YoutubeMusicWidget({
   instanceId,
   config,
   onConfigChange,
@@ -289,8 +283,6 @@ export function YoutubeMusicWidget({
     isAddingTrack,
     canPlayNext,
     canPlayPrev,
-    currentTimeSec,
-    durationSec,
     playerError,
     enqueueBatch,
     togglePlayPause,
@@ -337,10 +329,10 @@ export function YoutubeMusicWidget({
     }
   };
 
-  const progressPct =
-    durationSec > 0
-      ? Math.min(100, Math.max(0, Math.round((currentTimeSec / durationSec) * 100)))
-      : 0;
+  const trackCountLabel = useMemo(
+    () => `Bài ${queueState.currentIndex + 1}/${queueState.queue.length}`,
+    [queueState.currentIndex, queueState.queue.length],
+  );
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -444,26 +436,13 @@ export function YoutubeMusicWidget({
                       data-testid="yt-track-counter"
                       className="tabular-nums shrink-0 rounded bg-white/8 px-1.5 py-0.5 text-[10px] font-medium text-zinc-200"
                     >
-                      Bài {queueState.currentIndex + 1}/{queueState.queue.length}
+                      {trackCountLabel}
                     </span>
                   </div>
                 </div>
               </div>
 
-              <div className="space-y-1">
-                <div className="h-1 w-full overflow-hidden rounded-full bg-white/10">
-                  <div
-                    className="h-full bg-[var(--accent)] transition-[width] duration-300"
-                    style={{ width: `${progressPct}%` }}
-                  />
-                </div>
-                <div className="flex items-center justify-between text-[10px] text-[var(--text-secondary)] tabular-nums">
-                  <span>{formatTrackTime(currentTimeSec)}</span>
-                  <span>
-                    {durationSec > 0 ? formatTrackTime(durationSec) : '--:--'}
-                  </span>
-                </div>
-              </div>
+              <MusicProgressBar variant="widget" />
 
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1">
@@ -672,4 +651,4 @@ export function YoutubeMusicWidget({
       )}
     </div>
   );
-}
+});

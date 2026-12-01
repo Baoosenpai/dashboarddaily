@@ -75,12 +75,20 @@ export type HudFontPreset = z.infer<typeof HudFontPresetSchema>;
 export const HudDensitySchema = z.enum(['compact', 'comfortable']);
 export type HudDensity = z.infer<typeof HudDensitySchema>;
 
-export const FocusClockStyleSchema = z.enum([
-  'modern',
-  'classic',
-  'chill',
-  'clean',
-]);
+export function normalizeFocusClockStyle(value: unknown): unknown {
+  if (value === 'chill' || value === 'modern' || value === 'clean') {
+    return 'water';
+  }
+  if (value === 'classic') {
+    return 'dark';
+  }
+  return value;
+}
+
+export const FocusClockStyleSchema = z.preprocess(
+  normalizeFocusClockStyle,
+  z.enum(['water', 'dark', 'fire']),
+);
 export type FocusClockStyle = z.infer<typeof FocusClockStyleSchema>;
 
 export const DashboardAppearanceSchema = z.object({
@@ -115,7 +123,7 @@ export const DashboardAppearanceSchema = z.object({
   showHeaderGreeting: z.boolean().default(true),
   fontPreset: HudFontPresetSchema.default('sans'),
   density: HudDensitySchema.default('comfortable'),
-  focusClockStyle: FocusClockStyleSchema.default('modern'),
+  focusClockStyle: FocusClockStyleSchema.default('water'),
   widgetOrder: z.array(z.string().min(1)).default([]),
   hiddenWidgetIds: z.array(z.string().min(1)).default([]),
 });
@@ -137,7 +145,7 @@ export const DEFAULT_DASHBOARD_APPEARANCE: DashboardAppearance = {
   showHeaderGreeting: true,
   fontPreset: 'sans',
   density: 'comfortable',
-  focusClockStyle: 'modern',
+  focusClockStyle: 'water',
   widgetOrder: [],
   hiddenWidgetIds: [],
 };

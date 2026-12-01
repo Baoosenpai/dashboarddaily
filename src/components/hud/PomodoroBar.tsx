@@ -1,13 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Minus, Moon, Plus, RotateCcw } from 'lucide-react';
+import { useOptionalPomodoroTick } from '@/components/hud/PomodoroProvider';
+import { useDocumentVisible } from '@/hooks/useDocumentVisible';
 
 export interface PomodoroBarProps {
-  formattedTime: string;
+  formattedTime?: string;
   durationMinutes: number;
   isRunning: boolean;
-  progressRatio: number;
+  progressRatio?: number;
   showProgress: boolean;
   canDecrease: boolean;
   canIncrease: boolean;
@@ -20,11 +22,11 @@ export interface PomodoroBarProps {
 const RING_RADIUS = 19;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
-export function PomodoroBar({
-  formattedTime,
+export const PomodoroBar = memo(function PomodoroBar({
+  formattedTime: propFormattedTime,
   durationMinutes,
   isRunning,
-  progressRatio,
+  progressRatio: propProgressRatio,
   showProgress,
   canDecrease,
   canIncrease,
@@ -33,20 +35,16 @@ export function PomodoroBar({
   onToggleRun,
   onReset,
 }: PomodoroBarProps) {
-  const [isPageHidden, setIsPageHidden] = useState(false);
+  const tick = useOptionalPomodoroTick();
+  const isDocVisible = useDocumentVisible();
   const [statusAnnouncement, setStatusAnnouncement] = useState('');
   const announceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    if (typeof document === 'undefined') return undefined;
-    const handleVisibilityChange = () => {
-      setIsPageHidden(document.visibilityState === 'hidden');
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, []);
+  const formattedTime =
+    propFormattedTime ??
+    tick?.formattedTime ??
+    `${String(durationMinutes).padStart(2, '0')}:00`;
+  const progressRatio = propProgressRatio ?? tick?.progressRatio ?? 0;
 
   useEffect(() => {
     return () => {
@@ -89,7 +87,7 @@ export function PomodoroBar({
     <footer
       aria-label="Thanh Pomodoro Focus"
       data-testid="pomodoro-bar"
-      data-paused={isPageHidden ? 'true' : 'false'}
+      data-paused={!isDocVisible ? 'true' : 'false'}
       className="relative flex shrink-0 items-center justify-between gap-2.5 border-t border-white/12 bg-black/30 px-3.5 py-2.5"
     >
       {showProgress ? (
@@ -255,4 +253,4 @@ export function PomodoroBar({
       </span>
     </footer>
   );
-}
+});

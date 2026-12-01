@@ -125,7 +125,7 @@ describe('HUD Frames, Ambient Effects, Personalization & UX Safety', () => {
     fireEvent.click(screen.getByRole('button', { name: /Tùy biến/i }));
 
     // 1. Chọn khung 2 Bé Mèo (cat-duo) -> hiển thị /frames/cat-duo-top.png và fallback SVG khi onError
-    fireEvent.click(screen.getByRole('button', { name: '2 Bé Mèo' }));
+    fireEvent.click(await screen.findByRole('button', { name: '2 Bé Mèo' }));
     const overlay = screen.getByTestId('hud-frame-overlay');
     expect(overlay).toHaveAttribute('data-frame-id', 'cat-duo');
     const duoImg = screen.getByTestId('cat-frame-image-cat-duo');
@@ -212,7 +212,7 @@ describe('HUD Frames, Ambient Effects, Personalization & UX Safety', () => {
     fireEvent.click(screen.getByRole('button', { name: /Tùy biến/i }));
 
     // Vibe Mèo Cozy: khung cat-duo + petals + font rounded
-    fireEvent.click(screen.getByRole('button', { name: 'Mèo Cozy' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Mèo Cozy' }));
     const panel = screen.getByTestId('corner-hud-panel');
     expect(panel).toHaveAttribute('data-font', 'rounded');
     expect(screen.getByTestId('hud-frame-overlay')).toHaveAttribute(

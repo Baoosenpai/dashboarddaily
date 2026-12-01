@@ -1,10 +1,15 @@
 import {
   DEFAULT_DASHBOARD_APPEARANCE,
+  FocusClockStyleSchema,
+  normalizeFocusClockStyle,
   type AppearanceAccentColor,
   type DashboardAppearance,
   type DashboardDocument,
+  type FocusClockStyle,
   type HudFontPreset,
 } from '@/lib/schemas/dashboard';
+
+export { FocusClockStyleSchema, normalizeFocusClockStyle, type FocusClockStyle };
 
 export interface AccentSwatchOption {
   color: AppearanceAccentColor;
@@ -154,6 +159,7 @@ export function resolveAccentTokens(
 
   const [r, g, b] = rgb;
   const lum = relativeLuminance(r, g, b);
+
   return {
     color,
     label: color.toUpperCase(),
@@ -206,6 +212,10 @@ export function resolveDashboardAppearance(
     validSet.has(id),
   );
 
+  const parsedClockStyle = FocusClockStyleSchema.safeParse(
+    raw?.focusClockStyle,
+  );
+
   return {
     bgMode: raw?.bgMode ?? DEFAULT_DASHBOARD_APPEARANCE.bgMode,
     customWallpaperDataUrl:
@@ -233,8 +243,9 @@ export function resolveDashboardAppearance(
       DEFAULT_DASHBOARD_APPEARANCE.showHeaderGreeting,
     fontPreset: raw?.fontPreset ?? DEFAULT_DASHBOARD_APPEARANCE.fontPreset,
     density: raw?.density ?? DEFAULT_DASHBOARD_APPEARANCE.density,
-    focusClockStyle:
-      raw?.focusClockStyle ?? DEFAULT_DASHBOARD_APPEARANCE.focusClockStyle,
+    focusClockStyle: parsedClockStyle.success
+      ? parsedClockStyle.data
+      : DEFAULT_DASHBOARD_APPEARANCE.focusClockStyle,
     widgetOrder: mergedOrder,
     hiddenWidgetIds,
   };
@@ -244,6 +255,7 @@ export function getCssVarsForAppearance(
   appearance: DashboardAppearance,
 ): Record<string, string> {
   const swatch = resolveAccentTokens(appearance.accentColor);
+
   return {
     '--accent': swatch.color,
     '--accent-soft': swatch.soft,

@@ -304,7 +304,7 @@ describe('CornerHudRoot UI Network Resilience (reject / timeout / 5xx / broken J
       '27°C',
     );
     expect(screen.getByTestId('accordion-widget-w-stocks-1')).toHaveTextContent(
-      '1.84%',
+      '^VNINDEX +0.52%',
     );
 
     // Mở sẵn 2 thẻ Thời tiết & Chứng khoán
@@ -314,6 +314,7 @@ describe('CornerHudRoot UI Network Resilience (reject / timeout / 5xx / broken J
     const weatherBody = screen.getByTestId('accordion-body-w-weather-1');
     const stocksBody = screen.getByTestId('accordion-body-w-stocks-1');
     expect(stocksBody).toHaveTextContent('138.500 đ');
+    expect(stocksBody).toHaveTextContent('1.84%');
 
     // Chuyển trạng thái mạng sang lỗi ở lần auto-refresh kế tiếp
     weatherFailMode = true;

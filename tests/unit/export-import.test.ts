@@ -180,4 +180,38 @@ describe('Templates & Export/Import validation', () => {
       expect(res.warnings.length).toBeGreaterThan(0);
     }
   });
+
+  it('migrates legacy focusClockStyle values on JSON import (chill/modern/clean -> water, classic -> dark)', () => {
+    const cases: Array<[string, 'water' | 'dark' | 'fire']> = [
+      ['chill', 'water'],
+      ['modern', 'water'],
+      ['clean', 'water'],
+      ['classic', 'dark'],
+      ['water', 'water'],
+      ['dark', 'dark'],
+      ['fire', 'fire'],
+    ];
+
+    for (const [legacyStyle, expectedStyle] of cases) {
+      const base = createDashboardFromTemplate('student-study');
+      const rawJson = JSON.stringify({
+        schemaVersion: 1,
+        exportedAt: new Date().toISOString(),
+        app: 'vn-life-dashboard',
+        document: {
+          ...base,
+          appearance: {
+            ...base.appearance,
+            focusClockStyle: legacyStyle,
+          },
+        },
+      });
+
+      const imported = parseDashboardImport(rawJson, validateWidgetConfigStrict);
+      expect(imported.ok).toBe(true);
+      if (imported.ok) {
+        expect(imported.document.appearance?.focusClockStyle).toBe(expectedStyle);
+      }
+    }
+  });
 });

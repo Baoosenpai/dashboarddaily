@@ -1,0 +1,145 @@
+/* Scoped CSS for Lucian #465 PullCordLamp component */
+.u465 {
+  position: relative;
+  width: 340px;
+  height: 275px;
+}
+
+.u465-sv {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.u465-ln {
+  opacity: 0;
+  transition: opacity 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.u465.is-on .u465-ln {
+  opacity: 1;
+  animation: u465-flick 0.62s linear;
+}
+
+@keyframes u465-flick {
+  0% {
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.75;
+  }
+  22% {
+    opacity: 0.15;
+  }
+  34% {
+    opacity: 0.9;
+  }
+  46% {
+    opacity: 0.45;
+  }
+  62%,
+  100% {
+    opacity: 1;
+  }
+}
+
+.u465-cd {
+  fill: none;
+  stroke: rgba(244, 240, 232, 0.46);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.u465-pc {
+  fill: none;
+  stroke: #8b7a63;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.u465-in {
+  transition: fill 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.u465.is-on .u465-in {
+  fill: #ffe6a3;
+}
+
+.u465-bu {
+  transition: fill 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.u465.is-on .u465-bu {
+  fill: #fff9e3;
+}
+
+.u465-bd {
+  position: absolute;
+  left: 178px;
+  top: 206px;
+  width: 36px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transform-origin: 50% 0;
+  transform: translate(var(--u465-bx, 0px), var(--u465-by, 0px))
+    rotate(var(--u465-br, 0deg));
+}
+
+.u465-bd:focus-visible {
+  outline: 3px solid #ffd875;
+  outline-offset: 4px;
+}
+
+.u465-bd:active {
+  cursor: grabbing;
+}
+
+.u465-bd svg {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 18px;
+  height: 28px;
+  margin-left: -9px;
+  overflow: visible;
+  filter: drop-shadow(0 3px 3px rgba(60, 30, 10, 0.35));
+  transition: transform 0.3s cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+.u465-bd:hover svg {
+  transform: scale(1.1);
+}
+
+.u465-bd.is-tick svg {
+  animation: u465-tick 0.28s cubic-bezier(0.34, 1.8, 0.5, 1);
+}
+
+@keyframes u465-tick {
+  40% {
+    transform: scale(1.18, 0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .u465-ln,
+  .u465-in,
+  .u465-bu,
+  .u465-bd svg {
+    transition-duration: 0.01ms;
+  }
+
+  .u465.is-on .u465-ln,
+  .u465-bd.is-tick svg {
+    animation: none;
+  }
+}

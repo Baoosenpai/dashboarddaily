@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -13,16 +14,15 @@ import {
   X,
 } from 'lucide-react';
 import { AccordionWidgetItem } from '@/components/hud/AccordionWidgetItem';
-import { CustomizerTray } from '@/components/hud/CustomizerTray';
 import {
   FocusOverlay,
   type FocusOverlayDeepWorkStatus,
 } from '@/components/hud/FocusOverlay';
-import { OnboardingPanel } from '@/components/hud/OnboardingPanel';
 import { PanelBackdrop } from '@/components/hud/PanelBackdrop';
 import { PomodoroBar } from '@/components/hud/PomodoroBar';
 import { AmbientEffectLayer } from '@/components/hud/effects/AmbientEffectLayer';
 import { HudFrameOverlay } from '@/components/hud/frames/HudFrameOverlay';
+import { useDocumentVisible } from '@/hooks/useDocumentVisible';
 import type { DashboardNotice } from '@/hooks/useDashboard';
 import {
   getWidgetSummaryText,
@@ -44,6 +44,20 @@ import type {
   WidgetInstance,
 } from '@/lib/schemas/dashboard';
 import type { WidgetType } from '@/lib/schemas/widgets';
+
+const CustomizerTray = dynamic(
+  () =>
+    import('@/components/hud/CustomizerTray').then((mod) => mod.CustomizerTray),
+  { ssr: false },
+);
+
+const OnboardingPanel = dynamic(
+  () =>
+    import('@/components/hud/OnboardingPanel').then(
+      (mod) => mod.OnboardingPanel,
+    ),
+  { ssr: false },
+);
 
 const REFRESHABLE_TYPES: ReadonlySet<WidgetType> = new Set([
   'weather',
@@ -82,6 +96,45 @@ const DISTRACTION_WIDGET_TYPES = new Set<string>([
   'stock-watchlist',
 ]);
 
+function ExpandedWidgetBody({
+  instance,
+  onConfigChange,
+  focusSync,
+  onNotify,
+}: {
+  instance: WidgetInstance;
+  onConfigChange: (instanceId: string, nextConfig: unknown) => void;
+  focusSync?: HudFocusSyncBridge;
+  onNotify?: (message: string) => void;
+}) {
+  const def = getWidgetDefinition(instance.type);
+  const parsed = useMemo(
+    () => def.configSchema.safeParse(instance.config),
+    [def, instance.config],
+  );
+  const resolvedConfig = useMemo(
+    () => (parsed.success ? parsed.data : def.defaultConfig()),
+    [parsed, def],
+  );
+  const handleWidgetConfigChange = useCallback(
+    (next: unknown) => onConfigChange(instance.instanceId, next),
+    [onConfigChange, instance.instanceId],
+  );
+
+  const WidgetComponent = def.Component;
+
+  return (
+    <WidgetComponent
+      instanceId={instance.instanceId}
+      config={resolvedConfig}
+      isExpanded={true}
+      onConfigChange={handleWidgetConfigChange}
+      focusSync={focusSync}
+      onNotify={onNotify}
+    />
+  );
+}
+
 interface MemoizedWidgetRowProps {
   instance: WidgetInstance;
   summaryText: string;
@@ -108,20 +161,8 @@ const MemoizedWidgetRow = memo(function MemoizedWidgetRow({
   onConfigChange,
 }: MemoizedWidgetRowProps) {
   const def = getWidgetDefinition(instance.type);
-  const parsed = useMemo(
-    () => def.configSchema.safeParse(instance.config),
-    [def, instance.config],
-  );
-  const resolvedConfig = useMemo(
-    () => (parsed.success ? parsed.data : def.defaultConfig()),
-    [parsed, def],
-  );
-  const handleWidgetConfigChange = useCallback(
-    (next: unknown) => onConfigChange(instance.instanceId, next),
-    [onConfigChange, instance.instanceId],
-  );
-
-  const WidgetComponent = def.Component;
+  const livePomodoroSummary =
+    instance.type === 'personal-metrics' && Boolean(focusSync?.isRunning);
 
   return (
     <AccordionWidgetItem
@@ -129,6 +170,7 @@ const MemoizedWidgetRow = memo(function MemoizedWidgetRow({
       title={instance.title ?? def.title}
       iconName={def.iconName}
       summaryText={summaryText}
+      livePomodoroSummary={livePomodoroSummary}
       isExpanded={isExpanded}
       density={density}
       supportsRefresh={REFRESHABLE_TYPES.has(instance.type)}
@@ -137,14 +179,14 @@ const MemoizedWidgetRow = memo(function MemoizedWidgetRow({
       onHide={onHideWidget}
       onResetConfig={onResetConfig}
     >
-      <WidgetComponent
-        instanceId={instance.instanceId}
-        config={resolvedConfig}
-        isExpanded={isExpanded}
-        onConfigChange={handleWidgetConfigChange}
-        focusSync={focusSync}
-        onNotify={onNotify}
-      />
+      {isExpanded ? (
+        <ExpandedWidgetBody
+          instance={instance}
+          onConfigChange={onConfigChange}
+          focusSync={focusSync}
+          onNotify={onNotify}
+        />
+      ) : null}
     </AccordionWidgetItem>
   );
 });
@@ -162,11 +204,11 @@ export interface CornerHudPanelProps {
   focusOverlayPhase?: 'closed' | 'open' | 'closing';
   deepWorkStatus?: FocusOverlayDeepWorkStatus | null;
   pomodoro: {
-    formattedTime: string;
+    formattedTime?: string;
     secondsLeft?: number;
     durationMinutes: number;
     isRunning: boolean;
-    progressRatio: number;
+    progressRatio?: number;
     showProgress: boolean;
     canDecrease: boolean;
     canIncrease: boolean;
@@ -216,7 +258,7 @@ export interface CornerHudPanelProps {
   onOpenExportImport: () => void;
 }
 
-export function CornerHudPanel({
+export const CornerHudPanel = memo(function CornerHudPanel({
   mode = 'standalone',
   open,
   document,
@@ -264,12 +306,14 @@ export function CornerHudPanel({
   onOpenTemplates,
   onOpenExportImport,
 }: CornerHudPanelProps) {
+  const isDocVisible = useDocumentVisible();
   const [customizerOpen, setCustomizerOpen] = useState(false);
   const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
   const [headerNowMs, setHeaderNowMs] = useState<number | null>(null);
   const [focusMiniPlayerHidden, setFocusMiniPlayerHidden] = useState(false);
 
   useEffect(() => {
+    if (!isDocVisible) return undefined;
     const initTimer = setTimeout(() => {
       setHeaderNowMs(Date.now());
     }, 0);
@@ -280,7 +324,7 @@ export function CornerHudPanel({
       clearTimeout(initTimer);
       clearInterval(timer);
     };
-  }, []);
+  }, [isDocVisible]);
 
   const visibleWidgets = useMemo<WidgetInstance[]>(() => {
     if (!document) return [];
@@ -317,6 +361,25 @@ export function CornerHudPanel({
     }));
   }, []);
 
+  const handleToggleCustomizer = useCallback(() => {
+    setCustomizerOpen((prev) => !prev);
+  }, []);
+
+  const handleOpenCustomizer = useCallback(() => {
+    setCustomizerOpen(true);
+  }, []);
+
+  const handleFocusClockStyle = useCallback(
+    (style: FocusClockStyle) => {
+      onFocusClockStyleChange?.(style);
+    },
+    [onFocusClockStyleChange],
+  );
+
+  const handleFocusExit = useCallback(() => {
+    onExitFocusOverlay?.();
+  }, [onExitFocusOverlay]);
+
   const totalWidgetCount = document ? Object.keys(document.widgets).length : 0;
   const isOnboarding = Boolean(
     document && document.hasCompletedOnboarding === false,
@@ -333,20 +396,15 @@ export function CornerHudPanel({
   const isCatFrameEmbed = isEmbed && isCatFrame;
 
   const needsTextShadow = hasCustomWallpaper || appearance.glassAlpha < 0.55;
+  const shouldPauseAnimations = !open || !isDocVisible;
 
   const personalMetricsFocusSync = useMemo<HudFocusSyncBridge>(
     () => ({
       isRunning: pomodoro.isRunning,
-      formattedTime: pomodoro.formattedTime,
       durationMinutes: pomodoro.durationMinutes,
       startFocus: pomodoro.onStartFocus,
     }),
-    [
-      pomodoro.isRunning,
-      pomodoro.formattedTime,
-      pomodoro.durationMinutes,
-      pomodoro.onStartFocus,
-    ],
+    [pomodoro.isRunning, pomodoro.durationMinutes, pomodoro.onStartFocus],
   );
 
   return (
@@ -361,7 +419,7 @@ export function CornerHudPanel({
       aria-label="Bảng điều khiển Corner HUD"
       aria-hidden={!open}
       inert={!open ? true : undefined}
-      className={
+      className={`${
         isEmbed
           ? 'glass-panel relative flex h-[100dvh] w-full flex-col overflow-hidden rounded-none border-0 shadow-none'
           : `glass-panel hud-motion fixed right-3 bottom-[60px] z-40 flex max-h-[calc(100dvh-80px)] w-[calc(100vw-24px)] origin-bottom-right flex-col overflow-visible rounded-2xl transition-[opacity,transform] duration-[220ms] ease-[cubic-bezier(0.23,1,0.32,1)] sm:right-5 sm:bottom-[64px] sm:w-[432px] ${
@@ -369,7 +427,7 @@ export function CornerHudPanel({
                 ? 'translate-y-0 scale-100 opacity-100'
                 : 'pointer-events-none translate-y-3 scale-[0.98] opacity-0'
             }`
-      }
+      }${shouldPauseAnimations ? ' hud-paused-animations' : ''}`}
     >
       {/* Inner Clipped Glass & Wallpaper Shell */}
       <div
@@ -443,7 +501,7 @@ export function CornerHudPanel({
                     <button
                       type="button"
                       aria-expanded={customizerOpen}
-                      onClick={() => setCustomizerOpen((prev) => !prev)}
+                      onClick={handleToggleCustomizer}
                       className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs font-medium transition-[transform,background-color,border-color,color] duration-[150ms] active:scale-[0.97] ${
                         customizerOpen
                           ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-white'
@@ -606,7 +664,7 @@ export function CornerHudPanel({
                   {totalWidgetCount > 0 ? (
                     <button
                       type="button"
-                      onClick={() => setCustomizerOpen(true)}
+                      onClick={handleOpenCustomizer}
                       className="inline-flex h-7 items-center rounded-md border border-white/15 bg-white/[0.06] px-2.5 text-xs font-medium text-[#fafafa]"
                     >
                       Mở Tùy biến
@@ -689,7 +747,7 @@ export function CornerHudPanel({
             phase={focusOverlayPhase}
             clockStyle={appearance.focusClockStyle}
             formattedTime={pomodoro.formattedTime}
-            secondsLeft={pomodoro.secondsLeft ?? 0}
+            secondsLeft={pomodoro.secondsLeft}
             durationMinutes={pomodoro.durationMinutes}
             isRunning={pomodoro.isRunning}
             progressRatio={pomodoro.progressRatio}
@@ -698,12 +756,12 @@ export function CornerHudPanel({
             deepWorkStatus={deepWorkStatus}
             miniPlayerHidden={focusMiniPlayerHidden}
             onMiniPlayerHiddenChange={setFocusMiniPlayerHidden}
-            onClockStyleChange={(style) => onFocusClockStyleChange?.(style)}
+            onClockStyleChange={handleFocusClockStyle}
             onToggleRun={pomodoro.onToggleFromOverlay ?? pomodoro.onToggleRun}
             onReset={pomodoro.onReset}
             onDecrease={pomodoro.onDecrease}
             onIncrease={pomodoro.onIncrease}
-            onExit={() => onExitFocusOverlay?.()}
+            onExit={handleFocusExit}
           />
         </div>
 
@@ -725,4 +783,4 @@ export function CornerHudPanel({
       />
     </aside>
   );
-}
+});

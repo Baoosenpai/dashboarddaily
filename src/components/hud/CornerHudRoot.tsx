@@ -1,17 +1,25 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import dynamic from 'next/dynamic';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import { BackdropStage } from '@/components/hud/BackdropStage';
 import { CornerHudPanel } from '@/components/hud/CornerHudPanel';
 import type { FocusOverlayDeepWorkStatus } from '@/components/hud/FocusOverlay';
 import { MiniPill } from '@/components/hud/MiniPill';
 import { MusicPlayerProvider } from '@/components/hud/MusicPlayerProvider';
-import { WallpaperCropperModal } from '@/components/hud/WallpaperCropperModal';
-import { AddWidgetDrawer } from '@/components/layout/AddWidgetDrawer';
-import { ExportImportModal } from '@/components/layout/ExportImportModal';
-import { TemplatePickerModal } from '@/components/layout/TemplatePickerModal';
+import {
+  PomodoroProvider,
+  usePomodoroControl,
+} from '@/components/hud/PomodoroProvider';
 import { useDashboard } from '@/hooks/useDashboard';
-import { usePomodoro } from '@/hooks/usePomodoro';
+import { useDocumentVisible } from '@/hooks/useDocumentVisible';
 import {
   WIDGET_REFRESH_INTERVALS_MS,
   useWidgetQuery,
@@ -31,7 +39,16 @@ import type {
   StocksPayload,
   WeatherPayload,
 } from '@/lib/schemas/api';
-import type { FocusClockStyle } from '@/lib/schemas/dashboard';
+import type {
+  AmbientEffectId,
+  AppearanceAccentColor,
+  AppearanceBgMode,
+  CustomFramePlacement,
+  FocusClockStyle,
+  HudDensity,
+  HudFontPreset,
+  HudFrameId,
+} from '@/lib/schemas/dashboard';
 import {
   ExamCountdownConfigSchema,
   GoldPriceConfigSchema,
@@ -42,6 +59,38 @@ import {
   YoutubeMusicQueueConfigSchema,
   type YoutubeMusicQueueConfig,
 } from '@/lib/schemas/widgets';
+
+const WallpaperCropperModal = dynamic(
+  () =>
+    import('@/components/hud/WallpaperCropperModal').then(
+      (mod) => mod.WallpaperCropperModal,
+    ),
+  { ssr: false },
+);
+
+const AddWidgetDrawer = dynamic(
+  () =>
+    import('@/components/layout/AddWidgetDrawer').then(
+      (mod) => mod.AddWidgetDrawer,
+    ),
+  { ssr: false },
+);
+
+const TemplatePickerModal = dynamic(
+  () =>
+    import('@/components/layout/TemplatePickerModal').then(
+      (mod) => mod.TemplatePickerModal,
+    ),
+  { ssr: false },
+);
+
+const ExportImportModal = dynamic(
+  () =>
+    import('@/components/layout/ExportImportModal').then(
+      (mod) => mod.ExportImportModal,
+    ),
+  { ssr: false },
+);
 
 export type HudDisplayMode = 'standalone' | 'embed';
 
@@ -66,11 +115,21 @@ function isEditableShortcutTarget(target: EventTarget | null): boolean {
   );
 }
 
-export function CornerHudRoot({
-  defaultOpen = true,
-  mode = 'standalone',
-}: CornerHudRootProps) {
+type DashboardHookState = ReturnType<typeof useDashboard>;
+
+interface CornerHudWorkspaceProps {
+  defaultOpen: boolean;
+  mode: HudDisplayMode;
+  dashboard: DashboardHookState;
+}
+
+function CornerHudWorkspace({
+  defaultOpen,
+  mode,
+  dashboard,
+}: CornerHudWorkspaceProps) {
   const isEmbed = mode === 'embed';
+  const isDocVisible = useDocumentVisible();
   const {
     document,
     appearance,
@@ -85,7 +144,6 @@ export function CornerHudRoot({
     hideWidget,
     updateWidgetConfig,
     resetWidgetConfig,
-    logPomodoroFocusSession,
     applyTemplate,
     completeOnboarding,
     importDocument,
@@ -97,7 +155,21 @@ export function CornerHudRoot({
     uploadCustomFrameFile,
     moveWidgetOrder,
     toggleWidgetVisibility,
-  } = useDashboard({ mode });
+  } = dashboard;
+
+  const {
+    durationMinutes: pomodoroDurationMinutes,
+    isRunning: pomodoroIsRunning,
+    showProgress: pomodoroShowProgress,
+    canDecrease: pomodoroCanDecrease,
+    canIncrease: pomodoroCanIncrease,
+    decreaseDuration: pomodoroDecrease,
+    increaseDuration: pomodoroIncrease,
+    toggleRun: pomodoroToggleRun,
+    startFocus: pomodoroStartFocus,
+    pause: pomodoroPause,
+    reset: pomodoroReset,
+  } = usePomodoroControl();
 
   const [panelOpen, setPanelOpen] = useState(defaultOpen);
   const [addDrawerOpen, setAddDrawerOpen] = useState(false);
@@ -109,6 +181,11 @@ export function CornerHudRoot({
     'closed' | 'open' | 'closing'
   >('closed');
   const closeFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isPomodoroRunningRef = useRef(pomodoroIsRunning);
+
+  useEffect(() => {
+    isPomodoroRunningRef.current = pomodoroIsRunning;
+  }, [pomodoroIsRunning]);
 
   useEffect(() => {
     return () => {
@@ -157,10 +234,6 @@ export function CornerHudRoot({
     };
   }, [cropperSourceUrl]);
 
-  const pomodoro = usePomodoro({
-    onComplete: logPomodoroFocusSession,
-  });
-
   const openFocusOverlay = useCallback(() => {
     if (closeFocusTimerRef.current !== null) {
       clearTimeout(closeFocusTimerRef.current);
@@ -189,26 +262,26 @@ export function CornerHudRoot({
   }, []);
 
   const handlePomodoroToggleSwitch = useCallback(() => {
-    if (!pomodoro.isRunning) {
+    if (!isPomodoroRunningRef.current) {
       openFocusOverlay();
-      pomodoro.toggleRun();
+      pomodoroToggleRun();
     } else {
-      pomodoro.toggleRun();
+      pomodoroToggleRun();
       closeFocusOverlay();
     }
-  }, [pomodoro, openFocusOverlay, closeFocusOverlay]);
+  }, [pomodoroToggleRun, openFocusOverlay, closeFocusOverlay]);
 
   const handleStartFocusFromWidget = useCallback(() => {
     openFocusOverlay();
-    pomodoro.startFocus();
-  }, [pomodoro, openFocusOverlay]);
+    pomodoroStartFocus();
+  }, [pomodoroStartFocus, openFocusOverlay]);
 
   const handleExitFocusOverlay = useCallback(() => {
-    if (pomodoro.isRunning) {
-      pomodoro.pause();
+    if (isPomodoroRunningRef.current) {
+      pomodoroPause();
     }
     closeFocusOverlay();
-  }, [pomodoro, closeFocusOverlay]);
+  }, [pomodoroPause, closeFocusOverlay]);
 
   const handleFocusClockStyleChange = useCallback(
     (focusClockStyle: FocusClockStyle) => {
@@ -244,6 +317,7 @@ export function CornerHudRoot({
       setNowMs(Date.now());
     }, 0);
     const timer = setInterval(() => {
+      if (typeof window !== 'undefined' && window.document.hidden) return;
       setNowMs(Date.now());
     }, 60_000);
     return () => {
@@ -406,12 +480,7 @@ export function CornerHudRoot({
       petrolimex: petrolimexQuery.data,
       gold: goldQuery.data,
       stocks: stocksQuery.data,
-      pomodoro: pomodoro.isRunning
-        ? {
-            isRunning: true,
-            formattedTime: pomodoro.formattedTime,
-          }
-        : undefined,
+      pomodoro: pomodoroIsRunning ? { isRunning: true } : undefined,
       nowMs,
     }),
     [
@@ -419,8 +488,7 @@ export function CornerHudRoot({
       petrolimexQuery.data,
       goldQuery.data,
       stocksQuery.data,
-      pomodoro.isRunning,
-      pomodoro.formattedTime,
+      pomodoroIsRunning,
       nowMs,
     ],
   );
@@ -458,6 +526,183 @@ export function CornerHudRoot({
     [appearance],
   );
 
+  const stablePomodoroProp = useMemo(
+    () => ({
+      durationMinutes: pomodoroDurationMinutes,
+      isRunning: pomodoroIsRunning,
+      showProgress: pomodoroShowProgress,
+      canDecrease: pomodoroCanDecrease,
+      canIncrease: pomodoroCanIncrease,
+      onDecrease: pomodoroDecrease,
+      onIncrease: pomodoroIncrease,
+      onToggleRun: handlePomodoroToggleSwitch,
+      onToggleFromOverlay: pomodoroToggleRun,
+      onStartFocus: handleStartFocusFromWidget,
+      onReset: pomodoroReset,
+    }),
+    [
+      pomodoroDurationMinutes,
+      pomodoroIsRunning,
+      pomodoroShowProgress,
+      pomodoroCanDecrease,
+      pomodoroCanIncrease,
+      pomodoroDecrease,
+      pomodoroIncrease,
+      handlePomodoroToggleSwitch,
+      pomodoroToggleRun,
+      handleStartFocusFromWidget,
+      pomodoroReset,
+    ],
+  );
+
+  const handleCollapseToPill = useCallback(() => {
+    setPanelOpen(false);
+  }, []);
+
+  const handleTogglePanel = useCallback(() => {
+    setPanelOpen((prev) => !prev);
+  }, []);
+
+  const handleNotifyPanel = useCallback(
+    (msg: string) => {
+      notify(msg);
+    },
+    [notify],
+  );
+
+  const handleBgModeChange = useCallback(
+    (bgMode: AppearanceBgMode) => {
+      updateAppearance({ bgMode }, true);
+    },
+    [updateAppearance],
+  );
+
+  const handleUploadWallpaper = useCallback(
+    (file: File) => {
+      void handleSelectWallpaperFile(file);
+    },
+    [handleSelectWallpaperFile],
+  );
+
+  const handleWallpaperScrimChange = useCallback(
+    (wallpaperScrim: number) => {
+      updateAppearance({ wallpaperScrim });
+    },
+    [updateAppearance],
+  );
+
+  const handleGlassAlphaChange = useCallback(
+    (glassAlpha: number) => {
+      updateAppearance({ glassAlpha });
+    },
+    [updateAppearance],
+  );
+
+  const handleGlassBlurChange = useCallback(
+    (glassBlur: number) => {
+      updateAppearance({ glassBlur });
+    },
+    [updateAppearance],
+  );
+
+  const handleAccentChange = useCallback(
+    (accentColor: AppearanceAccentColor) => {
+      updateAppearance({ accentColor }, true);
+    },
+    [updateAppearance],
+  );
+
+  const handleFrameChange = useCallback(
+    (frameId: HudFrameId) => {
+      updateAppearance({ frameId }, true);
+    },
+    [updateAppearance],
+  );
+
+  const handleUploadCustomFrame = useCallback(
+    (file: File) => {
+      void uploadCustomFrameFile(file);
+    },
+    [uploadCustomFrameFile],
+  );
+
+  const handleCustomFramePlacementChange = useCallback(
+    (customFramePlacement: CustomFramePlacement) => {
+      updateAppearance({ customFramePlacement }, true);
+    },
+    [updateAppearance],
+  );
+
+  const handleClearCustomFrame = useCallback(() => {
+    updateAppearance({ frameId: 'none', customFrameDataUrl: null }, true);
+  }, [updateAppearance]);
+
+  const handleAmbientEffectChange = useCallback(
+    (ambientEffect: AmbientEffectId) => {
+      updateAppearance({ ambientEffect }, true);
+    },
+    [updateAppearance],
+  );
+
+  const handleBatterySaverChange = useCallback(
+    (batterySaver: boolean) => {
+      updateAppearance({ batterySaver }, true);
+    },
+    [updateAppearance],
+  );
+
+  const handleHeaderGreetingChange = useCallback(
+    (headerGreeting: string) => {
+      updateAppearance({ headerGreeting });
+    },
+    [updateAppearance],
+  );
+
+  const handleShowHeaderGreetingChange = useCallback(
+    (showHeaderGreeting: boolean) => {
+      updateAppearance({ showHeaderGreeting }, true);
+    },
+    [updateAppearance],
+  );
+
+  const handleFontPresetChange = useCallback(
+    (fontPreset: HudFontPreset) => {
+      updateAppearance({ fontPreset }, true);
+    },
+    [updateAppearance],
+  );
+
+  const handleDensityChange = useCallback(
+    (density: HudDensity) => {
+      updateAppearance({ density }, true);
+    },
+    [updateAppearance],
+  );
+
+  const handleOpenAddWidget = useCallback(() => {
+    setAddDrawerOpen(true);
+  }, []);
+
+  const handleCloseAddWidget = useCallback(() => {
+    setAddDrawerOpen(false);
+  }, []);
+
+  const handleOpenTemplates = useCallback(() => {
+    setTemplateModalOpen(true);
+  }, []);
+
+  const handleCloseTemplates = useCallback(() => {
+    setTemplateModalOpen(false);
+  }, []);
+
+  const handleOpenExportImport = useCallback(() => {
+    setExportImportOpen(true);
+  }, []);
+
+  const handleCloseExportImport = useCallback(() => {
+    setExportImportOpen(false);
+  }, []);
+
   const effectivePanelOpen = isEmbed ? true : panelOpen;
 
   return (
@@ -465,11 +710,11 @@ export function CornerHudRoot({
       aria-label="VN Corner HUD"
       data-mode={mode}
       style={cssVars}
-      className={
+      className={`${
         isEmbed
           ? 'relative h-dvh w-full overflow-hidden bg-[#09090b]'
           : 'relative min-h-dvh w-full overflow-x-clip'
-      }
+      }${!isDocVisible ? ' hud-paused-animations' : ''}`}
     >
       {!isEmbed ? <BackdropStage /> : null}
 
@@ -490,26 +735,11 @@ export function CornerHudRoot({
           telemetry={telemetry}
           focusOverlayPhase={focusOverlayPhase}
           deepWorkStatus={deepWorkStatus}
-          pomodoro={{
-            formattedTime: pomodoro.formattedTime,
-            secondsLeft: pomodoro.secondsLeft,
-            durationMinutes: pomodoro.durationMinutes,
-            isRunning: pomodoro.isRunning,
-            progressRatio: pomodoro.progressRatio,
-            showProgress: pomodoro.showProgress,
-            canDecrease: pomodoro.canDecrease,
-            canIncrease: pomodoro.canIncrease,
-            onDecrease: pomodoro.decreaseDuration,
-            onIncrease: pomodoro.increaseDuration,
-            onToggleRun: handlePomodoroToggleSwitch,
-            onToggleFromOverlay: pomodoro.toggleRun,
-            onStartFocus: handleStartFocusFromWidget,
-            onReset: pomodoro.reset,
-          }}
+          pomodoro={stablePomodoroProp}
           onExitFocusOverlay={handleExitFocusOverlay}
           onFocusClockStyleChange={handleFocusClockStyleChange}
-          onCollapseToPill={() => setPanelOpen(false)}
-          onNotify={(msg) => notify(msg)}
+          onCollapseToPill={handleCollapseToPill}
+          onNotify={handleNotifyPanel}
           onDismissNotice={dismissNotice}
           onUndoLastAction={undoLastAction}
           onConfigChange={updateWidgetConfig}
@@ -517,43 +747,29 @@ export function CornerHudRoot({
           onHideWidget={hideWidget}
           onRemoveWidget={removeWidget}
           onApplyPreset={applyAppearancePreset}
-          onBgModeChange={(bgMode) => updateAppearance({ bgMode }, true)}
-          onUploadWallpaper={(file) => void handleSelectWallpaperFile(file)}
+          onBgModeChange={handleBgModeChange}
+          onUploadWallpaper={handleUploadWallpaper}
           onClearWallpaper={clearCustomWallpaper}
-          onWallpaperScrimChange={(wallpaperScrim) =>
-            updateAppearance({ wallpaperScrim })
-          }
-          onGlassAlphaChange={(glassAlpha) => updateAppearance({ glassAlpha })}
-          onGlassBlurChange={(glassBlur) => updateAppearance({ glassBlur })}
-          onAccentChange={(accentColor) => updateAppearance({ accentColor }, true)}
-          onFrameChange={(frameId) => updateAppearance({ frameId }, true)}
-          onUploadCustomFrame={(file) => void uploadCustomFrameFile(file)}
-          onCustomFramePlacementChange={(customFramePlacement) =>
-            updateAppearance({ customFramePlacement }, true)
-          }
-          onClearCustomFrame={() =>
-            updateAppearance({ frameId: 'none', customFrameDataUrl: null }, true)
-          }
-          onAmbientEffectChange={(ambientEffect) =>
-            updateAppearance({ ambientEffect }, true)
-          }
-          onBatterySaverChange={(batterySaver) =>
-            updateAppearance({ batterySaver }, true)
-          }
-          onHeaderGreetingChange={(headerGreeting) =>
-            updateAppearance({ headerGreeting })
-          }
-          onShowHeaderGreetingChange={(showHeaderGreeting) =>
-            updateAppearance({ showHeaderGreeting }, true)
-          }
-          onFontPresetChange={(fontPreset) => updateAppearance({ fontPreset }, true)}
-          onDensityChange={(density) => updateAppearance({ density }, true)}
+          onWallpaperScrimChange={handleWallpaperScrimChange}
+          onGlassAlphaChange={handleGlassAlphaChange}
+          onGlassBlurChange={handleGlassBlurChange}
+          onAccentChange={handleAccentChange}
+          onFrameChange={handleFrameChange}
+          onUploadCustomFrame={handleUploadCustomFrame}
+          onCustomFramePlacementChange={handleCustomFramePlacementChange}
+          onClearCustomFrame={handleClearCustomFrame}
+          onAmbientEffectChange={handleAmbientEffectChange}
+          onBatterySaverChange={handleBatterySaverChange}
+          onHeaderGreetingChange={handleHeaderGreetingChange}
+          onShowHeaderGreetingChange={handleShowHeaderGreetingChange}
+          onFontPresetChange={handleFontPresetChange}
+          onDensityChange={handleDensityChange}
           onMoveWidget={moveWidgetOrder}
           onToggleVisibility={toggleWidgetVisibility}
           onCompleteOnboarding={completeOnboarding}
-          onOpenAddWidget={() => setAddDrawerOpen(true)}
-          onOpenTemplates={() => setTemplateModalOpen(true)}
-          onOpenExportImport={() => setExportImportOpen(true)}
+          onOpenAddWidget={handleOpenAddWidget}
+          onOpenTemplates={handleOpenTemplates}
+          onOpenExportImport={handleOpenExportImport}
         />
 
         {!isEmbed ? (
@@ -562,39 +778,64 @@ export function CornerHudRoot({
             temperatureText={pillTempText}
             fuelText={pillFuelText}
             tertiaryText={pillTertiaryText}
-            focusText={pomodoro.isRunning ? pomodoro.formattedTime : null}
-            onTogglePanel={() => setPanelOpen((prev) => !prev)}
+            isFocusRunning={pomodoroIsRunning}
+            onTogglePanel={handleTogglePanel}
           />
         ) : null}
 
-        <WallpaperCropperModal
-          open={Boolean(cropperSourceUrl)}
-          sourceUrl={cropperSourceUrl}
-          initialScrim={appearance.wallpaperScrim}
-          onClose={handleCloseCropper}
-          onApply={handleApplyCrop}
-        />
+        {cropperSourceUrl ? (
+          <WallpaperCropperModal
+            open={true}
+            sourceUrl={cropperSourceUrl}
+            initialScrim={appearance.wallpaperScrim}
+            onClose={handleCloseCropper}
+            onApply={handleApplyCrop}
+          />
+        ) : null}
 
-        <AddWidgetDrawer
-          open={addDrawerOpen}
-          widgets={document?.widgets ?? {}}
-          onClose={() => setAddDrawerOpen(false)}
-          onAddWidget={addWidget}
-        />
+        {addDrawerOpen ? (
+          <AddWidgetDrawer
+            open={true}
+            widgets={document?.widgets ?? {}}
+            onClose={handleCloseAddWidget}
+            onAddWidget={addWidget}
+          />
+        ) : null}
 
-        <TemplatePickerModal
-          open={templateModalOpen}
-          onClose={() => setTemplateModalOpen(false)}
-          onApplyTemplate={applyTemplate}
-        />
+        {templateModalOpen ? (
+          <TemplatePickerModal
+            open={true}
+            onClose={handleCloseTemplates}
+            onApplyTemplate={applyTemplate}
+          />
+        ) : null}
 
-        <ExportImportModal
-          open={exportImportOpen}
-          document={document}
-          onClose={() => setExportImportOpen(false)}
-          onImportDocument={importDocument}
-        />
+        {exportImportOpen ? (
+          <ExportImportModal
+            open={true}
+            document={document}
+            onClose={handleCloseExportImport}
+            onImportDocument={importDocument}
+          />
+        ) : null}
       </MusicPlayerProvider>
     </main>
+  );
+}
+
+export function CornerHudRoot({
+  defaultOpen = true,
+  mode = 'standalone',
+}: CornerHudRootProps) {
+  const dashboard = useDashboard({ mode });
+
+  return (
+    <PomodoroProvider onComplete={dashboard.logPomodoroFocusSession}>
+      <CornerHudWorkspace
+        defaultOpen={defaultOpen}
+        mode={mode}
+        dashboard={dashboard}
+      />
+    </PomodoroProvider>
   );
 }

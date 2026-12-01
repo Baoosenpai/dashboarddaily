@@ -1,7 +1,8 @@
 'use client';
 
-import { useRef, useState, type FormEvent } from 'react';
+import { memo, useRef, useState, type FormEvent } from 'react';
 import { Activity, Droplets, Minus, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useOptionalPomodoroTick } from '@/components/hud/PomodoroProvider';
 import { useWidgetShell } from '@/components/grid/WidgetShell';
 import {
   DEFAULT_WATER_TARGET_ML,
@@ -53,7 +54,31 @@ function createMetricId(): string {
   return `metric-${Date.now().toString(36)}`;
 }
 
-export function PersonalMetricsWidget({
+function FocusRunningBadge({
+  metricId,
+  fallbackTime,
+}: {
+  metricId: string;
+  fallbackTime?: string;
+}) {
+  const tick = useOptionalPomodoroTick();
+  const displayTime = fallbackTime ?? tick?.formattedTime ?? '';
+
+  return (
+    <span
+      data-testid={`focus-running-badge-${metricId}`}
+      className="tabular-nums inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-white"
+    >
+      <span
+        aria-hidden="true"
+        className="hud-focus-dot h-1.5 w-1.5 rounded-full bg-[var(--accent)]"
+      />
+      Đang học · {displayTime}
+    </span>
+  );
+}
+
+export const PersonalMetricsWidget = memo(function PersonalMetricsWidget({
   instanceId,
   config,
   onConfigChange,
@@ -521,16 +546,10 @@ export function PersonalMetricsWidget({
                           ) : null}
                           {isDeepWork && focusSync ? (
                             focusSync.isRunning ? (
-                              <span
-                                data-testid={`focus-running-badge-${item.id}`}
-                                className="tabular-nums inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-white"
-                              >
-                                <span
-                                  aria-hidden="true"
-                                  className="hud-focus-dot h-1.5 w-1.5 rounded-full bg-[var(--accent)]"
-                                />
-                                Đang học · {focusSync.formattedTime}
-                              </span>
+                              <FocusRunningBadge
+                                metricId={item.id}
+                                fallbackTime={focusSync.formattedTime}
+                              />
                             ) : (
                               <button
                                 type="button"
@@ -765,4 +784,4 @@ export function PersonalMetricsWidget({
       )}
     </div>
   );
-}
+});

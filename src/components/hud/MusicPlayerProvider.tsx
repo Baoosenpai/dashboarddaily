@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useDocumentVisible } from '@/hooks/useDocumentVisible';
 import {
   canNavigateNext,
   canNavigatePrev,
@@ -161,8 +162,6 @@ export interface MusicQueueContextValue {
   isAddingTrack: boolean;
   canPlayNext: boolean;
   canPlayPrev: boolean;
-  currentTimeSec: number;
-  durationSec: number;
   playerError: string | null;
   enqueueByUrl: (rawUrl: string) => Promise<EnqueueResult>;
   enqueueBatch: (rawInput: string) => Promise<EnqueueBatchResult>;
@@ -181,7 +180,13 @@ export interface MusicQueueContextValue {
   clearQueue: () => void;
 }
 
+export interface MusicProgressContextValue {
+  currentTimeSec: number;
+  durationSec: number;
+}
+
 const MusicQueueContext = createContext<MusicQueueContextValue | null>(null);
+const MusicProgressContext = createContext<MusicProgressContextValue | null>(null);
 
 export function useMusicQueue(): MusicQueueContextValue {
   const ctx = useContext(MusicQueueContext);
@@ -193,6 +198,18 @@ export function useMusicQueue(): MusicQueueContextValue {
 
 export function useOptionalMusicQueue(): MusicQueueContextValue | null {
   return useContext(MusicQueueContext);
+}
+
+export function useMusicProgress(): MusicProgressContextValue {
+  const ctx = useContext(MusicProgressContext);
+  if (!ctx) {
+    throw new Error('useMusicProgress must be used within MusicPlayerProvider');
+  }
+  return ctx;
+}
+
+export function useOptionalMusicProgress(): MusicProgressContextValue | null {
+  return useContext(MusicProgressContext);
 }
 
 export interface MusicPlayerProviderProps {
@@ -208,6 +225,7 @@ export function MusicPlayerProvider({
   onNotify,
   children,
 }: MusicPlayerProviderProps) {
+  const isDocVisible = useDocumentVisible();
   const [fallbackConfig, setFallbackConfig] = useState<YoutubeMusicQueueConfig>(
     DEFAULT_MUSIC_QUEUE_CONFIG,
   );
@@ -259,16 +277,27 @@ export function MusicPlayerProvider({
     notifyRef.current = onNotify;
   }, [onNotify]);
 
+  const destroyPlayerHost = useCallback(() => {
+    if (playerRef.current) {
+      try {
+        playerRef.current.destroy();
+      } catch {
+        // Ignore YouTube iframe teardown errors if host already detached
+      }
+      playerRef.current = null;
+    }
+    playerReadyRef.current = false;
+    loadedVideoIdRef.current = null;
+    hostRef.current?.replaceChildren();
+  }, []);
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      playerRef.current?.destroy();
-      playerRef.current = null;
-      playerReadyRef.current = false;
-      loadedVideoIdRef.current = null;
+      destroyPlayerHost();
     };
-  }, []);
+  }, [destroyPlayerHost]);
 
   const commitConfig = useCallback(
     (next: YoutubeMusicQueueConfig) => {
@@ -398,10 +427,14 @@ export function MusicPlayerProvider({
     advanceHandlerRef.current = handleEndedOrErrorAdvance;
   }, [handleEndedOrErrorAdvance]);
 
-  // Lazily instantiate single YouTubePlayerHost once the queue has >= 1 track
+  // Lazily instantiate single YouTubePlayerHost once queue has >= 1 track; destroy & reclaim subframe RAM when empty
   useEffect(() => {
-    if (activeConfig.queue.length === 0 || playerRef.current) {
-      return;
+    if (activeConfig.queue.length === 0) {
+      destroyPlayerHost();
+      return undefined;
+    }
+    if (playerRef.current) {
+      return undefined;
     }
 
     let cancelled = false;
@@ -498,7 +531,7 @@ export function MusicPlayerProvider({
     return () => {
       cancelled = true;
     };
-  }, [activeConfig.queue.length]);
+  }, [activeConfig.queue.length, destroyPlayerHost]);
 
   // Keep player synchronized with active track when queue index changes
   useEffect(() => {
@@ -528,25 +561,33 @@ export function MusicPlayerProvider({
     player.setVolume(isMuted ? 0 : activeConfig.volume);
   }, [activeConfig.volume, isMuted, playerReadyVersion]);
 
-  // Poll playback progress ONLY while actively playing
+  // Poll playback progress ONLY while actively playing and tab/Side Panel is visible
   useEffect(() => {
-    if (!isPlaying) return undefined;
+    if (!isPlaying || !isDocVisible) return undefined;
 
-    const timer = setInterval(() => {
+    const syncProgress = () => {
       const player = playerRef.current;
       if (!playerReadyRef.current || !player) return;
       const cur = player.getCurrentTime();
       const dur = player.getDuration();
       if (Number.isFinite(cur) && cur >= 0) {
-        setCurrentTimeSec(Math.floor(cur));
+        const flooredCur = Math.floor(cur);
+        setCurrentTimeSec((prev) => (prev === flooredCur ? prev : flooredCur));
       }
       if (Number.isFinite(dur) && dur > 0) {
-        setDurationSec(Math.floor(dur));
+        const flooredDur = Math.floor(dur);
+        setDurationSec((prev) => (prev === flooredDur ? prev : flooredDur));
       }
-    }, 500);
+    };
 
-    return () => clearInterval(timer);
-  }, [isPlaying]);
+    const resumeSyncTimer = setTimeout(syncProgress, 0);
+    const timer = setInterval(syncProgress, 500);
+
+    return () => {
+      clearTimeout(resumeSyncTimer);
+      clearInterval(timer);
+    };
+  }, [isPlaying, isDocVisible]);
 
   const enqueueByUrl = useCallback(
     async (rawUrl: string): Promise<EnqueueResult> => {
@@ -1014,13 +1055,14 @@ export function MusicPlayerProvider({
         setIsPlaying(false);
         setCurrentTimeSec(0);
         setDurationSec(0);
+        destroyPlayerHost();
       } else if (removingCurrent) {
         setCurrentTimeSec(0);
         setDurationSec(0);
       }
       commitConfig(next);
     },
-    [commitConfig],
+    [commitConfig, destroyPlayerHost],
   );
 
   const clearQueue = useCallback(() => {
@@ -1030,8 +1072,9 @@ export function MusicPlayerProvider({
     setDurationSec(0);
     setPlayerError(null);
     failedTrackIdsRef.current.clear();
+    destroyPlayerHost();
     commitConfig({ ...configRef.current, queue: [], currentIndex: 0 });
-  }, [commitConfig]);
+  }, [commitConfig, destroyPlayerHost]);
 
   const canPlayNext = canNavigateNext(activeConfig);
   const canPlayPrev = canNavigatePrev(activeConfig);
@@ -1045,8 +1088,6 @@ export function MusicPlayerProvider({
       isAddingTrack,
       canPlayNext,
       canPlayPrev,
-      currentTimeSec,
-      durationSec,
       playerError,
       enqueueByUrl,
       enqueueBatch,
@@ -1072,8 +1113,6 @@ export function MusicPlayerProvider({
       isAddingTrack,
       canPlayNext,
       canPlayPrev,
-      currentTimeSec,
-      durationSec,
       playerError,
       enqueueByUrl,
       enqueueBatch,
@@ -1093,17 +1132,27 @@ export function MusicPlayerProvider({
     ],
   );
 
+  const progressValue = useMemo<MusicProgressContextValue>(
+    () => ({
+      currentTimeSec,
+      durationSec,
+    }),
+    [currentTimeSec, durationSec],
+  );
+
   return (
     <MusicQueueContext.Provider value={contextValue}>
-      {children}
-      {/* Single Persistent YouTubePlayerHost mounted at root outside widgets & FocusOverlay */}
-      <div
-        ref={hostRef}
-        data-testid="youtube-player-host"
-        aria-hidden="true"
-        tabIndex={-1}
-        className="pointer-events-none fixed -left-[9999px] top-0 h-[180px] w-[320px] opacity-0"
-      />
+      <MusicProgressContext.Provider value={progressValue}>
+        {children}
+        {/* Single Persistent YouTubePlayerHost mounted at root outside widgets & FocusOverlay */}
+        <div
+          ref={hostRef}
+          data-testid="youtube-player-host"
+          aria-hidden="true"
+          tabIndex={-1}
+          className="pointer-events-none fixed -left-[9999px] top-0 h-[180px] w-[320px] opacity-0"
+        />
+      </MusicProgressContext.Provider>
     </MusicQueueContext.Provider>
   );
 }

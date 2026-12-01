@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useDocumentVisible } from '@/hooks/useDocumentVisible';
 import type { AmbientEffectId } from '@/lib/schemas/dashboard';
 
 export interface AmbientEffectLayerProps {
@@ -51,20 +51,7 @@ export function AmbientEffectLayer({
   batterySaver,
   hiddenForFocus = false,
 }: AmbientEffectLayerProps) {
-  const [isTabVisible, setIsTabVisible] = useState(() =>
-    typeof document === 'undefined'
-      ? true
-      : document.visibilityState === 'visible',
-  );
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const onVisibility = () => {
-      setIsTabVisible(document.visibilityState === 'visible');
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, []);
+  const isTabVisible = useDocumentVisible();
 
   if (effect === 'none') {
     return null;

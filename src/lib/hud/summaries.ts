@@ -29,7 +29,7 @@ export interface LiveSummaryTelemetry {
   stocks?: StocksPayload | null;
   pomodoro?: {
     isRunning: boolean;
-    formattedTime: string;
+    formattedTime?: string;
   };
   nowMs: number | null;
 }
@@ -235,14 +235,19 @@ export function getWidgetSummaryText(
       if (telemetry.pomodoro?.isRunning) {
         const deepIdx = findDeepWorkMetricIndex(metrics);
         const targetMetric = deepIdx !== -1 ? metrics[deepIdx] : metrics[0];
+        const timePrefix = telemetry.pomodoro.formattedTime
+          ? `${telemetry.pomodoro.formattedTime} · `
+          : '';
         if (!targetMetric) {
-          return `Đang học · ${telemetry.pomodoro.formattedTime}`;
+          return telemetry.pomodoro.formattedTime
+            ? `Đang học · ${telemetry.pomodoro.formattedTime}`
+            : 'Đang học';
         }
         const unitSuffix = targetMetric.unit ? ` ${targetMetric.unit}` : '';
         if (targetMetric.target !== undefined) {
-          return `${telemetry.pomodoro.formattedTime} · ${targetMetric.value}/${targetMetric.target}${unitSuffix}`;
+          return `${timePrefix}${targetMetric.value}/${targetMetric.target}${unitSuffix}`;
         }
-        return `${telemetry.pomodoro.formattedTime} · ${targetMetric.value}${unitSuffix}`;
+        return `${timePrefix}${targetMetric.value}${unitSuffix}`;
       }
 
       const first = metrics[0];

@@ -22,13 +22,30 @@ import {
   type WidgetIconName,
   type WidgetShellContextValue,
 } from '@/components/grid/WidgetShell';
+import { useOptionalPomodoroTick } from '@/components/hud/PomodoroProvider';
 import type { HudDensity } from '@/lib/schemas/dashboard';
+
+function LivePomodoroSummaryText({ baseText }: { baseText: string }) {
+  const tick = useOptionalPomodoroTick();
+  if (!tick) {
+    return <>{baseText}</>;
+  }
+  if (baseText === 'Đang học') {
+    return <>Đang học · {tick.formattedTime}</>;
+  }
+  return (
+    <>
+      {tick.formattedTime} · {baseText}
+    </>
+  );
+}
 
 export interface AccordionWidgetItemProps {
   instanceId: string;
   title: string;
   iconName: WidgetIconName;
   summaryText: string;
+  livePomodoroSummary?: boolean;
   isExpanded: boolean;
   density?: HudDensity;
   supportsRefresh?: boolean;
@@ -45,6 +62,7 @@ function AccordionWidgetItemBase({
   title,
   iconName,
   summaryText,
+  livePomodoroSummary = false,
   isExpanded,
   density = 'comfortable',
   supportsRefresh = false,
@@ -145,7 +163,11 @@ function AccordionWidgetItemBase({
 
           <span className="flex shrink-0 items-center gap-1.5">
             <span className="tabular-nums max-w-[185px] truncate text-[13px] font-semibold text-white">
-              {summaryText}
+              {livePomodoroSummary ? (
+                <LivePomodoroSummaryText baseText={summaryText} />
+              ) : (
+                summaryText
+              )}
             </span>
             <ChevronDown
               className={`hud-motion h-3.5 w-3.5 text-zinc-400 transition-transform duration-[200ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
@@ -214,41 +236,43 @@ function AccordionWidgetItemBase({
           isExpanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
         }`}
       >
-        <div className="min-h-0 overflow-hidden">
-          <div
-            className={`hud-motion @container min-w-0 transition-opacity duration-[180ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
-              isCompact ? 'px-3 pb-2.5 pt-0.5' : 'px-3.5 pb-3.5 pt-0.5'
-            } ${isExpanded ? 'opacity-100' : 'opacity-0'}`}
-          >
-            <WidgetErrorBoundary
-              widgetTitle={title}
-              onResetConfig={onResetConfig ? handleResetClick : undefined}
+        {isExpanded ? (
+          <div className="min-h-0 overflow-hidden">
+            <div
+              className={`hud-motion @container min-w-0 opacity-100 transition-opacity duration-[180ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
+                isCompact ? 'px-3 pb-2.5 pt-0.5' : 'px-3.5 pb-3.5 pt-0.5'
+              }`}
             >
-              <WidgetShellContext.Provider value={contextValue}>
-                {children}
-              </WidgetShellContext.Provider>
+              <WidgetErrorBoundary
+                widgetTitle={title}
+                onResetConfig={onResetConfig ? handleResetClick : undefined}
+              >
+                <WidgetShellContext.Provider value={contextValue}>
+                  {children}
+                </WidgetShellContext.Provider>
 
-              {settingsOpen ? (
-                <div
-                  data-testid={`widget-settings-footer-${instanceId}`}
-                  className="mt-3 flex items-center justify-between gap-2 border-t border-white/10 pt-2.5"
-                >
-                  <span className="text-[11px] text-zinc-400">
-                    Bật lại bất kỳ lúc nào trong Tùy biến
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleHideClick}
-                    className="inline-flex h-7 items-center gap-1 rounded-md border border-white/12 bg-white/[0.04] px-2.5 text-xs font-medium text-zinc-300 transition-[transform,background-color,color,border-color] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:border-red-500/40 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-red-950/50 [@media(hover:hover)_and_(pointer:fine)]:hover:text-red-300"
+                {settingsOpen ? (
+                  <div
+                    data-testid={`widget-settings-footer-${instanceId}`}
+                    className="mt-3 flex items-center justify-between gap-2 border-t border-white/10 pt-2.5"
                   >
-                    <EyeOff className="h-3.5 w-3.5" strokeWidth={1.5} />
-                    <span>Ẩn widget này</span>
-                  </button>
-                </div>
-              ) : null}
-            </WidgetErrorBoundary>
+                    <span className="text-[11px] text-zinc-400">
+                      Bật lại bất kỳ lúc nào trong Tùy biến
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleHideClick}
+                      className="inline-flex h-7 items-center gap-1 rounded-md border border-white/12 bg-white/[0.04] px-2.5 text-xs font-medium text-zinc-300 transition-[transform,background-color,color,border-color] duration-[150ms] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:border-red-500/40 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-red-950/50 [@media(hover:hover)_and_(pointer:fine)]:hover:text-red-300"
+                    >
+                      <EyeOff className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      <span>Ẩn widget này</span>
+                    </button>
+                  </div>
+                ) : null}
+              </WidgetErrorBoundary>
+            </div>
           </div>
-        </div>
+        ) : null}
       </div>
     </article>
   );

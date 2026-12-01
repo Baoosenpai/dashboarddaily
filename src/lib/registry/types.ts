@@ -4,7 +4,7 @@ import type { WidgetType } from '@/lib/schemas/widgets';
 
 export interface HudFocusSyncBridge {
   isRunning: boolean;
-  formattedTime: string;
+  formattedTime?: string;
   durationMinutes: number;
   startFocus: () => void;
 }

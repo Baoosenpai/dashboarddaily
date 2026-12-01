@@ -25,6 +25,7 @@ export function usePomodoro(options?: UsePomodoroOptions) {
 
   const secondsLeftRef = useRef(secondsLeft);
   const durationMinutesRef = useRef(durationMinutes);
+  const isRunningRef = useRef(isRunning);
   const onCompleteRef = useRef(options?.onComplete);
 
   useEffect(() => {
@@ -34,6 +35,10 @@ export function usePomodoro(options?: UsePomodoroOptions) {
   useEffect(() => {
     durationMinutesRef.current = durationMinutes;
   }, [durationMinutes]);
+
+  useEffect(() => {
+    isRunningRef.current = isRunning;
+  }, [isRunning]);
 
   useEffect(() => {
     onCompleteRef.current = options?.onComplete;
@@ -47,6 +52,7 @@ export function usePomodoro(options?: UsePomodoroOptions) {
       if (next <= 0) {
         clearInterval(timer);
         secondsLeftRef.current = 0;
+        isRunningRef.current = false;
         setSecondsLeft(0);
         setIsRunning(false);
         onCompleteRef.current?.(durationMinutesRef.current);
@@ -92,31 +98,36 @@ export function usePomodoro(options?: UsePomodoroOptions) {
   }, [adjustDuration]);
 
   const toggleRun = useCallback(() => {
-    if (!isRunning && secondsLeftRef.current === 0) {
+    const nextRunning = !isRunningRef.current;
+    if (nextRunning && secondsLeftRef.current === 0) {
       const restartedSeconds = durationMinutesRef.current * 60;
       secondsLeftRef.current = restartedSeconds;
       setSecondsLeft(restartedSeconds);
     }
-    setIsRunning((prev) => !prev);
-  }, [isRunning]);
+    isRunningRef.current = nextRunning;
+    setIsRunning(nextRunning);
+  }, []);
 
   const startFocus = useCallback(() => {
-    if (isRunning) return;
+    if (isRunningRef.current) return;
     if (secondsLeftRef.current === 0) {
       const restartedSeconds = durationMinutesRef.current * 60;
       secondsLeftRef.current = restartedSeconds;
       setSecondsLeft(restartedSeconds);
     }
+    isRunningRef.current = true;
     setIsRunning(true);
-  }, [isRunning]);
+  }, []);
 
   const pause = useCallback(() => {
+    isRunningRef.current = false;
     setIsRunning(false);
   }, []);
 
   const reset = useCallback(() => {
     const resetSeconds = durationMinutesRef.current * 60;
     secondsLeftRef.current = resetSeconds;
+    isRunningRef.current = false;
     setIsRunning(false);
     setSecondsLeft(resetSeconds);
   }, []);

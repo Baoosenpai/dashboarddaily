@@ -413,7 +413,7 @@ describe('Glassy Corner HUD (432px)', () => {
 
     // Bật khay Tùy biến (mặc định ở tab Giao diện)
     fireEvent.click(screen.getByRole('button', { name: /Tùy biến/i }));
-    expect(screen.getByTestId('customizer-tray')).toBeInTheDocument();
+    expect(await screen.findByTestId('customizer-tray')).toBeInTheDocument();
     const appearanceTab = screen.getByRole('tab', { name: 'Giao diện' });
     const widgetTab = screen.getByRole('tab', { name: 'Widget' });
     expect(appearanceTab).toHaveAttribute('aria-selected', 'true');
@@ -696,7 +696,7 @@ describe('Glassy Corner HUD (432px)', () => {
 
     // Mở Tùy biến kiểm tra 3 thanh trượt kéo về tối thiểu 0% / 0px
     fireEvent.click(screen.getByRole('button', { name: /Tùy biến/i }));
-    const alphaSlider = screen.getByLabelText('Đặc kính');
+    const alphaSlider = await screen.findByLabelText('Đặc kính');
     const blurSlider = screen.getByLabelText('Độ mờ Blur');
     const scrimSlider = screen.getByLabelText('Phủ tối');
     expect(alphaSlider).toHaveAttribute('min', '0');
@@ -1126,7 +1126,7 @@ describe('Glassy Corner HUD (432px)', () => {
     expect(screen.getByText(/Hết thời gian chờ \(5\.5s\)/i)).toBeInTheDocument();
   });
 
-  it('bật Focus Mode hiện overlay tối nền 25% + sóng biển, chuyển đổi 4 mẫu đồng hồ và lưu lựa chọn', async () => {
+  it('bật Focus Mode chuyển đổi đủ 3 hệ (water, dark, fire), test đèn #465, đùi thịt nướng và lưu lựa chọn', async () => {
     seedOnboardedItLife();
     render(<CornerHudRoot />);
 
@@ -1142,11 +1142,12 @@ describe('Glassy Corner HUD (432px)', () => {
 
     const overlay = screen.getByTestId('focus-overlay');
     expect(overlay).toHaveAttribute('data-state', 'open');
+    expect(overlay).toHaveAttribute('data-element', 'water');
     expect(screen.getByTestId('focus-overlay-scrim')).toHaveClass('bg-[#060a12]/25');
     expect(screen.getByTestId('focus-ocean-waves')).toBeInTheDocument();
     expect(screen.getByTestId('focus-ocean-ambient')).toBeInTheDocument();
-    expect(screen.getByTestId('focus-ocean-sunbeams')).toBeInTheDocument();
-    expect(screen.getByTestId('focus-ocean-bubbles').children.length).toBe(9);
+    expect(screen.getByTestId('focus-ocean-sunbeams').children).toHaveLength(2);
+    expect(screen.getByTestId('focus-ocean-bubbles').children.length).toBe(6);
     expect(screen.getByTestId('focus-going-merry')).toHaveAttribute(
       'src',
       '/focus/going-merry.png',
@@ -1157,25 +1158,57 @@ describe('Glassy Corner HUD (432px)', () => {
     expect(screen.getByTestId('hud-panel-body')).toHaveClass('opacity-0');
     expect(screen.getByTestId('hud-pomodoro-wrapper')).toHaveClass('opacity-0');
 
-    expect(screen.getByTestId('focus-clock-modern')).toBeInTheDocument();
+    // Chỉ có đúng 3 nút hệ nguyên tố, không còn Hiện đại / Clean / Cổ điển / Chill
+    expect(within(overlay).getByRole('button', { name: '💧 Water' })).toBeInTheDocument();
+    expect(within(overlay).getByRole('button', { name: '🌙 Dark' })).toBeInTheDocument();
+    expect(within(overlay).getByRole('button', { name: '🔥 Fire' })).toBeInTheDocument();
+    expect(within(overlay).queryByRole('button', { name: 'Hiện đại' })).not.toBeInTheDocument();
+    expect(within(overlay).queryByRole('button', { name: 'Clean' })).not.toBeInTheDocument();
 
-    // Chuyển lần lượt qua classic -> chill (cốc 130%) -> clean
-    fireEvent.click(screen.getByTestId('focus-clock-style-classic'));
-    const classicClock = screen.getByTestId('focus-clock-classic');
-    expect(classicClock).toBeInTheDocument();
+    // Mặc định Water: cốc thủy tinh 130% (248x274px)
+    const waterClock = screen.getByTestId('focus-clock-water');
+    expect(waterClock).toBeInTheDocument();
+    expect(waterClock).toHaveClass('h-[274px]', 'w-[248px]');
+    expect(waterClock).toHaveTextContent(/100%/);
+
+    // Chuyển sang Dark -> unmount sóng biển, hiện đèn dây kéo #465 + Flip Clock tương phản
+    fireEvent.click(screen.getByTestId('focus-clock-style-dark'));
+    expect(screen.queryByTestId('focus-ocean-waves')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('focus-ocean-ambient')).not.toBeInTheDocument();
     expect(screen.getByTestId('focus-clock-stage')).toHaveAttribute(
       'data-clock-style',
-      'classic',
+      'dark',
     );
 
-    fireEvent.click(screen.getByTestId('focus-clock-style-chill'));
-    const chillClock = screen.getByTestId('focus-clock-chill');
-    expect(chillClock).toBeInTheDocument();
-    expect(chillClock).toHaveClass('h-[224px]', 'w-[240px]');
-    expect(chillClock).toHaveTextContent(/100%/);
+    const darkClock = screen.getByTestId('focus-clock-dark');
+    const lampSwitch = screen.getByTestId('focus-lamp-switch');
+    expect(darkClock).toHaveAttribute('data-lamp-on', 'false');
+    expect(lampSwitch).toHaveAttribute('role', 'switch');
+    expect(lampSwitch).toHaveAttribute('aria-checked', 'false');
 
-    fireEvent.click(screen.getByTestId('focus-clock-style-clean'));
-    expect(screen.getByTestId('focus-clock-clean')).toBeInTheDocument();
+    // Bấm công tắc dây kéo -> bật đèn & chuyển Flip Clock sang tông tương phản sáng
+    fireEvent.click(lampSwitch);
+    expect(lampSwitch).toHaveAttribute('aria-checked', 'true');
+    expect(darkClock).toHaveAttribute('data-lamp-on', 'true');
+    expect(screen.getByTestId('focus-flip-card-mm').style.background).toContain(
+      'rgb(255, 247, 228)',
+    );
+
+    // Chuyển sang Fire -> unmount đồng hồ Dark, render Đùi thịt nướng anime + thanh tiến độ lửa
+    fireEvent.click(screen.getByTestId('focus-clock-style-fire'));
+    expect(screen.queryByTestId('focus-clock-dark')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('focus-ocean-waves')).not.toBeInTheDocument();
+    expect(screen.getByTestId('focus-clock-stage')).toHaveAttribute(
+      'data-clock-style',
+      'fire',
+    );
+    expect(screen.getByTestId('focus-fire-flames')).toBeInTheDocument();
+    expect(screen.getByTestId('focus-fire-embers').children).toHaveLength(6);
+    const fireClock = screen.getByTestId('focus-clock-fire');
+    expect(fireClock).toBeInTheDocument();
+    expect(fireClock).toHaveTextContent(/CHÁY DEADLINE · 100%/i);
+    expect(screen.getByTestId('focus-fire-progress')).toHaveClass('w-[240px]', 'h-2');
+    expect(screen.getByTestId('focus-fire-progress-fill').style.transform).toBe('scaleX(1)');
 
     // Tạm dừng bên trong FocusOverlay không đóng mất overlay
     fireEvent.click(within(overlay).getByRole('button', { name: 'Tạm dừng' }));
@@ -1184,9 +1217,9 @@ describe('Glassy Corner HUD (432px)', () => {
 
     // Kiểm tra focusClockStyle đã được lưu vào localStorage
     const saved = JSON.parse(window.localStorage.getItem(DASHBOARD_STORAGE_KEY)!);
-    expect(saved.appearance?.focusClockStyle).toBe('clean');
+    expect(saved.appearance?.focusClockStyle).toBe('fire');
 
-    // Thoát Focus Mode -> kích hoạt hiệu ứng sóng rút 450ms rồi ẩn overlay
+    // Thoát Focus Mode -> kích hoạt hiệu ứng rút 450ms rồi ẩn overlay
     fireEvent.click(within(overlay).getByRole('button', { name: 'Thoát Focus Mode' }));
     expect(screen.getByTestId('focus-overlay')).toHaveAttribute('data-state', 'closing');
 
@@ -1194,6 +1227,31 @@ describe('Glassy Corner HUD (432px)', () => {
       vi.advanceTimersByTime(500);
     });
     expect(screen.queryByTestId('focus-overlay')).not.toBeInTheDocument();
+  });
+
+  it('migrate giá trị focusClockStyle cũ trong localStorage (chill -> water, classic -> dark)', async () => {
+    const base = createDashboardFromTemplate('it-life');
+    const legacyDoc = {
+      ...base,
+      hasCompletedOnboarding: true,
+      appearance: {
+        ...base.appearance,
+        focusClockStyle: 'classic',
+      },
+    };
+    window.localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify(legacyDoc));
+
+    render(<CornerHudRoot />);
+    await waitFor(() => {
+      expect(screen.getByTestId('active-widget-count')).toHaveTextContent('6 bật');
+    });
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Focus Mode' }));
+    expect(screen.getByTestId('focus-clock-stage')).toHaveAttribute(
+      'data-clock-style',
+      'dark',
+    );
+    expect(screen.getByTestId('focus-clock-dark')).toBeInTheDocument();
   });
 
   it('đồng bộ bài hát YouTube giữa widget Nhạc YouTube và Mini Player trong Focus Mode với 1 YouTubePlayerHost duy nhất', async () => {

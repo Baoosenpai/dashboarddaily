@@ -158,7 +158,7 @@ describe('CornerHudRoot embed mode (Chrome Side Panel)', () => {
       { label: 'Mèo Ta', frameId: 'cat-tabby' },
       { label: '2 Bé Mèo', frameId: 'cat-duo' },
     ] as const) {
-      fireEvent.click(screen.getByRole('button', { name: label }));
+      fireEvent.click(await screen.findByRole('button', { name: label }));
       expect(panel).toHaveAttribute('data-cat-embed', 'true');
       expect(surface).toHaveClass('pt-[64px]');
 
@@ -192,10 +192,10 @@ describe('CornerHudRoot embed mode (Chrome Side Panel)', () => {
 
     // Mở Tùy biến -> tab Widget -> bấm "Thêm widget" mở AddWidgetDrawer
     fireEvent.click(screen.getByRole('button', { name: /Tùy biến/i }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Widget' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Widget' }));
     fireEvent.click(screen.getByRole('button', { name: 'Thêm widget' }));
 
-    const drawer = screen.getByRole('dialog', { name: 'Thêm widget vào HUD' });
+    const drawer = await screen.findByRole('dialog', { name: 'Thêm widget vào HUD' });
     expect(within(drawer).getByText('RAM & Linh kiện')).toBeInTheDocument();
 
     // Lọc đúng RAM & Linh kiện và bấm Thêm
