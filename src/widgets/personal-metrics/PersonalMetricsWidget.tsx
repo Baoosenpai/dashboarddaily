@@ -15,7 +15,6 @@ import {
   Minus,
   Pencil,
   Plus,
-  Snowflake,
   Trash2,
   Undo2,
 } from 'lucide-react';
@@ -45,6 +44,7 @@ import {
   getLiveTodayDayEntry,
   getLocalDateKey,
   normalizePersonalMetricsConfig,
+  parseDateKey,
   syncConfigTodayHistory,
 } from '@/lib/personal/metrics';
 import type { WidgetComponentProps } from '@/lib/registry/types';
@@ -58,9 +58,36 @@ import {
   type ResolvedPersonalMetricsConfig,
 } from '@/lib/schemas/widgets';
 
-const INLINE_UNDO_DURATION_MS = 3500;
+const INLINE_UNDO_DURATION_MS = 4500;
 const HUD_RING_RADIUS = 6.5;
 const HUD_RING_CIRCUMFERENCE = 2 * Math.PI * HUD_RING_RADIUS;
+const HEATMAP_WEEKDAY_HEADERS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] as const;
+const WEEKDAY_LONG_NAMES = [
+  'Chủ nhật',
+  'Thứ 2',
+  'Thứ 3',
+  'Thứ 4',
+  'Thứ 5',
+  'Thứ 6',
+  'Thứ 7',
+] as const;
+
+function getDateKeyWeekdayInfo(dateKey: string): {
+  mondayIndex: number;
+  label: string;
+} {
+  const parsed = parseDateKey(dateKey);
+  if (!parsed) {
+    return { mondayIndex: 0, label: '' };
+  }
+  const utcDay = new Date(
+    Date.UTC(parsed.year, parsed.month - 1, parsed.day),
+  ).getUTCDay();
+  return {
+    mondayIndex: (utcDay + 6) % 7,
+    label: WEEKDAY_LONG_NAMES[utcDay] ?? '',
+  };
+}
 
 const RING_ITEMS = [
   { key: 'deepWorkPct', label: 'Deep Work', color: '#F5C24E', testId: 'hud-ring-deep-work' },
@@ -307,6 +334,13 @@ export const PersonalMetricsWidget = memo(function PersonalMetricsWidget({
   const heatmapCells = useMemo(
     () => build28DayHeatmap(effectiveHistory, todayKey, targets),
     [effectiveHistory, todayKey, targets],
+  );
+  const leadingHeatmapSpacers = useMemo(
+    () =>
+      heatmapCells.length > 0
+        ? getDateKeyWeekdayInfo(heatmapCells[0]!.dateKey).mondayIndex
+        : 0,
+    [heatmapCells],
   );
   const selectedHeatmapCell = useMemo(
     () =>
@@ -648,27 +682,7 @@ export const PersonalMetricsWidget = memo(function PersonalMetricsWidget({
     deepWorkIdx !== -1 ? resolved.metrics[deepWorkIdx]!.id : null;
 
   return (
-    <div className="flex min-w-0 flex-col gap-3">
-      {/* Inline 3.5-second 1-Tap Undo Bar */}
-      {undoBanner ? (
-        <div
-          data-testid="metrics-inline-undo"
-          aria-live="polite"
-          className="flex items-center justify-between gap-2 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1.5 text-xs text-white"
-        >
-          <span className="min-w-0 truncate">{undoBanner.message}</span>
-          <button
-            type="button"
-            data-testid="metrics-undo-btn"
-            onClick={handleUndoInline}
-            className="inline-flex h-6 shrink-0 items-center gap-1 rounded bg-white/15 px-2 text-[11px] font-semibold text-white transition-colors hover:bg-white/25 active:scale-[0.97]"
-          >
-            <Undo2 className="h-3 w-3" strokeWidth={2} />
-            <span>Hoàn tác</span>
-          </button>
-        </div>
-      ) : null}
-
+    <div className="relative flex min-w-0 flex-col gap-3">
       {/* Card 1: Hôm nay (Today Execution: Session Label, Metrics + Water Quick Chips, Daily Habits) */}
       <section
         data-testid="metrics-card-today"
@@ -684,23 +698,24 @@ export const PersonalMetricsWidget = memo(function PersonalMetricsWidget({
             data-sessions-today={sessionsCompletedToday}
             aria-label={`Chu kỳ Focus hôm nay: ${cycleFilledDots}/4 (${sessionsCompletedToday} phiên)`}
             title={`Chu kỳ Focus hôm nay: ${cycleFilledDots}/4 (${sessionsCompletedToday} phiên)`}
-            className="flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-black/25 px-2 py-0.5 text-[10px]"
+            className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-black/35 px-2.5 py-0.5 text-[10px]"
           >
-            {[0, 1, 2, 3].map((dotIdx) => (
-              <span
-                key={dotIdx}
-                aria-hidden="true"
-                className={
-                  dotIdx < cycleFilledDots
-                    ? 'text-[var(--accent)]'
-                    : 'text-zinc-500'
-                }
-              >
-                {dotIdx < cycleFilledDots ? '●' : '○'}
-              </span>
-            ))}
-            <span className="tabular-nums ml-1 text-[10px] font-medium text-zinc-300">
-              {sessionsCompletedToday} phiên
+            {[0, 1, 2, 3].map((dotIdx) => {
+              const filled = dotIdx < cycleFilledDots;
+              return (
+                <span
+                  key={dotIdx}
+                  aria-hidden="true"
+                  className={`inline-block h-2 w-2 rounded-full ${
+                    filled
+                      ? 'bg-[#F5C24E] shadow-[0_0_6px_rgba(245,194,78,0.85)]'
+                      : 'border border-white/45 bg-white/10'
+                  }`}
+                />
+              );
+            })}
+            <span className="tabular-nums ml-0.5 text-[10px] font-semibold text-zinc-200">
+              {cycleFilledDots}/4 · {sessionsCompletedToday} phiên
             </span>
           </div>
         </div>
@@ -1341,15 +1356,22 @@ export const PersonalMetricsWidget = memo(function PersonalMetricsWidget({
               streakStats.todayFrozen || streakStats.remainingFreezesThisMonth <= 0
             }
             onClick={handleFreezeToday}
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-sky-400/35 bg-sky-500/12 px-2 text-[11px] font-medium text-sky-200 transition-colors hover:bg-sky-500/22 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-md border border-sky-400/35 bg-sky-500/12 px-2.5 text-[11px] font-medium text-sky-200 transition-colors hover:bg-sky-500/22 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45"
           >
-            <Snowflake className="h-3 w-3" strokeWidth={1.75} />
-            <span>
-              {streakStats.todayFrozen
-                ? `Đã đóng băng (${streakStats.remainingFreezesThisMonth}/2)`
-                : `❄️ Đóng băng hôm nay (${streakStats.remainingFreezesThisMonth}/2)`}
-            </span>
+            {streakStats.todayFrozen
+              ? `❄️ Đã đóng băng (${streakStats.remainingFreezesThisMonth}/2)`
+              : `❄️ Đóng băng hôm nay (${streakStats.remainingFreezesThisMonth}/2)`}
           </button>
+        </div>
+
+        <div
+          data-testid="metrics-heatmap-weekdays"
+          aria-hidden="true"
+          className="grid grid-cols-7 gap-1 text-center text-[10px] font-medium text-[var(--text-secondary)]"
+        >
+          {HEATMAP_WEEKDAY_HEADERS.map((weekday) => (
+            <span key={weekday}>{weekday}</span>
+          ))}
         </div>
 
         <div
@@ -1358,8 +1380,20 @@ export const PersonalMetricsWidget = memo(function PersonalMetricsWidget({
           aria-label="Heatmap tiến độ 28 ngày gần nhất"
           className="grid grid-cols-7 gap-1"
         >
+          {Array.from({ length: leadingHeatmapSpacers }).map((_, padIdx) => (
+            <span
+              key={`heatmap-pad-${padIdx}`}
+              aria-hidden="true"
+              className="h-5 w-full"
+            />
+          ))}
           {heatmapCells.map((cell) => {
             const isSelected = selectedHeatmapDate === cell.dateKey;
+            const weekdayLabel = getDateKeyWeekdayInfo(cell.dateKey).label;
+            const dateVi = formatDateKeyVi(cell.dateKey);
+            const fullDateLabel = weekdayLabel
+              ? `${weekdayLabel}, ${dateVi}`
+              : dateVi;
             const levelClass = cell.frozen
               ? 'border-sky-300/75 bg-sky-400/35'
               : cell.level === 3
@@ -1378,8 +1412,8 @@ export const PersonalMetricsWidget = memo(function PersonalMetricsWidget({
                 data-level={cell.level}
                 data-frozen={cell.frozen ? 'true' : 'false'}
                 aria-pressed={isSelected}
-                aria-label={`${formatDateKeyVi(cell.dateKey)}: ${cell.scorePct}% mục tiêu${cell.frozen ? ', đã đóng băng' : ''}`}
-                title={`${formatDateKeyVi(cell.dateKey)} · ${cell.scorePct}%${cell.frozen ? ' ❄️' : ''}`}
+                aria-label={`${fullDateLabel}: ${cell.scorePct}% mục tiêu${cell.frozen ? ', đã đóng băng' : ''}`}
+                title={`${fullDateLabel} · ${cell.scorePct}%${cell.frozen ? ' ❄️' : ''}`}
                 onClick={() =>
                   setSelectedHeatmapDate((prev) =>
                     prev === cell.dateKey ? null : cell.dateKey,
@@ -1400,6 +1434,7 @@ export const PersonalMetricsWidget = memo(function PersonalMetricsWidget({
           >
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-[var(--text-primary)]">
+                {getDateKeyWeekdayInfo(selectedHeatmapCell.dateKey).label},{' '}
                 {formatDateKeyVi(selectedHeatmapCell.dateKey)} ·{' '}
                 {selectedHeatmapCell.scorePct}% mục tiêu
               </span>
@@ -1535,15 +1570,23 @@ export const PersonalMetricsWidget = memo(function PersonalMetricsWidget({
                   placeholder="Tên việc (vd: Thay lọc nước)"
                   className="h-7 min-w-0 flex-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 text-xs text-[var(--text-primary)]"
                 />
-                <input
-                  type="number"
-                  min={1}
-                  max={3650}
-                  value={newLastInterval}
-                  onChange={(event) => setNewLastInterval(event.target.value)}
-                  aria-label="Chu kỳ lặp (ngày)"
-                  className="tabular-nums h-7 w-14 shrink-0 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 text-xs text-[var(--text-primary)]"
-                />
+                <div className="flex shrink-0 items-center gap-1">
+                  <input
+                    type="number"
+                    min={1}
+                    max={3650}
+                    value={newLastInterval}
+                    onChange={(event) => setNewLastInterval(event.target.value)}
+                    aria-label="Chu kỳ lặp (ngày)"
+                    className="tabular-nums h-7 w-14 shrink-0 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 text-xs text-[var(--text-primary)]"
+                  />
+                  <span
+                    data-testid="last-time-interval-unit"
+                    className="shrink-0 text-[11px] text-[var(--text-secondary)]"
+                  >
+                    ngày
+                  </span>
+                </div>
                 <button
                   type="submit"
                   disabled={!newLastTitle.trim()}
@@ -1556,6 +1599,30 @@ export const PersonalMetricsWidget = memo(function PersonalMetricsWidget({
           </div>
         ) : null}
       </section>
+
+      {/* Non-shifting Sticky Floating Undo Toast (4.5s, 0px flow height) */}
+      {undoBanner ? (
+        <div
+          aria-live="polite"
+          className="pointer-events-none sticky bottom-2 z-30 h-0 overflow-visible"
+        >
+          <div
+            data-testid="metrics-inline-undo"
+            className="pointer-events-auto flex -translate-y-full items-center justify-between gap-2 rounded-lg border border-[var(--accent-border)] bg-[#0f131d]/95 px-2.5 py-1.5 text-xs text-white shadow-lg backdrop-blur-md"
+          >
+            <span className="min-w-0 truncate">{undoBanner.message}</span>
+            <button
+              type="button"
+              data-testid="metrics-undo-btn"
+              onClick={handleUndoInline}
+              className="inline-flex h-6 shrink-0 items-center gap-1 rounded bg-white/15 px-2 text-[11px] font-semibold text-white transition-colors hover:bg-white/25 active:scale-[0.97]"
+            >
+              <Undo2 className="h-3 w-3" strokeWidth={2} />
+              <span>Hoàn tác</span>
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 });

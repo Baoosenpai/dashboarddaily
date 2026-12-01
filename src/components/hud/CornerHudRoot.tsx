@@ -61,6 +61,7 @@ import {
   StockWatchlistConfigSchema,
   WeatherConfigSchema,
   YoutubeMusicQueueConfigSchema,
+  type WidgetType,
   type YoutubeMusicQueueConfig,
 } from '@/lib/schemas/widgets';
 
@@ -68,30 +69,6 @@ const WallpaperCropperModal = dynamic(
   () =>
     import('@/components/hud/WallpaperCropperModal').then(
       (mod) => mod.WallpaperCropperModal,
-    ),
-  { ssr: false },
-);
-
-const AddWidgetDrawer = dynamic(
-  () =>
-    import('@/components/layout/AddWidgetDrawer').then(
-      (mod) => mod.AddWidgetDrawer,
-    ),
-  { ssr: false },
-);
-
-const TemplatePickerModal = dynamic(
-  () =>
-    import('@/components/layout/TemplatePickerModal').then(
-      (mod) => mod.TemplatePickerModal,
-    ),
-  { ssr: false },
-);
-
-const ExportImportModal = dynamic(
-  () =>
-    import('@/components/layout/ExportImportModal').then(
-      (mod) => mod.ExportImportModal,
     ),
   { ssr: false },
 );
@@ -144,15 +121,14 @@ function CornerHudWorkspace({
     dismissNotice,
     undoLastAction,
     addWidget,
-    removeWidget,
     hideWidget,
     updateWidgetConfig,
     resetWidgetConfig,
-    applyTemplate,
     completeOnboarding,
+    reopenOnboarding,
+    resetToDefault,
     importDocument,
     updateAppearance,
-    applyAppearancePreset,
     validateAndPrepareWallpaperCrop,
     applyCroppedWallpaper,
     clearCustomWallpaper,
@@ -178,9 +154,6 @@ function CornerHudWorkspace({
 
   const [panelOpen, setPanelOpen] = useState(defaultOpen);
   const [fallbackSessionLabel, setFallbackSessionLabel] = useState('');
-  const [addDrawerOpen, setAddDrawerOpen] = useState(false);
-  const [templateModalOpen, setTemplateModalOpen] = useState(false);
-  const [exportImportOpen, setExportImportOpen] = useState(false);
   const [cropperSourceUrl, setCropperSourceUrl] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number | null>(null);
   const [focusOverlayPhase, setFocusOverlayPhase] = useState<
@@ -730,29 +703,12 @@ function CornerHudWorkspace({
     [updateAppearance],
   );
 
-  const handleOpenAddWidget = useCallback(() => {
-    setAddDrawerOpen(true);
-  }, []);
-
-  const handleCloseAddWidget = useCallback(() => {
-    setAddDrawerOpen(false);
-  }, []);
-
-  const handleOpenTemplates = useCallback(() => {
-    setTemplateModalOpen(true);
-  }, []);
-
-  const handleCloseTemplates = useCallback(() => {
-    setTemplateModalOpen(false);
-  }, []);
-
-  const handleOpenExportImport = useCallback(() => {
-    setExportImportOpen(true);
-  }, []);
-
-  const handleCloseExportImport = useCallback(() => {
-    setExportImportOpen(false);
-  }, []);
+  const handleEnableCatalogWidget = useCallback(
+    (type: WidgetType) => {
+      addWidget(type);
+    },
+    [addWidget],
+  );
 
   const effectivePanelOpen = isEmbed ? true : panelOpen;
 
@@ -798,8 +754,7 @@ function CornerHudWorkspace({
           onConfigChange={updateWidgetConfig}
           onResetWidgetConfig={resetWidgetConfig}
           onHideWidget={hideWidget}
-          onRemoveWidget={removeWidget}
-          onApplyPreset={applyAppearancePreset}
+          isModalBlocking={Boolean(cropperSourceUrl)}
           onBgModeChange={handleBgModeChange}
           onUploadWallpaper={handleUploadWallpaper}
           onClearWallpaper={clearCustomWallpaper}
@@ -819,10 +774,11 @@ function CornerHudWorkspace({
           onDensityChange={handleDensityChange}
           onMoveWidget={moveWidgetOrder}
           onToggleVisibility={toggleWidgetVisibility}
+          onEnableCatalogWidget={handleEnableCatalogWidget}
           onCompleteOnboarding={completeOnboarding}
-          onOpenAddWidget={handleOpenAddWidget}
-          onOpenTemplates={handleOpenTemplates}
-          onOpenExportImport={handleOpenExportImport}
+          onImportDocument={importDocument}
+          onReopenOnboarding={reopenOnboarding}
+          onResetToDefault={resetToDefault}
         />
 
         {!isEmbed ? (
@@ -843,32 +799,6 @@ function CornerHudWorkspace({
             initialScrim={appearance.wallpaperScrim}
             onClose={handleCloseCropper}
             onApply={handleApplyCrop}
-          />
-        ) : null}
-
-        {addDrawerOpen ? (
-          <AddWidgetDrawer
-            open={true}
-            widgets={document?.widgets ?? {}}
-            onClose={handleCloseAddWidget}
-            onAddWidget={addWidget}
-          />
-        ) : null}
-
-        {templateModalOpen ? (
-          <TemplatePickerModal
-            open={true}
-            onClose={handleCloseTemplates}
-            onApplyTemplate={applyTemplate}
-          />
-        ) : null}
-
-        {exportImportOpen ? (
-          <ExportImportModal
-            open={true}
-            document={document}
-            onClose={handleCloseExportImport}
-            onImportDocument={importDocument}
           />
         ) : null}
       </MusicPlayerProvider>

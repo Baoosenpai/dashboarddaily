@@ -8,7 +8,6 @@ import {
   ChevronsUpDown,
   Info,
   Minus,
-  Plus,
   SlidersHorizontal,
   Undo2,
   X,
@@ -47,9 +46,11 @@ import type {
 } from '@/lib/schemas/dashboard';
 import type { WidgetType } from '@/lib/schemas/widgets';
 
-const CustomizerTray = dynamic(
+import type { SettingsTabId } from '@/components/hud/SettingsView';
+
+const SettingsView = dynamic(
   () =>
-    import('@/components/hud/CustomizerTray').then((mod) => mod.CustomizerTray),
+    import('@/components/hud/SettingsView').then((mod) => mod.SettingsView),
   { ssr: false },
 );
 
@@ -252,11 +253,7 @@ export interface CornerHudPanelProps {
   onConfigChange: (instanceId: string, nextConfig: unknown) => void;
   onResetWidgetConfig: (instanceId: string) => void;
   onHideWidget: (instanceId: string) => void;
-  onRemoveWidget: (instanceId: string) => void;
-  onApplyPreset: (
-    patch: Partial<DashboardAppearance>,
-    presetLabel: string,
-  ) => void;
+  isModalBlocking?: boolean;
   onBgModeChange: (mode: AppearanceBgMode) => void;
   onUploadWallpaper: (file: File) => void;
   onClearWallpaper: () => void;
@@ -276,10 +273,11 @@ export interface CornerHudPanelProps {
   onDensityChange: (density: HudDensity) => void;
   onMoveWidget: (instanceId: string, direction: 'up' | 'down') => void;
   onToggleVisibility: (instanceId: string) => void;
+  onEnableCatalogWidget: (type: WidgetType) => void;
   onCompleteOnboarding: (selectedTypes: WidgetType[]) => void;
-  onOpenAddWidget: () => void;
-  onOpenTemplates: () => void;
-  onOpenExportImport: () => void;
+  onImportDocument: (doc: DashboardDocument) => void;
+  onReopenOnboarding: () => void;
+  onResetToDefault: () => Promise<void> | void;
 }
 
 export const CornerHudPanel = memo(function CornerHudPanel({
@@ -306,8 +304,7 @@ export const CornerHudPanel = memo(function CornerHudPanel({
   onConfigChange,
   onResetWidgetConfig,
   onHideWidget,
-  onRemoveWidget,
-  onApplyPreset,
+  isModalBlocking = false,
   onBgModeChange,
   onUploadWallpaper,
   onClearWallpaper,
@@ -327,13 +324,16 @@ export const CornerHudPanel = memo(function CornerHudPanel({
   onDensityChange,
   onMoveWidget,
   onToggleVisibility,
+  onEnableCatalogWidget,
   onCompleteOnboarding,
-  onOpenAddWidget,
-  onOpenTemplates,
-  onOpenExportImport,
+  onImportDocument,
+  onReopenOnboarding,
+  onResetToDefault,
 }: CornerHudPanelProps) {
   const isDocVisible = useDocumentVisible();
   const [customizerOpen, setCustomizerOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] =
+    useState<SettingsTabId>('appearance');
   const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
   const [headerNowMs, setHeaderNowMs] = useState<number | null>(null);
   const [focusMiniPlayerHidden, setFocusMiniPlayerHidden] = useState(false);
@@ -388,11 +388,17 @@ export const CornerHudPanel = memo(function CornerHudPanel({
   }, []);
 
   const handleToggleCustomizer = useCallback(() => {
+    setSettingsInitialTab('appearance');
     setCustomizerOpen((prev) => !prev);
   }, []);
 
-  const handleOpenCustomizer = useCallback(() => {
+  const handleOpenSettingsWidgets = useCallback(() => {
+    setSettingsInitialTab('widgets');
     setCustomizerOpen(true);
+  }, []);
+
+  const handleCloseSettings = useCallback(() => {
+    setCustomizerOpen(false);
   }, []);
 
   const handleFocusClockStyle = useCallback(
@@ -410,6 +416,13 @@ export const CornerHudPanel = memo(function CornerHudPanel({
   const isOnboarding = Boolean(
     document && document.hasCompletedOnboarding === false,
   );
+  const isSettingsActive =
+    !isOnboarding &&
+    customizerOpen &&
+    focusOverlayPhase === 'closed' &&
+    Boolean(document);
+  const isHudContentObscured =
+    focusOverlayPhase !== 'closed' || isSettingsActive;
   const headerParts = formatVnHeaderParts(headerNowMs);
   const trimmedGreeting = appearance.headerGreeting.trim();
   const hasVisibleGreeting =
@@ -488,10 +501,12 @@ export const CornerHudPanel = memo(function CornerHudPanel({
           {/* Header */}
           <header
             data-testid="hud-panel-header"
+            aria-hidden={isSettingsActive || undefined}
+            inert={isSettingsActive ? true : undefined}
             className={`shrink-0 border-b border-white/12 px-3.5 py-2.5 transition-opacity duration-300 ${
               isCatFrameEmbed ? 'border-t' : ''
             } ${
-              focusOverlayPhase !== 'closed'
+              isHudContentObscured
                 ? 'opacity-0 pointer-events-none select-none'
                 : ''
             }`}
@@ -626,47 +641,17 @@ export const CornerHudPanel = memo(function CornerHudPanel({
             </div>
           ) : null}
 
-          {/* Scrollable Body: Onboarding OR Customizer + Accordion Stack */}
+          {/* Scrollable Body: Onboarding OR Accordion Stack (smoothly hidden when SettingsView or FocusOverlay is active) */}
           <div
             data-testid="hud-panel-body"
+            aria-hidden={isSettingsActive || undefined}
+            inert={isSettingsActive ? true : undefined}
             className={`thin-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain transition-opacity duration-300 ${
-              focusOverlayPhase !== 'closed'
+              isHudContentObscured
                 ? 'opacity-0 pointer-events-none select-none'
                 : ''
             }`}
           >
-            {!isOnboarding && customizerOpen && document ? (
-              <CustomizerTray
-                appearance={appearance}
-                widgets={document.widgets}
-                hasCustomWallpaper={hasCustomWallpaper}
-                onApplyPreset={onApplyPreset}
-                onBgModeChange={onBgModeChange}
-                onUploadWallpaper={onUploadWallpaper}
-                onClearWallpaper={onClearWallpaper}
-                onWallpaperScrimChange={onWallpaperScrimChange}
-                onGlassAlphaChange={onGlassAlphaChange}
-                onGlassBlurChange={onGlassBlurChange}
-                onAccentChange={onAccentChange}
-                onFrameChange={onFrameChange}
-                onUploadCustomFrame={onUploadCustomFrame}
-                onCustomFramePlacementChange={onCustomFramePlacementChange}
-                onClearCustomFrame={onClearCustomFrame}
-                onAmbientEffectChange={onAmbientEffectChange}
-                onBatterySaverChange={onBatterySaverChange}
-                onHeaderGreetingChange={onHeaderGreetingChange}
-                onShowHeaderGreetingChange={onShowHeaderGreetingChange}
-                onFontPresetChange={onFontPresetChange}
-                onDensityChange={onDensityChange}
-                onMoveWidget={onMoveWidget}
-                onToggleVisibility={onToggleVisibility}
-                onDeleteWidget={onRemoveWidget}
-                onOpenAddWidget={onOpenAddWidget}
-                onOpenTemplates={onOpenTemplates}
-                onOpenExportImport={onOpenExportImport}
-              />
-            ) : null}
-
             {isLoading || !document ? (
               <div
                 aria-busy="true"
@@ -689,26 +674,16 @@ export const CornerHudPanel = memo(function CornerHudPanel({
               <div className="flex flex-col items-center justify-center gap-2.5 px-6 py-10 text-center">
                 <p className="text-xs text-[var(--text-secondary)]">
                   {totalWidgetCount > 0
-                    ? 'Tất cả widget hiện đang được ẩn trong mục Tùy biến.'
+                    ? 'Tất cả widget hiện đang được ẩn trong Cài đặt.'
                     : 'Chưa có widget nào trên Corner HUD.'}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2">
-                  {totalWidgetCount > 0 ? (
-                    <button
-                      type="button"
-                      onClick={handleOpenCustomizer}
-                      className="inline-flex h-7 items-center rounded-md border border-white/15 bg-white/[0.06] px-2.5 text-xs font-medium text-[#fafafa]"
-                    >
-                      Mở Tùy biến
-                    </button>
-                  ) : null}
                   <button
                     type="button"
-                    onClick={onOpenAddWidget}
-                    className="inline-flex h-7 items-center gap-1 rounded-md bg-[var(--accent)] px-2.5 text-xs font-semibold text-[var(--accent-fg)] active:scale-[0.97]"
+                    onClick={handleOpenSettingsWidgets}
+                    className="inline-flex h-7 items-center rounded-md bg-[var(--accent)] px-2.5 text-xs font-semibold text-[var(--accent-fg)] active:scale-[0.97]"
                   >
-                    <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-                    <span>Thêm widget</span>
+                    Bật widget trong Cài đặt
                   </button>
                 </div>
               </div>
@@ -751,11 +726,13 @@ export const CornerHudPanel = memo(function CornerHudPanel({
             )}
           </div>
 
-          {/* Pinned Pomodoro Focus Bar (faded out visually when FocusOverlay covers HUD) */}
+          {/* Pinned Pomodoro Focus Bar (faded out visually when SettingsView or FocusOverlay covers HUD) */}
           <div
             data-testid="hud-pomodoro-wrapper"
+            aria-hidden={isSettingsActive || undefined}
+            inert={isSettingsActive ? true : undefined}
             className={`shrink-0 transition-opacity duration-300 ${
-              focusOverlayPhase !== 'closed'
+              isHudContentObscured
                 ? 'opacity-0 pointer-events-none select-none'
                 : ''
             }`}
@@ -774,6 +751,45 @@ export const CornerHudPanel = memo(function CornerHudPanel({
               onReset={pomodoro.onReset}
             />
           </div>
+
+          {/* Standalone Settings Screen inside HUD frame */}
+          {isSettingsActive && document ? (
+            <SettingsView
+              document={document}
+              appearance={appearance}
+              wallpaperUrl={wallpaperUrl}
+              hasCustomWallpaper={hasCustomWallpaper}
+              isCatFrameEmbed={isCatFrameEmbed}
+              initialTab={settingsInitialTab}
+              isModalBlocking={isModalBlocking}
+              onClose={handleCloseSettings}
+              onNotify={onNotify}
+              onBgModeChange={onBgModeChange}
+              onUploadWallpaper={onUploadWallpaper}
+              onClearWallpaper={onClearWallpaper}
+              onWallpaperScrimChange={onWallpaperScrimChange}
+              onGlassAlphaChange={onGlassAlphaChange}
+              onGlassBlurChange={onGlassBlurChange}
+              onAccentChange={onAccentChange}
+              onFrameChange={onFrameChange}
+              onUploadCustomFrame={onUploadCustomFrame}
+              onCustomFramePlacementChange={onCustomFramePlacementChange}
+              onClearCustomFrame={onClearCustomFrame}
+              onFocusClockStyleChange={handleFocusClockStyle}
+              onAmbientEffectChange={onAmbientEffectChange}
+              onBatterySaverChange={onBatterySaverChange}
+              onHeaderGreetingChange={onHeaderGreetingChange}
+              onShowHeaderGreetingChange={onShowHeaderGreetingChange}
+              onFontPresetChange={onFontPresetChange}
+              onDensityChange={onDensityChange}
+              onMoveWidget={onMoveWidget}
+              onToggleVisibility={onToggleVisibility}
+              onEnableCatalogWidget={onEnableCatalogWidget}
+              onImportDocument={onImportDocument}
+              onReopenOnboarding={onReopenOnboarding}
+              onResetToDefault={onResetToDefault}
+            />
+          ) : null}
 
           {/* Ocean Wave Focus Mode Overlay inside HUD glass container */}
           <FocusOverlay

@@ -14,6 +14,7 @@ import {
 } from '@/lib/hud/image-processor';
 import { getWidgetDefinition } from '@/lib/registry/widget-registry';
 import {
+  DEFAULT_DASHBOARD_APPEARANCE,
   MAX_WALLPAPER_STORAGE_CHARS,
   type Breakpoint,
   type DashboardAppearance,
@@ -762,6 +763,56 @@ export function useDashboard(options?: UseDashboardOptions) {
     [commitDocument],
   );
 
+  const reopenOnboarding = useCallback(() => {
+    const current = docRef.current;
+    if (!current) return;
+    commitDocument(
+      {
+        ...current,
+        hasCompletedOnboarding: false,
+        updatedAt: new Date().toISOString(),
+      },
+      true,
+    );
+  }, [commitDocument]);
+
+  const resetToDefault = useCallback(async () => {
+    const current = docRef.current;
+    if (current) {
+      undoSnapshotRef.current = current;
+    }
+    if (saveTimerRef.current !== null) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    pendingDocRef.current = null;
+
+    const freshDoc = await repository.resetToTemplate('it-life');
+    const resetDoc: DashboardDocument = {
+      ...freshDoc,
+      hasCompletedOnboarding: true,
+      updatedAt: new Date().toISOString(),
+      appearance: {
+        ...DEFAULT_DASHBOARD_APPEARANCE,
+        widgetOrder: Object.keys(freshDoc.widgets),
+        hiddenWidgetIds: [],
+      },
+    };
+
+    await repository.saveDocument(resetDoc);
+    setSessionWallpaperDataUrl(null);
+    docRef.current = resetDoc;
+    setDocument(resetDoc);
+    pushNotice(
+      {
+        message: 'Đã đặt lại cấu hình mặc định.',
+        tone: 'info',
+        canUndo: Boolean(current),
+      },
+      UNDO_NOTICE_TIMEOUT_MS,
+    );
+  }, [pushNotice, repository]);
+
   const importDocument = useCallback(
     (nextDoc: DashboardDocument) => {
       const current = docRef.current;
@@ -914,6 +965,8 @@ export function useDashboard(options?: UseDashboardOptions) {
     logPomodoroFocusSession,
     applyTemplate,
     completeOnboarding,
+    reopenOnboarding,
+    resetToDefault,
     importDocument,
     updateAppearance,
     applyAppearancePreset,

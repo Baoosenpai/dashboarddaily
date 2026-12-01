@@ -152,15 +152,18 @@ describe('CornerHudRoot embed mode (Chrome Side Panel)', () => {
     expect(surface).not.toHaveClass('pt-[64px]');
 
     fireEvent.click(screen.getByRole('button', { name: /Tùy biến/i }));
+    const settingsView = await screen.findByTestId('settings-view');
+    fireEvent.click(within(settingsView).getByRole('tab', { name: 'Khung & FX' }));
 
     for (const { label, frameId } of [
       { label: 'Mèo Anh', frameId: 'cat-bsh' },
       { label: 'Mèo Ta', frameId: 'cat-tabby' },
       { label: '2 Bé Mèo', frameId: 'cat-duo' },
     ] as const) {
-      fireEvent.click(await screen.findByRole('button', { name: label }));
+      fireEvent.click(within(settingsView).getByRole('button', { name: label }));
       expect(panel).toHaveAttribute('data-cat-embed', 'true');
       expect(surface).toHaveClass('pt-[64px]');
+      expect(settingsView).toHaveClass('pt-[64px]');
 
       // Giả lập lỗi tải ảnh PNG mèo -> chuyển ngay sang SVG fallback mượt, không hiện ảnh vỡ
       const catImg = screen.getByTestId(`cat-frame-image-${frameId}`);
@@ -172,12 +175,12 @@ describe('CornerHudRoot embed mode (Chrome Side Panel)', () => {
     }
 
     // Chuyển sang khung vector -> trở lại padding chuẩn (không dư khoảng trống trên)
-    fireEvent.click(screen.getByRole('button', { name: 'Cyber HUD' }));
+    fireEvent.click(within(settingsView).getByRole('button', { name: 'Cyber HUD' }));
     expect(panel).toHaveAttribute('data-cat-embed', 'false');
     expect(surface).not.toHaveClass('pt-[64px]');
   });
 
-  it('thêm được widget RAM & Linh kiện (pc-price-tracker) từ AddWidgetDrawer và hiển thị đầy đủ Quick Presets', async () => {
+  it('bật trực tiếp được widget RAM & Linh kiện (pc-price-tracker) trên tab Widget của SettingsView và hiển thị đầy đủ Quick Presets', async () => {
     const doc = {
       ...createDashboardFromTemplate('student-study'),
       hasCompletedOnboarding: true,
@@ -190,26 +193,26 @@ describe('CornerHudRoot embed mode (Chrome Side Panel)', () => {
       expect(screen.getByTestId('active-widget-count')).toHaveTextContent('4 bật');
     });
 
-    // Mở Tùy biến -> tab Widget -> bấm "Thêm widget" mở AddWidgetDrawer
+    // Mở Tùy biến -> tab Widget -> gạt trực tiếp công tắc RAM & Linh kiện (không qua modal lồng modal)
     fireEvent.click(screen.getByRole('button', { name: /Tùy biến/i }));
-    fireEvent.click(await screen.findByRole('tab', { name: 'Widget' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Thêm widget' }));
+    const settingsView = await screen.findByTestId('settings-view');
+    fireEvent.click(within(settingsView).getByRole('tab', { name: 'Widget' }));
 
-    const drawer = await screen.findByRole('dialog', { name: 'Thêm widget vào HUD' });
-    expect(within(drawer).getByText('RAM & Linh kiện')).toBeInTheDocument();
+    const catalogList = within(settingsView).getByTestId('settings-widget-catalog');
+    expect(catalogList.children).toHaveLength(9);
 
-    // Lọc đúng RAM & Linh kiện và bấm Thêm
-    fireEvent.change(
-      within(drawer).getByPlaceholderText('Tìm theo tên hoặc chức năng...'),
-      { target: { value: 'RAM & Linh kiện' } },
-    );
-    fireEvent.click(within(drawer).getByRole('button', { name: 'Thêm' }));
+    const pcSwitch = within(settingsView).getByRole('switch', { name: 'RAM & Linh kiện' });
+    expect(pcSwitch).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(pcSwitch);
 
     await waitFor(() => {
       expect(screen.getByTestId('active-widget-count')).toHaveTextContent('5 bật');
     });
 
-    // Bung thẻ RAM & Linh kiện vừa thêm -> xác nhận có đủ Quick Presets
+    // Quay lại HUD và bung thẻ RAM & Linh kiện vừa bật -> xác nhận có đủ Quick Presets
+    fireEvent.click(within(settingsView).getByRole('button', { name: /Quay lại/i }));
+    expect(screen.queryByTestId('settings-view')).not.toBeInTheDocument();
+
     const widgetList = screen.getByLabelText('Danh sách widget');
     fireEvent.click(
       within(widgetList).getByRole('button', { name: /RAM & Linh kiện/i }),

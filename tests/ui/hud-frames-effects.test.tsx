@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CornerHudRoot } from '@/components/hud/CornerHudRoot';
@@ -123,9 +124,13 @@ describe('HUD Frames, Ambient Effects, Personalization & UX Safety', () => {
     expect(panel).toHaveClass('overflow-visible');
 
     fireEvent.click(screen.getByRole('button', { name: /Tùy biến/i }));
+    const settingsView = await screen.findByTestId('settings-view');
+    fireEvent.click(within(settingsView).getByRole('tab', { name: 'Khung & FX' }));
 
-    // 1. Chọn khung 2 Bé Mèo (cat-duo) -> hiển thị /frames/cat-duo-top.png và fallback SVG khi onError
-    fireEvent.click(await screen.findByRole('button', { name: '2 Bé Mèo' }));
+    // 1. Chọn khung 2 Bé Mèo (cat-duo) -> hiện thumbnail trong SettingsView + /frames/cat-duo-top.png trên HUD và fallback SVG khi onError
+    const duoBtn = within(settingsView).getByRole('button', { name: '2 Bé Mèo' });
+    expect(duoBtn.querySelector('img')).toHaveAttribute('src', '/frames/cat-duo-top.png');
+    fireEvent.click(duoBtn);
     const overlay = screen.getByTestId('hud-frame-overlay');
     expect(overlay).toHaveAttribute('data-frame-id', 'cat-duo');
     const duoImg = screen.getByTestId('cat-frame-image-cat-duo');
@@ -134,35 +139,35 @@ describe('HUD Frames, Ambient Effects, Personalization & UX Safety', () => {
     expect(screen.getByTestId('cat-frame-fallback')).toBeInTheDocument();
 
     // 2. Kiểm tra cat-bsh, cat-tabby và 3 khung SVG
-    fireEvent.click(screen.getByRole('button', { name: 'Mèo Anh' }));
+    fireEvent.click(within(settingsView).getByRole('button', { name: 'Mèo Anh' }));
     expect(screen.getByTestId('cat-frame-image-cat-bsh')).toHaveAttribute(
       'src',
       '/frames/cat-bsh-top.png',
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Mèo Ta' }));
+    fireEvent.click(within(settingsView).getByRole('button', { name: 'Mèo Ta' }));
     expect(screen.getByTestId('cat-frame-image-cat-tabby')).toHaveAttribute(
       'src',
       '/frames/cat-tabby-top.png',
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Hoa hồng bạc' }));
+    fireEvent.click(within(settingsView).getByRole('button', { name: 'Hoa hồng bạc' }));
     expect(screen.getByTestId('vector-frame-silver-rose-top')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Cyber HUD' }));
+    fireEvent.click(within(settingsView).getByRole('button', { name: 'Cyber HUD' }));
     expect(screen.getByTestId('vector-frame-cyber-hud-top')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Anh đào' }));
+    fireEvent.click(within(settingsView).getByRole('button', { name: 'Anh đào' }));
     expect(screen.getByTestId('vector-frame-sakura-dusk-top')).toBeInTheDocument();
 
-    // 3. Bật hiệu ứng Sao sáng -> kiểm tra 12 DOM nodes & cơ chế tạm dừng theo pin/tab/thu gọn
-    fireEvent.click(screen.getByRole('button', { name: 'Sao sáng' }));
+    // 3. Bật hiệu ứng Đom đóm -> kiểm tra 12 DOM nodes & cơ chế tạm dừng theo pin/tab/thu gọn
+    fireEvent.click(within(settingsView).getByRole('button', { name: 'Đom đóm' }));
     const ambient = screen.getByTestId('ambient-effect-layer');
-    expect(ambient).toHaveAttribute('data-effect', 'starlight');
+    expect(ambient).toHaveAttribute('data-effect', 'fireflies');
     expect(ambient).toHaveAttribute('data-paused', 'false');
     expect(ambient.children.length).toBeLessThanOrEqual(14);
     expect(ambient.children.length).toBe(12);
 
     // Tạm dừng khi bật Tiết kiệm pin
-    fireEvent.click(screen.getByLabelText('Chế độ Tiết kiệm pin'));
+    fireEvent.click(within(settingsView).getByLabelText('Chế độ Tiết kiệm pin'));
     expect(ambient).toHaveAttribute('data-paused', 'true');
-    fireEvent.click(screen.getByLabelText('Chế độ Tiết kiệm pin'));
+    fireEvent.click(within(settingsView).getByLabelText('Chế độ Tiết kiệm pin'));
     expect(ambient).toHaveAttribute('data-paused', 'false');
 
     // Tạm dừng khi ẩn tab
@@ -184,24 +189,24 @@ describe('HUD Frames, Ambient Effects, Personalization & UX Safety', () => {
     });
     expect(ambient).toHaveAttribute('data-paused', 'false');
 
-    // Tạm dừng khi thu gọn về Mini Pill
-    fireEvent.click(screen.getByRole('button', { name: /Thu gọn về Mini Pill/i }));
+    // Tạm dừng khi thu gọn về Mini Pill (qua Alt + D khi đang ở Cài đặt)
+    fireEvent.keyDown(window, { altKey: true, key: 'd', code: 'KeyD' });
     expect(ambient).toHaveAttribute('data-paused', 'true');
     fireEvent.click(screen.getByTestId('mini-pill'));
 
     // Đổi sang Cánh hoa & tắt hẳn
-    fireEvent.click(screen.getByRole('button', { name: 'Cánh hoa' }));
+    fireEvent.click(within(settingsView).getByRole('button', { name: 'Cánh hoa' }));
     expect(screen.getByTestId('ambient-effect-layer')).toHaveAttribute(
       'data-effect',
       'petals',
     );
     expect(screen.getByTestId('ambient-effect-layer').children.length).toBe(7);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tắt' }));
+    fireEvent.click(within(settingsView).getByRole('button', { name: 'Tắt' }));
     expect(screen.queryByTestId('ambient-effect-layer')).not.toBeInTheDocument();
   });
 
-  it('áp dụng 4 Vibe Presets, lời chào Header, Font/Mật độ và Color Picker tự do', async () => {
+  it('cá nhân hóa lời chào Header, 3 kiểu chữ, 3 mật độ (Gọn/Cân bằng/Thoáng), Hệ Focus mặc định và Color Picker', async () => {
     seedOnboardedStudy();
     render(<CornerHudRoot />);
 
@@ -210,47 +215,44 @@ describe('HUD Frames, Ambient Effects, Personalization & UX Safety', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Tùy biến/i }));
-
-    // Vibe Mèo Cozy: khung cat-duo + petals + font rounded
-    fireEvent.click(await screen.findByRole('button', { name: 'Mèo Cozy' }));
+    const settingsView = await screen.findByTestId('settings-view');
     const panel = screen.getByTestId('corner-hud-panel');
-    expect(panel).toHaveAttribute('data-font', 'rounded');
-    expect(screen.getByTestId('hud-frame-overlay')).toHaveAttribute(
-      'data-frame-id',
-      'cat-duo',
-    );
-    expect(screen.getByTestId('ambient-effect-layer')).toHaveAttribute(
-      'data-effect',
-      'petals',
-    );
 
-    // Vibe Dev Mono: khung cyber-hud + font mono + midnight
-    fireEvent.click(screen.getByRole('button', { name: 'Dev Mono' }));
+    // Chọn kiểu chữ Mono & Bo tròn
+    fireEvent.click(within(settingsView).getByRole('button', { name: 'Mono' }));
     expect(panel).toHaveAttribute('data-font', 'mono');
-    expect(screen.getByTestId('hud-frame-overlay')).toHaveAttribute(
-      'data-frame-id',
-      'cyber-hud',
-    );
+    fireEvent.click(within(settingsView).getByRole('button', { name: 'Bo tròn' }));
+    expect(panel).toHaveAttribute('data-font', 'rounded');
 
     // Lời chào Header + công tắc ẩn/hiện
-    fireEvent.change(screen.getByLabelText('Lời chào Header'), {
+    fireEvent.change(within(settingsView).getByLabelText('Lời chào Header'), {
       target: { value: 'Chào buổi tối, Bảo' },
     });
     expect(screen.getByTestId('hud-header-greeting')).toHaveTextContent(
       'Chào buổi tối, Bảo',
     );
-    fireEvent.click(screen.getByLabelText('Hiện lời chào'));
+    fireEvent.click(within(settingsView).getByLabelText('Hiện lời chào'));
     expect(screen.queryByTestId('hud-header-greeting')).not.toBeInTheDocument();
 
-    // Color picker tự do & mật độ Gọn
-    fireEvent.change(screen.getByLabelText('Chọn màu nhấn tùy ý'), {
+    // Color picker tự do & đủ 3 mật độ Gọn / Cân bằng / Thoáng
+    fireEvent.change(within(settingsView).getByLabelText('Chọn màu nhấn tùy ý'), {
       target: { value: '#ff5500' },
     });
     const rootMain = screen.getByRole('main', { name: 'VN Corner HUD' });
     expect(rootMain.style.getPropertyValue('--accent')).toBe('#ff5500');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Gọn' }));
+    fireEvent.click(within(settingsView).getByRole('button', { name: 'Gọn' }));
     expect(panel).toHaveAttribute('data-density', 'compact');
+    fireEvent.click(within(settingsView).getByRole('button', { name: 'Cân bằng' }));
+    expect(panel).toHaveAttribute('data-density', 'balanced');
+    fireEvent.click(within(settingsView).getByRole('button', { name: 'Thoáng' }));
+    expect(panel).toHaveAttribute('data-density', 'comfortable');
+
+    // Tab Khung & FX: chọn hệ Focus Mode mặc định (Water / Dark / Fire)
+    fireEvent.click(within(settingsView).getByRole('tab', { name: 'Khung & FX' }));
+    fireEvent.click(within(settingsView).getByRole('button', { name: 'Fire' }));
+    const stored = JSON.parse(window.localStorage.getItem(DASHBOARD_STORAGE_KEY)!);
+    expect(stored.appearance.focusClockStyle).toBe('fire');
   });
 
   it('bỏ nút ✕ trên header widget, đổi sang ← Xong khi mở cài đặt và Ẩn widget kèm Hoàn tác 5 giây', async () => {

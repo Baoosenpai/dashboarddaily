@@ -213,12 +213,12 @@ function DarkFlipClock({
       data-lamp-on={lampOn ? 'true' : 'false'}
       className="relative flex flex-col items-center"
     >
-      <div className="-mt-8 flex justify-center">
+      <div className="relative z-10 flex justify-center overflow-hidden">
         <PullCordLamp
           isOn={lampOn}
           onToggle={onToggleLamp}
           paused={paused}
-          className="z-20 shrink-0"
+          className="-mt-6 z-20 shrink-0"
         />
       </div>
 
@@ -638,6 +638,7 @@ function ActiveFocusOverlay({
       : safeSessionsToday % 4 === 0
         ? 4
         : safeSessionsToday % 4;
+  const hasVisibleMiniPlayer = Boolean(music && !isMiniPlayerHidden);
 
   return (
     <section
@@ -651,13 +652,17 @@ function ActiveFocusOverlay({
         !isDocVisible ? ' hud-paused-animations' : ''
       }`}
     >
-      {/* Element-specific GPU-light Scrim (no full-screen backdrop-blur) */}
+      {/* Element-specific GPU-light Scrim (immediate opacity-100 on frame 0, no full-screen backdrop-blur) */}
       {clockStyle === 'water' ? (
         <div
           data-testid="focus-overlay-scrim"
           aria-hidden="true"
-          style={{ backgroundColor: 'rgba(7, 32, 68, 0.28)' }}
-          className="pointer-events-none absolute inset-0 border border-white/15 bg-[#060a12]/25"
+          style={{
+            backgroundColor: 'rgba(7, 32, 68, 0.28)',
+            backgroundImage:
+              'linear-gradient(180deg, rgba(6, 20, 44, 0.62) 0%, rgba(7, 32, 68, 0.56) 100%)',
+          }}
+          className="pointer-events-none absolute inset-0 border border-white/15 bg-[#060a12]/25 opacity-100"
         />
       ) : clockStyle === 'dark' ? (
         <div
@@ -669,7 +674,7 @@ function ActiveFocusOverlay({
               ? 'radial-gradient(circle at 50% 18%, rgba(54,38,16,0.58) 0%, rgba(9,10,16,0.82) 72%)'
               : 'radial-gradient(circle at 50% 18%, rgba(16,18,28,0.82) 0%, rgba(5,6,11,0.92) 100%)',
           }}
-          className="pointer-events-none absolute inset-0 border border-white/10 transition-[background] duration-300"
+          className="pointer-events-none absolute inset-0 border border-white/10 opacity-100 transition-[background] duration-300"
         />
       ) : (
         <div
@@ -679,7 +684,7 @@ function ActiveFocusOverlay({
             background:
               'radial-gradient(ellipse at 50% 92%, rgba(234,88,12,0.42) 0%, rgba(124,24,12,0.38) 38%, rgba(14,7,10,0.78) 100%)',
           }}
-          className="pointer-events-none absolute inset-0 border border-orange-300/15"
+          className="pointer-events-none absolute inset-0 border border-orange-300/15 opacity-100"
         />
       )}
 
@@ -730,41 +735,6 @@ function ActiveFocusOverlay({
                 />
               </div>
             )}
-
-            {/* Going Merry Pirate Ship sailing gently along top wave waterline */}
-            <div className="hud-going-merry-ship pointer-events-none select-none absolute right-3 bottom-[73%] z-10 w-[62px]">
-              {shipBroken ? (
-                <svg
-                  data-testid="focus-going-merry-fallback"
-                  viewBox="0 0 64 56"
-                  className="h-auto w-full drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
-                >
-                  <path
-                    d="M12,38 L52,38 L46,48 L18,48 Z"
-                    fill="#92400e"
-                    stroke="#fde68a"
-                    strokeWidth="1.5"
-                  />
-                  <path
-                    d="M31,10 L31,38"
-                    stroke="#fef3c7"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                  />
-                  <path d="M32,12 L48,30 L32,33 Z" fill="#fffbeb" opacity="0.92" />
-                  <path d="M30,15 L17,31 L30,33 Z" fill="#fde68a" opacity="0.85" />
-                </svg>
-              ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  data-testid="focus-going-merry"
-                  src="/focus/going-merry.png"
-                  alt=""
-                  onError={() => setShipBroken(true)}
-                  className="pointer-events-none select-none h-auto w-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
-                />
-              )}
-            </div>
 
             {/* Wave Layer 1 (near swell with bright white fading seafoam crest; unmounted after ~2.9s) */}
             {!waveSettled ? (
@@ -867,34 +837,52 @@ function ActiveFocusOverlay({
           aria-hidden="true"
           className="pointer-events-none select-none absolute inset-0 overflow-hidden"
         >
-          {/* SVG Bottom Flickering Flames */}
+          {/* Elevated Flame Glow + SVG Flickering Flames positioned clearly above Mini Player */}
+          <div
+            className={`pointer-events-none absolute inset-x-0 h-44 transition-[bottom] duration-200 ${
+              hasVisibleMiniPlayer ? 'bottom-[104px]' : 'bottom-4'
+            }`}
+            style={{
+              background:
+                'radial-gradient(ellipse at 50% 100%, rgba(249,115,22,0.34) 0%, rgba(234,88,12,0.14) 55%, transparent 100%)',
+            }}
+          />
           <svg
             data-testid="focus-fire-flames"
             viewBox="0 0 440 120"
             preserveAspectRatio="none"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-28 w-full"
+            className={`pointer-events-none absolute inset-x-0 h-36 w-full transition-[bottom] duration-200 ${
+              hasVisibleMiniPlayer ? 'bottom-[102px]' : 'bottom-2'
+            }`}
           >
             <path
               className="hud-fire-flame-a"
-              d="M0 120 L0 86 Q28 42 56 80 Q82 26 112 72 Q144 38 176 78 Q208 20 242 72 Q272 34 304 78 Q336 28 370 74 Q404 42 440 84 L440 120 Z"
-              fill="rgba(234, 88, 12, 0.34)"
+              d="M0 120 L0 86 Q28 42 56 80 Q82 22 112 72 Q144 36 176 78 Q208 16 242 70 Q272 30 304 78 Q336 24 370 74 Q404 40 440 84 L440 120 Z"
+              fill="rgba(234, 88, 12, 0.44)"
             />
             <path
               className="hud-fire-flame-b"
-              d="M0 120 L0 94 Q36 58 70 88 Q106 46 142 86 Q178 48 214 88 Q250 38 286 86 Q324 52 362 88 Q402 58 440 94 L440 120 Z"
-              fill="rgba(251, 146, 60, 0.28)"
+              d="M0 120 L0 94 Q36 58 70 88 Q106 42 142 86 Q178 46 214 88 Q250 34 286 86 Q324 50 362 88 Q402 58 440 94 L440 120 Z"
+              fill="rgba(251, 146, 60, 0.36)"
+            />
+            <path
+              className="hud-fire-flame-a"
+              d="M0 120 L0 104 Q44 74 88 100 Q132 66 176 98 Q220 62 264 98 Q308 68 352 100 Q396 76 440 104 L440 120 Z"
+              fill="rgba(253, 224, 71, 0.22)"
             />
           </svg>
 
           {/* 6 Rising Embers (CSS transform + opacity only) */}
           <div
             data-testid="focus-fire-embers"
-            className="pointer-events-none absolute inset-0 overflow-hidden"
+            className={`pointer-events-none absolute inset-x-0 top-0 overflow-hidden ${
+              hasVisibleMiniPlayer ? 'bottom-[104px]' : 'bottom-4'
+            }`}
           >
             {FIRE_EMBERS.map((ember, idx) => (
               <span
                 key={idx}
-                className="hud-fire-ember absolute rounded-full bg-amber-300/80"
+                className="hud-fire-ember absolute rounded-full bg-amber-300/85"
                 style={{
                   left: ember.left,
                   bottom: ember.bottom,
@@ -909,47 +897,51 @@ function ActiveFocusOverlay({
         </div>
       ) : null}
 
-      {/* Interactive Focus UI */}
-      <div className="thin-scroll relative z-10 flex min-h-0 flex-1 flex-col justify-between gap-2 overflow-y-auto px-3.5 py-3">
-        {/* Header Bar */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/35 px-2.5 py-0.5 text-[11px] font-semibold text-white">
-              {clockStyle === 'fire' ? (
-                <Flame className="h-3 w-3 text-orange-400" strokeWidth={1.75} />
-              ) : clockStyle === 'dark' ? (
-                <Moon className="h-3 w-3 text-amber-200" strokeWidth={1.75} />
-              ) : (
-                <Waves className="h-3 w-3 text-sky-300" strokeWidth={1.75} />
-              )}
-              <span>Focus Mode</span>
-            </span>
-            {deepWorkStatus ? (
-              <span className="tabular-nums truncate rounded-full border border-white/12 bg-black/30 px-2 py-0.5 text-[10px] font-medium text-zinc-200">
-                {deepWorkStatus.name}: {deepWorkStatus.value}
-                {deepWorkStatus.target ? `/${deepWorkStatus.target}` : ''}
-                {deepWorkStatus.unit ? ` ${deepWorkStatus.unit}` : ''}
+      {/* Interactive Focus UI: Fixed Header (shrink-0) + Isolated Middle Stage (flex-1 overflow-hidden) + Mini Player (shrink-0) */}
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col gap-2 px-3.5 py-3">
+        {/* Fixed Header Cluster (never shifts vertically when switching elements) */}
+        <div
+          data-testid="focus-fixed-header"
+          className="relative z-20 flex shrink-0 flex-col items-center gap-2"
+        >
+          {/* Title Row */}
+          <div className="flex w-full items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/45 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                {clockStyle === 'fire' ? (
+                  <Flame className="h-3 w-3 text-orange-400" strokeWidth={1.75} />
+                ) : clockStyle === 'dark' ? (
+                  <Moon className="h-3 w-3 text-amber-200" strokeWidth={1.75} />
+                ) : (
+                  <Waves className="h-3 w-3 text-sky-300" strokeWidth={1.75} />
+                )}
+                <span>Focus Mode</span>
               </span>
-            ) : null}
+              {deepWorkStatus ? (
+                <span className="tabular-nums truncate rounded-full border border-white/12 bg-black/40 px-2 py-0.5 text-[10px] font-medium text-zinc-200">
+                  {deepWorkStatus.name}: {deepWorkStatus.value}
+                  {deepWorkStatus.target ? `/${deepWorkStatus.target}` : ''}
+                  {deepWorkStatus.unit ? ` ${deepWorkStatus.unit}` : ''}
+                </span>
+              ) : null}
+            </div>
+
+            <button
+              type="button"
+              onClick={onExit}
+              aria-label="Thoát Focus Mode"
+              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-white/18 bg-black/45 px-2 text-[11px] font-medium text-white transition-colors active:scale-[0.97] hover:bg-black/65"
+            >
+              <X className="h-3 w-3" strokeWidth={2} />
+              <span>Thoát Focus Mode</span>
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={onExit}
-            aria-label="Thoát Focus Mode"
-            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-white/18 bg-black/40 px-2 text-[11px] font-medium text-white transition-colors active:scale-[0.97] hover:bg-black/60"
-          >
-            <X className="h-3 w-3" strokeWidth={2} />
-            <span>Thoát Focus Mode</span>
-          </button>
-        </div>
-
-        {/* Centerpiece: 3-Element Switcher + Countdown + Action Buttons */}
-        <div className="flex flex-col items-center justify-center gap-2">
+          {/* 3-Element Switcher */}
           <div
             role="group"
             aria-label="Chọn hệ nguyên tố Focus Mode"
-            className="grid grid-cols-3 gap-1 rounded-lg border border-white/15 bg-black/35 p-1 backdrop-blur-sm"
+            className="grid grid-cols-3 gap-1 rounded-lg border border-white/15 bg-black/45 p-1 backdrop-blur-sm"
           >
             {CLOCK_STYLE_OPTIONS.map((opt) => {
               const active = clockStyle === opt.id;
@@ -972,7 +964,8 @@ function ActiveFocusOverlay({
             })}
           </div>
 
-          <div className="flex w-full max-w-[330px] items-center gap-2">
+          {/* Focus Session Label + High-Contrast 4 Cycle Dots */}
+          <div className="flex w-full max-w-[348px] items-center gap-2">
             <input
               type="text"
               maxLength={60}
@@ -981,35 +974,82 @@ function ActiveFocusOverlay({
               data-testid="focus-session-label-input"
               onChange={(event) => handleSessionInputChange(event.target.value)}
               placeholder="Đang làm gì? (vd: Ôn CSDL, Fix bug...)"
-              className="h-7 min-w-0 flex-1 rounded-md border border-white/15 bg-black/35 px-2.5 text-xs text-white placeholder:text-zinc-300/65 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+              className="h-7 min-w-0 flex-1 rounded-md border border-white/18 bg-black/45 px-2.5 text-xs text-white placeholder:text-zinc-300/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
             />
             <div
               data-testid="focus-cycle-dots"
               data-sessions-today={safeSessionsToday}
               aria-label={`Chu kỳ hôm nay: ${cycleFilledDots}/4 (${safeSessionsToday} phiên)`}
               title={`Chu kỳ hôm nay: ${cycleFilledDots}/4 (${safeSessionsToday} phiên)`}
-              className="flex shrink-0 items-center gap-1 rounded-full border border-white/15 bg-black/35 px-2 py-1"
+              className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/20 bg-black/50 px-2.5 py-1"
             >
-              {[0, 1, 2, 3].map((dotIdx) => (
-                <span
-                  key={dotIdx}
-                  aria-hidden="true"
-                  className={`text-[10px] leading-none ${
-                    dotIdx < cycleFilledDots
-                      ? 'text-[var(--accent)]'
-                      : 'text-white/30'
-                  }`}
-                >
-                  {dotIdx < cycleFilledDots ? '●' : '○'}
-                </span>
-              ))}
+              {[0, 1, 2, 3].map((dotIdx) => {
+                const filled = dotIdx < cycleFilledDots;
+                return (
+                  <span
+                    key={dotIdx}
+                    aria-hidden="true"
+                    className={`inline-block h-2.5 w-2.5 rounded-full ${
+                      filled
+                        ? 'bg-[#F5C24E] shadow-[0_0_8px_rgba(245,194,78,0.85)]'
+                        : 'border border-white/45 bg-white/10'
+                    }`}
+                  />
+                );
+              })}
+              <span className="tabular-nums ml-0.5 text-[10.5px] font-semibold text-zinc-100">
+                {cycleFilledDots}/4
+              </span>
             </div>
           </div>
+        </div>
+
+        {/* Isolated Middle Stage (anchors Lamp cord at top border cleanly via overflow-hidden) */}
+        <div
+          data-testid="focus-middle-stage"
+          className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-2 overflow-hidden py-1"
+        >
+          {/* Going Merry sits strictly inside Water middle stage away from dots and right edge */}
+          {clockStyle === 'water' ? (
+            <div className="hud-going-merry-ship pointer-events-none select-none absolute right-5 top-3 z-10 w-[54px] max-w-[56px]">
+              {shipBroken ? (
+                <svg
+                  data-testid="focus-going-merry-fallback"
+                  viewBox="0 0 64 56"
+                  className="h-auto w-full drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
+                >
+                  <path
+                    d="M12,38 L52,38 L46,48 L18,48 Z"
+                    fill="#92400e"
+                    stroke="#fde68a"
+                    strokeWidth="1.5"
+                  />
+                  <path
+                    d="M31,10 L31,38"
+                    stroke="#fef3c7"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                  />
+                  <path d="M32,12 L48,30 L32,33 Z" fill="#fffbeb" opacity="0.92" />
+                  <path d="M30,15 L17,31 L30,33 Z" fill="#fde68a" opacity="0.85" />
+                </svg>
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  data-testid="focus-going-merry"
+                  src="/focus/going-merry.png"
+                  alt=""
+                  onError={() => setShipBroken(true)}
+                  className="pointer-events-none select-none h-auto w-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
+                />
+              )}
+            </div>
+          ) : null}
 
           <div
             data-testid="focus-clock-stage"
             data-clock-style={clockStyle}
-            className="flex min-h-[246px] w-full items-center justify-center"
+            className="flex w-full items-center justify-center"
           >
             {clockStyle === 'water' ? (
               <WaterCupClock
@@ -1033,14 +1073,14 @@ function ActiveFocusOverlay({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-1.5">
+          <div className="relative z-10 flex flex-wrap items-center justify-center gap-1.5">
             <button
               type="button"
               disabled={!canDecrease}
               onClick={onDecrease}
               aria-label="Giảm 5 phút phiên tập trung"
               title={`Giảm 5 phút (${durationMinutes} phút)`}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-white/18 bg-black/40 text-white active:scale-[0.97] disabled:opacity-35"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-white/18 bg-black/45 text-white active:scale-[0.97] disabled:opacity-35"
             >
               <Minus className="h-3.5 w-3.5" strokeWidth={1.75} />
             </button>
@@ -1069,7 +1109,7 @@ function ActiveFocusOverlay({
               onClick={onIncrease}
               aria-label="Tăng 5 phút phiên tập trung"
               title={`Tăng 5 phút (${durationMinutes} phút)`}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-white/18 bg-black/40 text-white active:scale-[0.97] disabled:opacity-35"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-white/18 bg-black/45 text-white active:scale-[0.97] disabled:opacity-35"
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
             </button>
@@ -1078,7 +1118,7 @@ function ActiveFocusOverlay({
               type="button"
               onClick={onReset}
               aria-label="Đặt lại phiên tập trung"
-              className="inline-flex h-8 items-center gap-1 rounded-md border border-white/18 bg-black/40 px-2.5 text-xs font-medium text-zinc-200 active:scale-[0.97] hover:text-white"
+              className="inline-flex h-8 items-center gap-1 rounded-md border border-white/18 bg-black/45 px-2.5 text-xs font-medium text-zinc-200 active:scale-[0.97] hover:text-white"
             >
               <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
               <span>Đặt lại</span>
@@ -1086,39 +1126,40 @@ function ActiveFocusOverlay({
           </div>
         </div>
 
-        {/* Synchronized Mini Music Player Bar (session collapsible via ×, inline + batch add) */}
-        {music ? (
-          isMiniPlayerHidden ? (
-            <div className="flex justify-end">
-              <button
-                ref={reopenMusicBtnRef}
-                type="button"
-                data-testid="focus-reopen-music-btn"
-                onClick={() => {
-                  setMiniPlayerHidden(false);
-                  requestAnimationFrame(() => miniPlayBtnRef.current?.focus());
-                }}
-                aria-label="Mở lại trình phát nhạc Focus Mode"
-                className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-white/15 bg-black/40 px-3 py-1 text-[11px] font-medium text-zinc-200 backdrop-blur-md transition-colors hover:bg-black/60 hover:text-white active:scale-[0.97]"
+        {/* Synchronized Mini Music Player Bar (pinned shrink-0 at bottom with solid backdrop) */}
+        <div className="relative z-20 shrink-0">
+          {music ? (
+            isMiniPlayerHidden ? (
+              <div className="flex justify-end">
+                <button
+                  ref={reopenMusicBtnRef}
+                  type="button"
+                  data-testid="focus-reopen-music-btn"
+                  onClick={() => {
+                    setMiniPlayerHidden(false);
+                    requestAnimationFrame(() => miniPlayBtnRef.current?.focus());
+                  }}
+                  aria-label="Mở lại trình phát nhạc Focus Mode"
+                  className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-white/15 bg-[#0f131d]/95 px-3 py-1 text-[11px] font-medium text-zinc-200 backdrop-blur-md transition-colors hover:bg-[#171d2c] hover:text-white active:scale-[0.97]"
+                >
+                  <Music2 className="h-3 w-3 text-[var(--accent)]" strokeWidth={1.75} />
+                  <span>♪ Mở nhạc</span>
+                </button>
+              </div>
+            ) : (
+              <div
+                data-testid="focus-mini-player"
+                className="overflow-hidden rounded-xl border border-white/15 bg-[#0f131d]/95 p-2.5 backdrop-blur-md"
               >
-                <Music2 className="h-3 w-3 text-[var(--accent)]" strokeWidth={1.75} />
-                <span>♪ Mở nhạc</span>
-              </button>
-            </div>
-          ) : (
-            <div
-              data-testid="focus-mini-player"
-              className="overflow-hidden rounded-xl border border-white/15 bg-black/45 p-2.5 backdrop-blur-md"
-            >
-              {track ? (
-                <div className="space-y-2">
-                  {/* Inline Batch Add Drawer when user toggles + */}
-                  {addOpen ? (
-                    <form
-                      data-testid="focus-mini-add-form"
-                      onSubmit={(e) => void handleQuickAdd(e)}
-                      className="space-y-1 rounded-lg border border-white/12 bg-black/35 p-1.5"
-                    >
+                {track ? (
+                  <div className="space-y-2">
+                    {/* Inline Batch Add Drawer when user toggles + */}
+                    {addOpen ? (
+                      <form
+                        data-testid="focus-mini-add-form"
+                        onSubmit={(e) => void handleQuickAdd(e)}
+                        className="space-y-1 rounded-lg border border-white/15 bg-[#151b29]/95 p-1.5"
+                      >
                       <div className="flex items-stretch gap-1.5">
                         <textarea
                           ref={inlineAddInputRef}
@@ -1350,7 +1391,7 @@ function ActiveFocusOverlay({
                         if (quickError) setQuickError(null);
                       }}
                       placeholder="Dán 1 hoặc nhiều link YouTube..."
-                      className="min-h-[38px] min-w-0 flex-1 resize-none rounded border border-white/18 bg-black/40 px-2 py-1 text-xs leading-snug text-white placeholder:text-zinc-400"
+                      className="min-h-[38px] min-w-0 flex-1 resize-none rounded border border-white/18 bg-[#151b29]/95 px-2 py-1 text-xs leading-snug text-white placeholder:text-zinc-400"
                     />
                     <button
                       type="submit"
@@ -1367,9 +1408,10 @@ function ActiveFocusOverlay({
                   ) : null}
                 </form>
               )}
-            </div>
-          )
-        ) : null}
+              </div>
+            )
+          ) : null}
+        </div>
       </div>
     </section>
   );

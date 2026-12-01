@@ -371,7 +371,7 @@ export function PullCordLamp({
               />
               <circle cx="150" cy="132" r="96" fill={`url(#${glowId})`} />
             </g>
-            <path className={styles['u465-cd']} d="M150 -40V58" />
+            <path className={styles['u465-cd']} d="M150 -240V58" />
             <rect
               x="141"
               y="54"

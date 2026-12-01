@@ -231,6 +231,22 @@ input[type="range"]:active::-moz-range-thumb {
   }
 }
 
+@keyframes hud-firefly-float {
+  0%,
+  100% {
+    opacity: 0.16;
+    transform: translate3d(0, 0, 0) scale(0.85);
+  }
+  35% {
+    opacity: 0.88;
+    transform: translate3d(10px, -14px, 0) scale(1.15);
+  }
+  70% {
+    opacity: 0.36;
+    transform: translate3d(-8px, -22px, 0) scale(0.95);
+  }
+}
+
 @keyframes hud-glass-shimmer {
   0%,
   55% {
@@ -260,6 +276,12 @@ input[type="range"]:active::-moz-range-thumb {
     animation-iteration-count: infinite;
   }
 
+  .hud-ambient-firefly {
+    animation-name: hud-firefly-float;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+  }
+
   .hud-ambient-shimmer {
     animation: hud-glass-shimmer 8s ease-in-out infinite;
   }
@@ -267,6 +289,7 @@ input[type="range"]:active::-moz-range-thumb {
 
 [data-paused="true"] .hud-ambient-star,
 [data-paused="true"] .hud-ambient-petal,
+[data-paused="true"] .hud-ambient-firefly,
 [data-paused="true"] .hud-ambient-shimmer {
   animation-play-state: paused !important;
 }
@@ -274,9 +297,86 @@ input[type="range"]:active::-moz-range-thumb {
 @media (prefers-reduced-motion: reduce) {
   .hud-ambient-star,
   .hud-ambient-petal,
+  .hud-ambient-firefly,
   .hud-ambient-shimmer {
     animation: none !important;
   }
+}
+
+/* SettingsView accessible range slider & tab indicator */
+input[type="range"].hud-range-slider {
+  appearance: none;
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].hud-range-slider:focus-visible {
+  outline: 2px solid #F5C24E;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+input[type="range"].hud-range-slider::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    #F5C24E var(--slider-progress, 50%),
+    rgba(255, 255, 255, 0.16) var(--slider-progress, 50%)
+  );
+}
+
+input[type="range"].hud-range-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -4.5px;
+  border-radius: 9999px;
+  background-color: #F5C24E;
+  border: 1.5px solid rgba(18, 16, 22, 0.9);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+
+input[type="range"].hud-range-slider::-moz-range-track {
+  height: 5px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+input[type="range"].hud-range-slider::-moz-range-progress {
+  height: 5px;
+  border-radius: 9999px;
+  background: #F5C24E;
+}
+
+input[type="range"].hud-range-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid rgba(18, 16, 22, 0.9);
+  border-radius: 9999px;
+  background-color: #F5C24E;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+
+.hud-settings-tab {
+  position: relative;
+}
+
+.hud-settings-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 8px 0;
+  border-block-end: 2px solid #F5C24E;
+  border-radius: 9999px;
+}
+
+.hud-switch-amber[aria-checked="true"] {
+  border-color: rgba(245, 194, 78, 0.85);
+  background-color: #F5C24E;
 }
 
 /* Thin HUD scrollbar */
@@ -681,6 +781,7 @@ input[type="range"]:active::-moz-range-thumb {
 
 .hud-focus-overlay[data-state="open"] {
   opacity: 1;
+  transition: none;
 }
 
 .hud-focus-overlay[data-state="closing"] {

@@ -45,6 +45,27 @@ const EDGE_PETALS: ReadonlyArray<{
   { left: '5%', delay: '8.2s', duration: '12s' },
 ];
 
+const FIREFLY_DOTS: ReadonlyArray<{
+  left: string;
+  top: string;
+  sizeClass: string;
+  delay: string;
+  duration: string;
+}> = [
+  { left: '10%', top: '18%', sizeClass: 'h-1.5 w-1.5', delay: '0s', duration: '6.4s' },
+  { left: '22%', top: '62%', sizeClass: 'h-1 w-1', delay: '1.1s', duration: '7.2s' },
+  { left: '34%', top: '34%', sizeClass: 'h-1.5 w-1.5', delay: '2.3s', duration: '5.8s' },
+  { left: '46%', top: '76%', sizeClass: 'h-1 w-1', delay: '0.6s', duration: '6.9s' },
+  { left: '58%', top: '24%', sizeClass: 'h-1.5 w-1.5', delay: '1.8s', duration: '7.5s' },
+  { left: '68%', top: '52%', sizeClass: 'h-1 w-1', delay: '3.0s', duration: '6.1s' },
+  { left: '78%', top: '16%', sizeClass: 'h-1.5 w-1.5', delay: '0.9s', duration: '6.7s' },
+  { left: '86%', top: '68%', sizeClass: 'h-1 w-1', delay: '2.6s', duration: '7.8s' },
+  { left: '16%', top: '82%', sizeClass: 'h-1 w-1', delay: '1.4s', duration: '6.3s' },
+  { left: '52%', top: '44%', sizeClass: 'h-1 w-1', delay: '3.5s', duration: '5.9s' },
+  { left: '74%', top: '38%', sizeClass: 'h-1.5 w-1.5', delay: '2.1s', duration: '7.1s' },
+  { left: '91%', top: '28%', sizeClass: 'h-1 w-1', delay: '0.4s', duration: '6.6s' },
+];
+
 export function AmbientEffectLayer({
   effect,
   active,
@@ -103,6 +124,21 @@ export function AmbientEffectLayer({
                 fill="rgba(251, 207, 232, 0.62)"
               />
             </svg>
+          ))
+        : null}
+
+      {effect === 'fireflies'
+        ? FIREFLY_DOTS.map((fly, index) => (
+            <span
+              key={index}
+              className={`hud-ambient-firefly absolute rounded-full bg-[#F5C24E]/80 ${fly.sizeClass}`}
+              style={{
+                left: fly.left,
+                top: fly.top,
+                animationDelay: fly.delay,
+                animationDuration: fly.duration,
+              }}
+            />
           ))
         : null}
 

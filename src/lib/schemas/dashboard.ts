@@ -63,8 +63,9 @@ export type CustomFramePlacement = z.infer<typeof CustomFramePlacementSchema>;
 
 export const AmbientEffectIdSchema = z.enum([
   'none',
-  'starlight',
   'petals',
+  'fireflies',
+  'starlight',
   'shimmer',
 ]);
 export type AmbientEffectId = z.infer<typeof AmbientEffectIdSchema>;
@@ -72,7 +73,7 @@ export type AmbientEffectId = z.infer<typeof AmbientEffectIdSchema>;
 export const HudFontPresetSchema = z.enum(['sans', 'mono', 'rounded']);
 export type HudFontPreset = z.infer<typeof HudFontPresetSchema>;
 
-export const HudDensitySchema = z.enum(['compact', 'comfortable']);
+export const HudDensitySchema = z.enum(['compact', 'balanced', 'comfortable']);
 export type HudDensity = z.infer<typeof HudDensitySchema>;
 
 export function normalizeFocusClockStyle(value: unknown): unknown {

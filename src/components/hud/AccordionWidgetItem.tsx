@@ -124,7 +124,18 @@ function AccordionWidgetItemBase({
   );
 
   const bodyId = `hud-widget-body-${instanceId}`;
-  const isCompact = density === 'compact';
+  const headerPaddingClass =
+    density === 'compact'
+      ? 'px-3 py-1.5'
+      : density === 'balanced'
+        ? 'px-3 py-2'
+        : 'px-3.5 py-2.5';
+  const bodyPaddingClass =
+    density === 'compact'
+      ? 'px-3 pb-2 pt-0.5'
+      : density === 'balanced'
+        ? 'px-3 pb-3 pt-0.5'
+        : 'px-3.5 pb-3.5 pt-0.5';
 
   return (
     <article
@@ -135,11 +146,7 @@ function AccordionWidgetItemBase({
           : 'border-white/10 bg-transparent'
       }`}
     >
-      <div
-        className={`flex items-center gap-1.5 ${
-          isCompact ? 'px-3 py-1.5' : 'px-3.5 py-2.5'
-        }`}
-      >
+      <div className={`flex items-center gap-1.5 ${headerPaddingClass}`}>
         <button
           type="button"
           aria-expanded={isExpanded}
@@ -242,9 +249,7 @@ function AccordionWidgetItemBase({
         {isExpanded ? (
           <div className="min-h-0 overflow-hidden">
             <div
-              className={`hud-motion @container min-w-0 opacity-100 transition-opacity duration-[180ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
-                isCompact ? 'px-3 pb-2.5 pt-0.5' : 'px-3.5 pb-3.5 pt-0.5'
-              }`}
+              className={`hud-motion @container min-w-0 opacity-100 transition-opacity duration-[180ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${bodyPaddingClass}`}
             >
               <WidgetErrorBoundary
                 widgetTitle={title}

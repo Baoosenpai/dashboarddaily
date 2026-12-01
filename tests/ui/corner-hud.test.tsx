@@ -403,7 +403,7 @@ describe('Glassy Corner HUD (432px)', () => {
     });
   });
 
-  it('bật/tắt Khay Tùy biến, đổi nền/sliders/màu nhấn và sắp xếp + ẩn/hiện widget', async () => {
+  it('mở màn hình Cài đặt (SettingsView) 4 tab không emoji/bleed-through, đổi nền/sliders/mật độ, bật/tắt 9 widget trực tiếp và sao lưu/đặt lại', async () => {
     seedOnboardedItLife();
     render(<CornerHudRoot />);
 
@@ -411,13 +411,31 @@ describe('Glassy Corner HUD (432px)', () => {
       expect(screen.getByTestId('active-widget-count')).toHaveTextContent('6 bật');
     });
 
-    // Bật khay Tùy biến (mặc định ở tab Giao diện)
+    // Mở màn hình Cài đặt (mặc định ở tab Giao diện), đồng thời ẩn nội dung dashboard phía sau chống xuyên chữ
     fireEvent.click(screen.getByRole('button', { name: /Tùy biến/i }));
-    expect(await screen.findByTestId('customizer-tray')).toBeInTheDocument();
+    const settingsView = await screen.findByTestId('settings-view');
+    expect(settingsView).toBeInTheDocument();
+    expect(screen.getByTestId('hud-panel-header')).toHaveClass('opacity-0', 'pointer-events-none');
+    expect(screen.getByTestId('hud-panel-body')).toHaveClass('opacity-0', 'pointer-events-none');
+    expect(screen.getByTestId('settings-save-status')).toHaveTextContent(/^(Đã lưu|Đang lưu)$/);
+
+    const emojiRegex = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+    expect(settingsView.textContent ?? '').not.toMatch(emojiRegex);
+
     const appearanceTab = screen.getByRole('tab', { name: 'Giao diện' });
+    const frameFxTab = screen.getByRole('tab', { name: 'Khung & FX' });
     const widgetTab = screen.getByRole('tab', { name: 'Widget' });
+    const dataTab = screen.getByRole('tab', { name: 'Dữ liệu' });
     expect(appearanceTab).toHaveAttribute('aria-selected', 'true');
+    expect(frameFxTab).toHaveAttribute('aria-selected', 'false');
     expect(widgetTab).toHaveAttribute('aria-selected', 'false');
+    expect(dataTab).toHaveAttribute('aria-selected', 'false');
+
+    // Live Preview Mini Card cập nhật tức thì khi nhập tên hiển thị và kéo sliders
+    fireEvent.change(screen.getByLabelText('Lời chào Header'), {
+      target: { value: 'Chào An' },
+    });
+    expect(screen.getByTestId('settings-preview-greeting')).toHaveTextContent('Chào An');
 
     // Đổi chế độ nền sang Dark Acrylic & Xanh đêm
     const stage = screen.getByTestId('backdrop-stage');
@@ -496,7 +514,7 @@ describe('Glassy Corner HUD (432px)', () => {
     HTMLCanvasElement.prototype.getContext = origGetContext;
     HTMLCanvasElement.prototype.toDataURL = origToDataUrl;
 
-    // Chỉnh slider Đặc kính & Độ mờ Blur + chọn màu nhấn Xanh ngọc
+    // Chỉnh slider Đặc kính & Độ mờ Blur + chọn màu nhấn Xanh ngọc + mật độ Cân bằng
     fireEvent.change(screen.getByLabelText('Đặc kính'), {
       target: { value: '84' },
     });
@@ -504,43 +522,95 @@ describe('Glassy Corner HUD (432px)', () => {
       target: { value: '14' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Màu nhấn Xanh ngọc' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cân bằng' }));
 
     const rootMain = screen.getByRole('main', { name: 'VN Corner HUD' });
     expect(rootMain.style.getPropertyValue('--glass-alpha')).toBe('0.84');
     expect(rootMain.style.getPropertyValue('--glass-blur')).toBe('14px');
     expect(rootMain.style.getPropertyValue('--accent')).toBe('#34d399');
+    expect(screen.getByTestId('corner-hud-panel')).toHaveAttribute('data-density', 'balanced');
 
-    // Chuyển sang tab Widget để ẩn/hiện & sắp xếp widget
-    fireEvent.click(screen.getByRole('tab', { name: 'Widget' }));
-    expect(screen.getByRole('tab', { name: 'Widget' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    // Tab 2 (Khung & FX): không có emoji, đổi Focus Mode mặc định & hiệu ứng Đom đóm
+    fireEvent.click(frameFxTab);
+    expect(settingsView.textContent ?? '').not.toMatch(emojiRegex);
+    expect(within(settingsView).getByText('Tắt để tiết kiệm pin/GPU')).toBeInTheDocument();
+    fireEvent.click(within(settingsView).getByRole('button', { name: 'Dark' }));
+    fireEvent.click(within(settingsView).getByRole('button', { name: 'Đom đóm' }));
+    expect(screen.getByTestId('ambient-effect-layer')).toHaveAttribute('data-effect', 'fireflies');
+
+    // Chuyển sang tab Widget -> hiển thị đầy đủ 9 widget trên 1 danh sách duy nhất (không còn nút Thêm widget mở modal phụ)
+    fireEvent.click(widgetTab);
+    expect(widgetTab).toHaveAttribute('aria-selected', 'true');
+    expect(settingsView.textContent ?? '').not.toMatch(emojiRegex);
     expect(screen.queryByLabelText('Đặc kính')).not.toBeInTheDocument();
+    expect(within(settingsView).queryByRole('button', { name: 'Thêm widget' })).not.toBeInTheDocument();
 
-    // Ẩn widget đầu tiên qua công tắc lò xo role="switch"
-    const weatherSwitch = screen.getByRole('switch', { name: 'Thời tiết' });
+    const catalogList = screen.getByTestId('settings-widget-catalog');
+    expect(catalogList.children).toHaveLength(9);
+
+    // Kiểm tra SettingsView chỉ sử dụng tối đa 3 loại icon Lucide thuần chức năng (ArrowLeft, ChevronUp, ChevronDown)
+    const renderedSvgClasses = Array.from(settingsView.querySelectorAll('svg')).map((el) =>
+      el.getAttribute('class') ?? '',
+    );
+    expect(renderedSvgClasses.length).toBeGreaterThan(0);
+    for (const cls of renderedSvgClasses) {
+      expect(cls).toMatch(/lucide-arrow-left|lucide-chevron-up|lucide-chevron-down/);
+    }
+
+    // Bật 1 widget chưa kích hoạt (Đếm ngược lịch thi) và tắt/bật lại Thời tiết trực tiếp
+    const examSwitch = within(settingsView).getByRole('switch', {
+      name: 'Đếm ngược lịch thi',
+    });
+    expect(examSwitch).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(examSwitch);
+    expect(examSwitch).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('active-widget-count')).toHaveTextContent('7 bật');
+
+    const weatherSwitch = within(settingsView).getByRole('switch', { name: 'Thời tiết' });
     expect(weatherSwitch).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(weatherSwitch);
-    expect(screen.getByTestId('active-widget-count')).toHaveTextContent('5 bật');
+    expect(screen.getByTestId('active-widget-count')).toHaveTextContent('6 bật');
     expect(
       screen.queryByTestId('accordion-widget-w-weather-1'),
     ).not.toBeInTheDocument();
 
-    // Bật lại widget
     fireEvent.click(weatherSwitch);
     expect(weatherSwitch).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByTestId('active-widget-count')).toHaveTextContent('6 bật');
+    expect(screen.getByTestId('active-widget-count')).toHaveTextContent('7 bật');
     expect(screen.getByTestId('accordion-widget-w-weather-1')).toBeInTheDocument();
 
     // Đổi thứ tự dọc widget Thời tiết xuống vị trí thứ 2
     fireEvent.click(
-      screen.getByRole('button', { name: 'Đưa Thời tiết xuống' }),
+      within(settingsView).getByRole('button', { name: 'Đưa Thời tiết xuống' }),
     );
     const savedRaw = window.localStorage.getItem(DASHBOARD_STORAGE_KEY);
     expect(savedRaw).not.toBeNull();
     const savedDoc = JSON.parse(savedRaw!);
     expect(savedDoc.appearance.widgetOrder[1]).toBe('w-weather-1');
+    expect(savedDoc.appearance.focusClockStyle).toBe('dark');
+
+    // Tab 4 (Dữ liệu): kiểm tra Xuất/Nhập, Đặt lại 2 bước, và Mở lại Onboarding + Esc đóng Cài đặt
+    fireEvent.click(dataTab);
+    expect(settingsView.textContent ?? '').not.toMatch(emojiRegex);
+    expect(within(settingsView).getByRole('button', { name: 'Tải JSON' })).toBeInTheDocument();
+    expect(within(settingsView).getByRole('button', { name: 'Chọn file' })).toBeInTheDocument();
+    expect(within(settingsView).getByRole('button', { name: 'Mở lại Onboarding' })).toBeInTheDocument();
+
+    // Bấm Đặt lại lần 1 -> hiện nút xác nhận lần 2 -> bấm lần 2 khôi phục mặc định
+    const resetBtn = within(settingsView).getByRole('button', { name: 'Đặt lại' });
+    fireEvent.click(resetBtn);
+    const confirmResetBtn = within(settingsView).getByRole('button', {
+      name: 'Bấm lại để xác nhận',
+    });
+    await act(async () => {
+      fireEvent.click(confirmResetBtn);
+    });
+    expect(screen.getByTestId('active-widget-count')).toHaveTextContent('6 bật');
+
+    // Nhấn phím Esc để đóng Cài đặt quay về HUD
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('settings-view')).not.toBeInTheDocument();
+    expect(screen.getByTestId('hud-panel-header')).not.toHaveClass('opacity-0');
   });
 
   it('hoạt động Accordion 1 dòng tóm tắt, mở/thu gọn tất cả và giữ Pomodoro Focus trên Mini Pill', async () => {
@@ -698,7 +768,7 @@ describe('Glassy Corner HUD (432px)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Tùy biến/i }));
     const alphaSlider = await screen.findByLabelText('Đặc kính');
     const blurSlider = screen.getByLabelText('Độ mờ Blur');
-    const scrimSlider = screen.getByLabelText('Phủ tối');
+    const scrimSlider = screen.getByLabelText('Phủ tối nền');
     expect(alphaSlider).toHaveAttribute('min', '0');
     expect(blurSlider).toHaveAttribute('min', '0');
     expect(scrimSlider).toHaveAttribute('min', '0');
@@ -1143,15 +1213,23 @@ describe('Glassy Corner HUD (432px)', () => {
     const overlay = screen.getByTestId('focus-overlay');
     expect(overlay).toHaveAttribute('data-state', 'open');
     expect(overlay).toHaveAttribute('data-element', 'water');
-    expect(screen.getByTestId('focus-overlay-scrim')).toHaveClass('bg-[#060a12]/25');
+    const fixedHeader = screen.getByTestId('focus-fixed-header');
+    const middleStage = screen.getByTestId('focus-middle-stage');
+    expect(fixedHeader).toHaveClass('shrink-0');
+    expect(middleStage).toHaveClass('flex-1', 'overflow-hidden');
+    expect(within(fixedHeader).getByTestId('focus-cycle-dots')).toHaveTextContent('0/4');
+
+    expect(screen.getByTestId('focus-overlay-scrim')).toHaveClass(
+      'bg-[#060a12]/25',
+      'opacity-100',
+    );
     expect(screen.getByTestId('focus-ocean-waves')).toBeInTheDocument();
     expect(screen.getByTestId('focus-ocean-ambient')).toBeInTheDocument();
     expect(screen.getByTestId('focus-ocean-sunbeams').children).toHaveLength(2);
     expect(screen.getByTestId('focus-ocean-bubbles').children.length).toBe(6);
-    expect(screen.getByTestId('focus-going-merry')).toHaveAttribute(
-      'src',
-      '/focus/going-merry.png',
-    );
+    const merry = within(middleStage).getByTestId('focus-going-merry');
+    expect(merry).toHaveAttribute('src', '/focus/going-merry.png');
+    expect(merry.parentElement).toHaveClass('right-5', 'top-3', 'max-w-[56px]');
 
     // Ẩn header, danh sách widget & thanh Pomodoro phía sau để tránh xuyên chữ khi Focus Mode mở
     expect(screen.getByTestId('hud-panel-header')).toHaveClass('opacity-0');
@@ -1159,9 +1237,9 @@ describe('Glassy Corner HUD (432px)', () => {
     expect(screen.getByTestId('hud-pomodoro-wrapper')).toHaveClass('opacity-0');
 
     // Chỉ có đúng 3 nút hệ nguyên tố, không còn Hiện đại / Clean / Cổ điển / Chill
-    expect(within(overlay).getByRole('button', { name: '💧 Water' })).toBeInTheDocument();
-    expect(within(overlay).getByRole('button', { name: '🌙 Dark' })).toBeInTheDocument();
-    expect(within(overlay).getByRole('button', { name: '🔥 Fire' })).toBeInTheDocument();
+    expect(within(fixedHeader).getByRole('button', { name: '💧 Water' })).toBeInTheDocument();
+    expect(within(fixedHeader).getByRole('button', { name: '🌙 Dark' })).toBeInTheDocument();
+    expect(within(fixedHeader).getByRole('button', { name: '🔥 Fire' })).toBeInTheDocument();
     expect(within(overlay).queryByRole('button', { name: 'Hiện đại' })).not.toBeInTheDocument();
     expect(within(overlay).queryByRole('button', { name: 'Clean' })).not.toBeInTheDocument();
 
@@ -1171,8 +1249,9 @@ describe('Glassy Corner HUD (432px)', () => {
     expect(waterClock).toHaveClass('h-[274px]', 'w-[248px]');
     expect(waterClock).toHaveTextContent(/100%/);
 
-    // Chuyển sang Dark -> unmount sóng biển, hiện đèn dây kéo #465 + Flip Clock tương phản
+    // Chuyển sang Dark -> unmount sóng biển, giữ nguyên header cố định, hiện đèn #465 + Flip Clock
     fireEvent.click(screen.getByTestId('focus-clock-style-dark'));
+    expect(screen.getByTestId('focus-fixed-header')).toBe(fixedHeader);
     expect(screen.queryByTestId('focus-ocean-waves')).not.toBeInTheDocument();
     expect(screen.queryByTestId('focus-ocean-ambient')).not.toBeInTheDocument();
     expect(screen.getByTestId('focus-clock-stage')).toHaveAttribute(
@@ -1194,15 +1273,16 @@ describe('Glassy Corner HUD (432px)', () => {
       'rgb(255, 247, 228)',
     );
 
-    // Chuyển sang Fire -> unmount đồng hồ Dark, render Đùi thịt nướng anime + thanh tiến độ lửa
+    // Chuyển sang Fire -> giữ nguyên header cố định, render Đùi thịt nướng + ngọn lửa + thanh lửa
     fireEvent.click(screen.getByTestId('focus-clock-style-fire'));
+    expect(screen.getByTestId('focus-fixed-header')).toBe(fixedHeader);
     expect(screen.queryByTestId('focus-clock-dark')).not.toBeInTheDocument();
     expect(screen.queryByTestId('focus-ocean-waves')).not.toBeInTheDocument();
     expect(screen.getByTestId('focus-clock-stage')).toHaveAttribute(
       'data-clock-style',
       'fire',
     );
-    expect(screen.getByTestId('focus-fire-flames')).toBeInTheDocument();
+    expect(screen.getByTestId('focus-fire-flames')).toHaveClass('h-36');
     expect(screen.getByTestId('focus-fire-embers').children).toHaveLength(6);
     const fireClock = screen.getByTestId('focus-clock-fire');
     expect(fireClock).toBeInTheDocument();
@@ -1784,7 +1864,7 @@ describe('Glassy Corner HUD (432px)', () => {
     expect(screen.getByTestId('metrics-card-heatmap')).toBeInTheDocument();
     expect(screen.getByTestId('metrics-card-last-time')).toBeInTheDocument();
 
-    // 1. Check 1 thói quen -> hiện thanh Hoàn tác 3.5s -> bấm Hoàn tác khôi phục trạng thái chưa check
+    // 1. Check 1 thói quen -> hiện toast Hoàn tác nổi không đẩy layout, tồn tại 4.5s -> bấm Hoàn tác khôi phục trạng thái chưa check
     const habitsList = within(metricsRow).getByTestId('metrics-habits-list');
     const firstHabitCheckbox = within(habitsList).getAllByRole('checkbox')[0]!;
     expect(firstHabitCheckbox).not.toBeChecked();
@@ -1793,6 +1873,11 @@ describe('Glassy Corner HUD (432px)', () => {
 
     const undoBanner = within(metricsRow).getByTestId('metrics-inline-undo');
     expect(undoBanner).toBeInTheDocument();
+    expect(undoBanner.parentElement).toHaveClass('sticky', 'bottom-2', 'h-0');
+    act(() => {
+      vi.advanceTimersByTime(3800);
+    });
+    expect(within(metricsRow).getByTestId('metrics-inline-undo')).toBeInTheDocument();
     fireEvent.click(within(undoBanner).getByTestId('metrics-undo-btn'));
     expect(firstHabitCheckbox).not.toBeChecked();
     expect(within(metricsRow).queryByTestId('metrics-inline-undo')).not.toBeInTheDocument();
@@ -1803,8 +1888,10 @@ describe('Glassy Corner HUD (432px)', () => {
     fireEvent.click(within(metricsRow).getByTestId('metrics-undo-btn'));
     expect(metricsRow).toHaveTextContent(/1500\s*ml/);
 
-    // 3. Thử nút Đóng băng hôm nay -> cập nhật 2/2 -> 1/2 và disable nút
+    // 3. Nút Đóng băng hôm nay chỉ có đúng 1 icon tuyết duy nhất (không lặp SVG) và giảm 2/2 -> 1/2
     const freezeBtn = within(metricsRow).getByTestId('metrics-freeze-btn');
+    expect(freezeBtn.querySelectorAll('svg')).toHaveLength(0);
+    expect(freezeBtn).toHaveClass('whitespace-nowrap');
     expect(freezeBtn).toHaveTextContent(/2\/2/);
     fireEvent.click(freezeBtn);
     expect(freezeBtn).toBeDisabled();
@@ -1821,18 +1908,24 @@ describe('Glassy Corner HUD (432px)', () => {
       'data-sessions-today',
       '0',
     );
+    expect(within(overlay).getByTestId('focus-cycle-dots')).toHaveTextContent('0/4');
 
     act(() => {
       vi.advanceTimersByTime(25 * 60 * 1000);
     });
 
-    // Chu kỳ cập nhật lên 1 phiên và tắt Focus running
+    // Chu kỳ cập nhật lên 1 phiên (1/4) và tắt Focus running
     expect(within(metricsRow).getByTestId('metrics-cycle-dots')).toHaveAttribute(
       'data-sessions-today',
       '1',
     );
+    expect(within(metricsRow).getByTestId('metrics-cycle-dots')).toHaveTextContent('1/4');
 
-    // 5. Bấm vào ô cuối cùng trên Heatmap (hôm nay) -> hiện chi tiết ngày & phiên "Ôn CSDL · 25p"
+    // 5. Heatmap có tiêu đề thứ T2..CN và bấm vào ô cuối cùng (hôm nay) hiện chi tiết ngày & phiên "Ôn CSDL · 25p"
+    const weekdayHeader = within(metricsRow).getByTestId('metrics-heatmap-weekdays');
+    expect(weekdayHeader).toHaveTextContent('T2');
+    expect(weekdayHeader).toHaveTextContent('CN');
+
     const heatmapCells = within(
       within(metricsRow).getByTestId('metrics-heatmap-grid'),
     ).getAllByRole('button');
@@ -1844,14 +1937,23 @@ describe('Glassy Corner HUD (432px)', () => {
     expect(detailBox).toHaveTextContent(/25p/);
     expect(detailBox).toHaveTextContent(/1500 ml/);
 
-    // 6. Mở thẻ thu gọn "Lần cuối làm X" -> bấm "Vừa làm" cập nhật sang Hôm nay
+    // 6. Mở thẻ thu gọn "Lần cuối làm X" -> có nhãn đơn vị "ngày", bấm "Vừa làm" cập nhật sang Hôm nay & hỗ trợ Hoàn tác
     expect(within(metricsRow).queryByTestId('metrics-last-time-list')).not.toBeInTheDocument();
     fireEvent.click(within(metricsRow).getByTestId('metrics-last-time-toggle'));
     const lastTimeList = within(metricsRow).getByTestId('metrics-last-time-list');
     expect(lastTimeList).toHaveTextContent('Vệ sinh PC');
+    expect(within(lastTimeList).getByTestId('last-time-interval-unit')).toHaveTextContent(
+      'ngày',
+    );
     fireEvent.click(within(lastTimeList).getByTestId('last-time-done-lt-clean-pc'));
     expect(within(lastTimeList).getByTestId('last-time-row-lt-clean-pc')).toHaveTextContent(
       'Hôm nay',
+    );
+
+    // Bấm Hoàn tác cho "Vừa làm" -> khôi phục lại trạng thái "Chưa ghi nhận"
+    fireEvent.click(within(metricsRow).getByTestId('metrics-undo-btn'));
+    expect(within(lastTimeList).getByTestId('last-time-row-lt-clean-pc')).toHaveTextContent(
+      'Chưa ghi nhận',
     );
   });
 });
