@@ -20,6 +20,7 @@ import {
   normalizeQueueState,
   removeQueueTrack,
   reorderQueueTrack,
+  setTrackPlayable,
 } from '@/lib/music/queue';
 import {
   fetchYouTubeTrackFromOembed,
@@ -39,6 +40,8 @@ interface YtPlayerInstance {
   pauseVideo: () => void;
   stopVideo: () => void;
   setVolume: (volume: number) => void;
+  mute?: () => void;
+  unMute?: () => void;
   seekTo: (seconds: number, allowSeekAhead?: boolean) => void;
   getCurrentTime: () => number;
   getDuration: () => number;
@@ -227,6 +230,9 @@ export function MusicPlayerProvider({
   const hasPersistedRef = useRef(Boolean(persistedConfig));
   const shouldPlayRef = useRef(false);
   const isMutedRef = useRef(isMuted);
+  const lastNonZeroVolumeRef = useRef(
+    activeConfig.volume > 0 ? activeConfig.volume : 60,
+  );
   const isAddingRef = useRef(false);
   const lastNavigationDirectionRef = useRef<'next' | 'prev'>('next');
   const mountedRef = useRef(true);
@@ -240,6 +246,9 @@ export function MusicPlayerProvider({
   useEffect(() => {
     configRef.current = activeConfig;
     hasPersistedRef.current = Boolean(persistedConfig);
+    if (activeConfig.volume > 0) {
+      lastNonZeroVolumeRef.current = activeConfig.volume;
+    }
   }, [activeConfig, persistedConfig]);
 
   useEffect(() => {
@@ -436,6 +445,11 @@ export function MusicPlayerProvider({
               iframeEl.setAttribute('tabindex', '-1');
             }
             const vol = isMutedRef.current ? 0 : configRef.current.volume;
+            if (vol === 0) {
+              event.target.mute?.();
+            } else {
+              event.target.unMute?.();
+            }
             event.target.setVolume(vol);
 
             const readyTrack =
@@ -755,8 +769,18 @@ export function MusicPlayerProvider({
     setIsPlaying(nextPlay);
     setPlayerError(null);
 
+    let needsForceReload = loadedVideoIdRef.current !== track.videoId;
+    if (nextPlay) {
+      failedTrackIdsRef.current.clear();
+      if (track.playable === false) {
+        const retried = setTrackPlayable(latest, latest.currentIndex, true);
+        commitConfig(retried);
+        needsForceReload = true;
+      }
+    }
+
     if (playerReadyRef.current && playerRef.current) {
-      if (loadedVideoIdRef.current !== track.videoId) {
+      if (needsForceReload) {
         loadedVideoIdRef.current = track.videoId;
         if (nextPlay) {
           playerRef.current.loadVideoById(track.videoId);
@@ -769,7 +793,7 @@ export function MusicPlayerProvider({
         playerRef.current.pauseVideo();
       }
     }
-  }, [isPlaying]);
+  }, [commitConfig, isPlaying]);
 
   const pause = useCallback(() => {
     shouldPlayRef.current = false;
@@ -794,11 +818,9 @@ export function MusicPlayerProvider({
       setCurrentTimeSec(0);
       setDurationSec(0);
 
+      const retried = setTrackPlayable(latest, index, true);
       const nextState: YoutubeMusicQueueConfig = {
-        ...latest,
-        queue: latest.queue.map((item, idx) =>
-          idx === index ? { ...item, playable: undefined } : item,
-        ),
+        ...retried,
         currentIndex: index,
       };
       commitConfig(nextState);
@@ -915,8 +937,18 @@ export function MusicPlayerProvider({
   const setVolume = useCallback(
     (volume: number) => {
       const clamped = Math.max(0, Math.min(100, Math.round(volume)));
-      setIsMuted(clamped === 0);
+      if (clamped > 0) {
+        lastNonZeroVolumeRef.current = clamped;
+      }
+      const nextMuted = clamped === 0;
+      isMutedRef.current = nextMuted;
+      setIsMuted(nextMuted);
       if (playerReadyRef.current && playerRef.current) {
+        if (nextMuted) {
+          playerRef.current.mute?.();
+        } else {
+          playerRef.current.unMute?.();
+        }
         playerRef.current.setVolume(clamped);
       }
       commitConfig({ ...configRef.current, volume: clamped });
@@ -925,14 +957,30 @@ export function MusicPlayerProvider({
   );
 
   const toggleMute = useCallback(() => {
-    setIsMuted((prev) => {
-      const nextMuted = !prev;
+    const currentlySilent = isMutedRef.current || configRef.current.volume === 0;
+    if (currentlySilent) {
+      const savedVol = lastNonZeroVolumeRef.current;
+      const restoredVolume = savedVol > 0 ? savedVol : 30;
+      lastNonZeroVolumeRef.current = restoredVolume;
+      isMutedRef.current = false;
+      setIsMuted(false);
       if (playerReadyRef.current && playerRef.current) {
-        playerRef.current.setVolume(nextMuted ? 0 : configRef.current.volume);
+        playerRef.current.unMute?.();
+        playerRef.current.setVolume(restoredVolume);
       }
-      return nextMuted;
-    });
-  }, []);
+      if (configRef.current.volume !== restoredVolume) {
+        commitConfig({ ...configRef.current, volume: restoredVolume });
+      }
+      return;
+    }
+
+    isMutedRef.current = true;
+    setIsMuted(true);
+    if (playerReadyRef.current && playerRef.current) {
+      playerRef.current.mute?.();
+      playerRef.current.setVolume(0);
+    }
+  }, [commitConfig]);
 
   const seekToRatio = useCallback((ratio: number) => {
     const clamped = Math.max(0, Math.min(1, ratio));

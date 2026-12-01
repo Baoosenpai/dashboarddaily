@@ -1484,6 +1484,14 @@ describe('Glassy Corner HUD (432px)', () => {
     );
     expect(miniPlayer).toHaveTextContent('35%');
 
+    // Kéo âm lượng về 0 rồi bấm bật tiếng phải khôi phục về mức trước đó (> 0) thay vì kẹt ở 0
+    fireEvent.change(volumeSlider, { target: { value: '0' } });
+    expect(miniPlayer).toHaveTextContent('0%');
+    fireEvent.click(
+      within(miniPlayer).getByRole('button', { name: 'Bật tiếng (Focus Mini Player)' }),
+    );
+    expect(miniPlayer).toHaveTextContent('35%');
+
     // Bấm phát nhạc -> sau đó bấm nút × đóng Mini Player -> nhạc tạm dừng & chỉ còn nút "♪ Mở nhạc"
     fireEvent.click(
       within(miniPlayer).getByRole('button', { name: 'Phát nhạc (Focus Mini Player)' }),
@@ -1513,7 +1521,7 @@ describe('Glassy Corner HUD (432px)', () => {
       }),
     ).toBeInTheDocument();
 
-    // Đóng Mini Player -> thoát Focus Mode -> bật lại Focus Mode -> trạng thái ẩn tạm được reset về hiện đầy đủ
+    // Chủ động ẩn Mini Player -> thoát Focus Mode -> bật lại Focus Mode vẫn giữ trạng thái ẩn theo phiên + nút "♪ Mở nhạc"
     fireEvent.click(screen.getByTestId('focus-mini-close-btn'));
     expect(screen.queryByTestId('focus-mini-player')).not.toBeInTheDocument();
 
@@ -1528,6 +1536,169 @@ describe('Glassy Corner HUD (432px)', () => {
     expect(screen.queryByTestId('focus-overlay')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('switch', { name: 'Focus Mode' }));
+    expect(screen.queryByTestId('focus-mini-player')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('focus-reopen-music-btn'));
     expect(screen.getByTestId('focus-mini-player')).toBeInTheDocument();
+  });
+
+  it('bấm + trên Mini Player Focus Mode khi đang phát nhạc để dán thêm bài vào queue mà không ngắt bài hiện tại', async () => {
+    const doc = createDashboardFromTemplate('it-life');
+    const seededDoc = {
+      ...doc,
+      hasCompletedOnboarding: true,
+      widgets: {
+        ...doc.widgets,
+        'w-music-1': {
+          instanceId: 'w-music-1',
+          type: 'yt-music-queue' as const,
+          title: 'Nhạc YouTube',
+          config: {
+            queue: [
+              {
+                id: 't-1',
+                videoId: 'jfKfPfyJRdk',
+                title: 'lofi hip hop radio - beats to relax/study to',
+                authorName: 'Lofi Girl',
+                thumbnailUrl: 'https://i.ytimg.com/vi/jfKfPfyJRdk/hqdefault.jpg',
+              },
+            ],
+            currentIndex: 0,
+            volume: 70,
+            loopMode: 'all',
+            shuffle: false,
+          },
+        },
+      },
+      appearance: {
+        ...doc.appearance,
+        widgetOrder: [...Object.keys(doc.widgets), 'w-music-1'],
+        hiddenWidgetIds: [],
+      },
+    };
+    window.localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify(seededDoc));
+
+    render(<CornerHudRoot />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('accordion-widget-w-music-1')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Focus Mode' }));
+    const miniPlayer = screen.getByTestId('focus-mini-player');
+
+    // Bắt đầu phát bài 1/1
+    fireEvent.click(
+      within(miniPlayer).getByRole('button', { name: 'Phát nhạc (Focus Mini Player)' }),
+    );
+    expect(
+      within(miniPlayer).getByRole('button', { name: 'Tạm dừng nhạc (Focus Mini Player)' }),
+    ).toBeInTheDocument();
+    expect(within(miniPlayer).getByTestId('focus-mini-track-counter')).toHaveTextContent(
+      'Bài 1/1',
+    );
+
+    // Bấm nút + mở ô dán link ngay trên Mini Player và dán thêm 2 bài
+    fireEvent.click(within(miniPlayer).getByTestId('focus-mini-add-btn'));
+    const addForm = within(miniPlayer).getByTestId('focus-mini-add-form');
+    const addInput = within(addForm).getByLabelText(
+      'Dán thêm link YouTube vào hàng đợi',
+    );
+    fireEvent.change(addInput, {
+      target: {
+        value: 'https://youtu.be/5qap5aO4i9A\nhttps://music.youtube.com/watch?v=DWcJFNfaw9c',
+      },
+    });
+    fireEvent.click(within(addForm).getByRole('button', { name: 'Thêm' }));
+
+    await waitFor(() => {
+      expect(within(miniPlayer).getByTestId('focus-mini-track-counter')).toHaveTextContent(
+        'Bài 1/3',
+      );
+    });
+
+    expect(within(miniPlayer).queryByTestId('focus-mini-add-form')).not.toBeInTheDocument();
+    expect(within(miniPlayer).getByTestId('focus-mini-add-feedback')).toHaveTextContent(
+      '+2 bài vào hàng đợi',
+    );
+    expect(miniPlayer).toHaveTextContent('lofi hip hop radio - beats to relax/study to');
+    expect(
+      within(miniPlayer).getByRole('button', { name: 'Tạm dừng nhạc (Focus Mini Player)' }),
+    ).toBeInTheDocument();
+  });
+
+  it('bấm thử phát lại bài đang bị Chặn nhúng (playable: false) sẽ reset playable: true và thử phát lại', async () => {
+    const doc = createDashboardFromTemplate('it-life');
+    const seededDoc = {
+      ...doc,
+      hasCompletedOnboarding: true,
+      widgets: {
+        ...doc.widgets,
+        'w-music-1': {
+          instanceId: 'w-music-1',
+          type: 'yt-music-queue' as const,
+          title: 'Nhạc YouTube',
+          config: {
+            queue: [
+              {
+                id: 't-1',
+                videoId: 'jfKfPfyJRdk',
+                title: 'lofi hip hop radio - beats to relax/study to',
+                authorName: 'Lofi Girl',
+                thumbnailUrl: 'https://i.ytimg.com/vi/jfKfPfyJRdk/hqdefault.jpg',
+                playable: true,
+              },
+              {
+                id: 't-2',
+                videoId: '5qap5aO4i9A',
+                title: 'Synthwave Chill Radio',
+                authorName: 'Synth Wave',
+                thumbnailUrl: 'https://i.ytimg.com/vi/5qap5aO4i9A/hqdefault.jpg',
+                playable: false,
+              },
+            ],
+            currentIndex: 0,
+            volume: 70,
+            loopMode: 'all',
+            shuffle: false,
+          },
+        },
+      },
+      appearance: {
+        ...doc.appearance,
+        widgetOrder: [...Object.keys(doc.widgets), 'w-music-1'],
+        hiddenWidgetIds: [],
+      },
+    };
+    window.localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify(seededDoc));
+
+    render(<CornerHudRoot />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('accordion-widget-w-music-1')).toBeInTheDocument();
+    });
+
+    const musicAccordion = screen.getByTestId('accordion-widget-w-music-1');
+    fireEvent.click(within(musicAccordion).getByRole('button', { name: /Nhạc YouTube/i }));
+
+    expect(within(musicAccordion).getByText('Chặn nhúng')).toBeInTheDocument();
+    fireEvent.click(
+      within(musicAccordion).getByRole('button', {
+        name: 'Thử lại Synthwave Chill Radio',
+      }),
+    );
+
+    expect(within(musicAccordion).getByTestId('yt-now-playing')).toHaveTextContent(
+      'Synthwave Chill Radio',
+    );
+    expect(within(musicAccordion).getByTestId('yt-track-counter')).toHaveTextContent(
+      'Bài 2/2',
+    );
+    expect(within(musicAccordion).queryByText('Chặn nhúng')).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      const saved = JSON.parse(window.localStorage.getItem(DASHBOARD_STORAGE_KEY)!);
+      expect(saved.widgets['w-music-1'].config.currentIndex).toBe(1);
+      expect(saved.widgets['w-music-1'].config.queue[1].playable).toBe(true);
+    });
   });
 });

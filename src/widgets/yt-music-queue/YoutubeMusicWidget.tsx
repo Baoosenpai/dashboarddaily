@@ -1,6 +1,12 @@
 'use client';
 
-import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -11,6 +17,7 @@ import {
   Plus,
   Repeat,
   Repeat1,
+  RotateCw,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -38,6 +45,7 @@ import {
   normalizeQueueState,
   removeQueueTrack,
   reorderQueueTrack,
+  setTrackPlayable,
 } from '@/lib/music/queue';
 import { parseMultipleYouTubeUrls, parseYouTubeUrl } from '@/lib/music/youtube';
 import {
@@ -73,6 +81,13 @@ function useStandaloneFallbackController(
   const [isAddingTrack, setIsAddingTrack] = useState(false);
   const normalized = normalizeQueueState(config ?? DEFAULT_MUSIC_QUEUE_CONFIG);
   const currentTrack = normalized.queue[normalized.currentIndex] ?? null;
+  const lastNonZeroVolumeRef = useRef(normalized.volume > 0 ? normalized.volume : 60);
+
+  useEffect(() => {
+    if (normalized.volume > 0) {
+      lastNonZeroVolumeRef.current = normalized.volume;
+    }
+  }, [normalized.volume]);
 
   return {
     config: normalized,
@@ -176,13 +191,19 @@ function useStandaloneFallbackController(
       }
     },
     togglePlayPause: () => {
-      if (normalized.queue.length > 0) setIsPlaying((p) => !p);
+      if (normalized.queue.length === 0) return;
+      const nextPlay = !isPlaying;
+      setIsPlaying(nextPlay);
+      if (nextPlay && currentTrack?.playable === false) {
+        onConfigChange(setTrackPlayable(normalized, normalized.currentIndex, true));
+      }
     },
     pause: () => setIsPlaying(false),
     playTrackAtIndex: (idx) => {
       if (normalized.queue[idx]) {
         setIsPlaying(true);
-        onConfigChange({ ...normalized, currentIndex: idx });
+        const retried = setTrackPlayable(normalized, idx, true);
+        onConfigChange({ ...retried, currentIndex: idx });
       }
     },
     playNext: () => {
@@ -207,12 +228,30 @@ function useStandaloneFallbackController(
       onConfigChange({ ...normalized, shuffle: !normalized.shuffle });
     },
     setVolume: (vol) => {
+      const clamped = Math.max(0, Math.min(100, Math.round(vol)));
+      if (clamped > 0) {
+        lastNonZeroVolumeRef.current = clamped;
+      }
+      setIsMuted(clamped === 0);
       onConfigChange({
         ...normalized,
-        volume: Math.max(0, Math.min(100, Math.round(vol))),
+        volume: clamped,
       });
     },
-    toggleMute: () => setIsMuted((m) => !m),
+    toggleMute: () => {
+      const silent = isMuted || normalized.volume === 0;
+      if (silent) {
+        const restored =
+          lastNonZeroVolumeRef.current > 0 ? lastNonZeroVolumeRef.current : 30;
+        lastNonZeroVolumeRef.current = restored;
+        setIsMuted(false);
+        if (normalized.volume !== restored) {
+          onConfigChange({ ...normalized, volume: restored });
+        }
+        return;
+      }
+      setIsMuted(true);
+    },
     seekToRatio: () => undefined,
     moveTrack: (idx, dir) => {
       const target = dir === 'up' ? idx - 1 : idx + 1;
@@ -585,6 +624,18 @@ export function YoutubeMusicWidget({
                     </button>
 
                     <div className="flex shrink-0 items-center gap-0.5">
+                      {track.playable === false ? (
+                        <button
+                          type="button"
+                          onClick={() => playTrackAtIndex(idx)}
+                          aria-label={`Thử lại ${track.title}`}
+                          title="Thử phát lại video này"
+                          className="inline-flex h-6 items-center gap-0.5 rounded px-1.5 text-[10px] font-medium text-amber-300 hover:bg-amber-500/20 hover:text-amber-200"
+                        >
+                          <RotateCw className="h-3 w-3" strokeWidth={1.75} />
+                          <span>Thử lại</span>
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         disabled={idx === 0}

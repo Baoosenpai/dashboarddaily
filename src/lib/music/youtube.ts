@@ -175,7 +175,10 @@ export function parseMultipleYouTubeUrls(
     return { validUrls: [], invalidCount: 0 };
   }
 
-  const tokens = rawInput
+  // Separate back-to-back pasted URLs (e.g. from single-line inputs that strip newlines)
+  const normalizedInput = rawInput.replace(/(?!^)(https?:\/\/)/gi, ' $1');
+
+  const tokens = normalizedInput
     .split(/[\s,;]+/)
     .map((part) => stripOuterWrapperChars(part.trim()))
     .filter(Boolean);

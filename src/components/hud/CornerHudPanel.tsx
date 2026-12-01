@@ -267,6 +267,7 @@ export function CornerHudPanel({
   const [customizerOpen, setCustomizerOpen] = useState(false);
   const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
   const [headerNowMs, setHeaderNowMs] = useState<number | null>(null);
+  const [focusMiniPlayerHidden, setFocusMiniPlayerHidden] = useState(false);
 
   useEffect(() => {
     const initTimer = setTimeout(() => {
@@ -695,6 +696,8 @@ export function CornerHudPanel({
             canDecrease={pomodoro.canDecrease}
             canIncrease={pomodoro.canIncrease}
             deepWorkStatus={deepWorkStatus}
+            miniPlayerHidden={focusMiniPlayerHidden}
+            onMiniPlayerHiddenChange={setFocusMiniPlayerHidden}
             onClockStyleChange={(style) => onFocusClockStyleChange?.(style)}
             onToggleRun={pomodoro.onToggleFromOverlay ?? pomodoro.onToggleRun}
             onReset={pomodoro.onReset}

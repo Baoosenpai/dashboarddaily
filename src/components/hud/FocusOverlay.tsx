@@ -1,6 +1,13 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import {
   Minus,
   Music2,
@@ -36,6 +43,8 @@ export interface FocusOverlayProps {
   canDecrease: boolean;
   canIncrease: boolean;
   deepWorkStatus: FocusOverlayDeepWorkStatus | null;
+  miniPlayerHidden?: boolean;
+  onMiniPlayerHiddenChange?: (hidden: boolean) => void;
   onClockStyleChange: (style: FocusClockStyle) => void;
   onToggleRun: () => void;
   onReset: () => void;
@@ -425,6 +434,8 @@ function ActiveFocusOverlay({
   canDecrease,
   canIncrease,
   deepWorkStatus,
+  miniPlayerHidden: controlledHidden,
+  onMiniPlayerHiddenChange,
   onClockStyleChange,
   onToggleRun,
   onReset,
@@ -435,23 +446,50 @@ function ActiveFocusOverlay({
   const music = useOptionalMusicQueue();
   const [quickUrl, setQuickUrl] = useState('');
   const [quickError, setQuickError] = useState<string | null>(null);
+  const [inlineNotice, setInlineNotice] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
   const [thumbBrokenId, setThumbBrokenId] = useState<string | null>(null);
   const [shipBroken, setShipBroken] = useState(false);
-  const [miniPlayerHidden, setMiniPlayerHidden] = useState(false);
+  const [uncontrolledHidden, setUncontrolledHidden] = useState(false);
   const reopenMusicBtnRef = useRef<HTMLButtonElement | null>(null);
   const miniPlayBtnRef = useRef<HTMLButtonElement | null>(null);
+  const addToggleBtnRef = useRef<HTMLButtonElement | null>(null);
+  const inlineAddInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const inlineNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const isMiniPlayerHidden = controlledHidden ?? uncontrolledHidden;
+  const setMiniPlayerHidden = (hidden: boolean) => {
+    if (onMiniPlayerHiddenChange) {
+      onMiniPlayerHiddenChange(hidden);
+    } else {
+      setUncontrolledHidden(hidden);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (inlineNoticeTimerRef.current !== null) {
+        clearTimeout(inlineNoticeTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (phase !== 'open') return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
+        if (addOpen) {
+          setAddOpen(false);
+          requestAnimationFrame(() => addToggleBtnRef.current?.focus());
+          return;
+        }
         onExit();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [phase, onExit]);
+  }, [addOpen, phase, onExit]);
 
   const remainingRatio = Math.max(0, Math.min(1, 1 - progressRatio));
   const statusLabel =
@@ -461,21 +499,48 @@ function ActiveFocusOverlay({
         ? 'Đang tập trung'
         : 'Tạm dừng';
 
-  const handleQuickAdd = async (event: FormEvent) => {
-    event.preventDefault();
+  const showInlineNotice = (msg: string) => {
+    if (inlineNoticeTimerRef.current !== null) {
+      clearTimeout(inlineNoticeTimerRef.current);
+    }
+    setInlineNotice(msg);
+    inlineNoticeTimerRef.current = setTimeout(() => {
+      setInlineNotice(null);
+      inlineNoticeTimerRef.current = null;
+    }, 2500);
+  };
+
+  const submitQuickAdd = async () => {
     if (!music) return;
     setQuickError(null);
     const trimmed = quickUrl.trim();
     if (!trimmed) {
-      setQuickError('Dán link YouTube để phát.');
+      setQuickError('Dán link YouTube để thêm vào hàng đợi.');
       return;
     }
+    const hadTracks = music.config.queue.length > 0;
     const res = await music.enqueueBatch(trimmed);
     if (!res.ok) {
       setQuickError(res.error ?? 'Link YouTube chưa hợp lệ.');
       return;
     }
     setQuickUrl('');
+    if (hadTracks) {
+      setAddOpen(false);
+      showInlineNotice(`+${res.addedCount} bài vào hàng đợi`);
+    }
+  };
+
+  const handleQuickAdd = async (event: FormEvent) => {
+    event.preventDefault();
+    await submitQuickAdd();
+  };
+
+  const handleQuickInputKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      void submitQuickAdd();
+    }
   };
 
   const track = music?.currentTrack ?? null;
@@ -621,24 +686,36 @@ function ActiveFocusOverlay({
           className="pointer-events-none absolute inset-0 overflow-hidden"
         >
           <div
-            className="hud-sunbeam-ray-a absolute -top-10 left-[12%] h-[68%] w-20 blur-[1px]"
+            className="hud-sunbeam-ray-a absolute -top-10 left-[10%] h-[68%] w-24"
             style={{
               background:
-                'linear-gradient(180deg, rgba(186, 230, 253, 0.14) 0%, rgba(56, 189, 248, 0.06) 55%, transparent 100%)',
+                'linear-gradient(90deg, transparent 0%, rgba(186, 230, 253, 0.14) 50%, transparent 100%)',
+              maskImage:
+                'linear-gradient(180deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.45) 60%, transparent 100%)',
+              WebkitMaskImage:
+                'linear-gradient(180deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.45) 60%, transparent 100%)',
             }}
           />
           <div
-            className="hud-sunbeam-ray-b absolute -top-12 left-[42%] h-[74%] w-24 blur-[1px]"
+            className="hud-sunbeam-ray-b absolute -top-12 left-[40%] h-[74%] w-28"
             style={{
               background:
-                'linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(125, 211, 252, 0.05) 55%, transparent 100%)',
+                'linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.12) 50%, transparent 100%)',
+              maskImage:
+                'linear-gradient(180deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.45) 60%, transparent 100%)',
+              WebkitMaskImage:
+                'linear-gradient(180deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.45) 60%, transparent 100%)',
             }}
           />
           <div
-            className="hud-sunbeam-ray-a absolute -top-8 left-[70%] h-[62%] w-16 blur-[1px]"
+            className="hud-sunbeam-ray-a absolute -top-8 left-[68%] h-[62%] w-20"
             style={{
               background:
-                'linear-gradient(180deg, rgba(165, 243, 252, 0.12) 0%, rgba(56, 189, 248, 0.05) 55%, transparent 100%)',
+                'linear-gradient(90deg, transparent 0%, rgba(165, 243, 252, 0.12) 50%, transparent 100%)',
+              maskImage:
+                'linear-gradient(180deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.45) 60%, transparent 100%)',
+              WebkitMaskImage:
+                'linear-gradient(180deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.45) 60%, transparent 100%)',
               animationDelay: '3.2s',
             }}
           />
@@ -808,9 +885,9 @@ function ActiveFocusOverlay({
           </div>
         </div>
 
-        {/* Synchronized Mini Music Player Bar (collapsible via × in session) */}
+        {/* Synchronized Mini Music Player Bar (session collapsible via ×, inline + batch add) */}
         {music ? (
-          miniPlayerHidden ? (
+          isMiniPlayerHidden ? (
             <div className="flex justify-end">
               <button
                 ref={reopenMusicBtnRef}
@@ -830,13 +907,61 @@ function ActiveFocusOverlay({
           ) : (
             <div
               data-testid="focus-mini-player"
-              className="rounded-xl border border-white/15 bg-black/45 p-2.5 backdrop-blur-md"
+              className="overflow-hidden rounded-xl border border-white/15 bg-black/45 p-2.5 backdrop-blur-md"
             >
               {track ? (
-                <div className="space-y-1.5">
+                <div className="space-y-2">
+                  {/* Inline Batch Add Drawer when user toggles + */}
+                  {addOpen ? (
+                    <form
+                      data-testid="focus-mini-add-form"
+                      onSubmit={(e) => void handleQuickAdd(e)}
+                      className="space-y-1 rounded-lg border border-white/12 bg-black/35 p-1.5"
+                    >
+                      <div className="flex items-stretch gap-1.5">
+                        <textarea
+                          ref={inlineAddInputRef}
+                          rows={2}
+                          aria-label="Dán thêm link YouTube vào hàng đợi"
+                          value={quickUrl}
+                          onKeyDown={handleQuickInputKeyDown}
+                          onChange={(event) => {
+                            setQuickUrl(event.target.value);
+                            if (quickError) setQuickError(null);
+                          }}
+                          placeholder="Dán 1 hoặc nhiều link YouTube..."
+                          className="min-h-[38px] min-w-0 flex-1 resize-none rounded border border-white/18 bg-black/45 px-2 py-1 text-xs leading-snug text-white placeholder:text-zinc-400"
+                        />
+                        <button
+                          type="submit"
+                          disabled={music.isAddingTrack}
+                          className="inline-flex shrink-0 items-center rounded bg-[var(--accent)] px-2.5 text-xs font-semibold text-[var(--accent-fg)] disabled:opacity-50"
+                        >
+                          {music.isAddingTrack ? 'Đang thêm...' : 'Thêm'}
+                        </button>
+                      </div>
+                      {quickError ? (
+                        <p role="alert" className="text-[11px] text-red-300">
+                          {quickError}
+                        </p>
+                      ) : null}
+                    </form>
+                  ) : null}
+
+                  {inlineNotice ? (
+                    <p
+                      role="status"
+                      data-testid="focus-mini-add-feedback"
+                      className="text-[11px] font-medium text-emerald-300"
+                    >
+                      {inlineNotice}
+                    </p>
+                  ) : null}
+
+                  {/* Row 1 (375px–432px safe): Thumbnail + Track Title / Bài X/Y + [+][×] */}
                   <div className="flex items-center gap-2">
                     {thumbBrokenId === track.id ? (
-                      <div className="flex h-9 w-12 shrink-0 items-center justify-center rounded border border-white/12 bg-white/[0.06]">
+                      <div className="flex h-8 w-11 shrink-0 items-center justify-center rounded border border-white/12 bg-white/[0.06]">
                         <Music2 className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.75} />
                       </div>
                     ) : (
@@ -845,7 +970,7 @@ function ActiveFocusOverlay({
                         src={track.thumbnailUrl}
                         alt={track.title}
                         onError={() => setThumbBrokenId(track.id)}
-                        className="h-9 w-12 shrink-0 rounded border border-white/12 object-cover"
+                        className="h-8 w-11 shrink-0 rounded border border-white/12 object-cover"
                       />
                     )}
 
@@ -869,6 +994,56 @@ function ActiveFocusOverlay({
 
                     <div className="flex shrink-0 items-center gap-1">
                       <button
+                        ref={addToggleBtnRef}
+                        type="button"
+                        data-testid="focus-mini-add-btn"
+                        aria-label="Thêm link YouTube vào hàng đợi"
+                        aria-expanded={addOpen}
+                        title={addOpen ? 'Đóng ô thêm link' : 'Thêm bài YouTube'}
+                        onClick={() => {
+                          setQuickError(null);
+                          setAddOpen((prev) => {
+                            const next = !prev;
+                            if (next) {
+                              requestAnimationFrame(() =>
+                                inlineAddInputRef.current?.focus(),
+                              );
+                            }
+                            return next;
+                          });
+                        }}
+                        className={`inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors active:scale-[0.97] ${
+                          addOpen
+                            ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'border-white/15 bg-white/[0.06] text-zinc-200 hover:bg-white/12 hover:text-white'
+                        }`}
+                      >
+                        <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="focus-mini-close-btn"
+                        aria-label="Đóng trình phát nhạc"
+                        title="Tạm dừng và ẩn trình phát nhạc"
+                        onClick={() => {
+                          music.pause();
+                          setAddOpen(false);
+                          setMiniPlayerHidden(true);
+                          requestAnimationFrame(() =>
+                            reopenMusicBtnRef.current?.focus(),
+                          );
+                        }}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/10 hover:text-white active:scale-[0.97]"
+                      >
+                        <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Row 2: Transport Left + Volume Slider Right */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
                         type="button"
                         disabled={!music.canPlayPrev}
                         onClick={music.playPrev}
@@ -886,7 +1061,7 @@ function ActiveFocusOverlay({
                             ? 'Tạm dừng nhạc (Focus Mini Player)'
                             : 'Phát nhạc (Focus Mini Player)'
                         }
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[var(--accent)] text-[var(--accent-fg)] active:scale-[0.97]"
+                        className="inline-flex h-7 w-8 items-center justify-center rounded-md bg-[var(--accent)] text-[var(--accent-fg)] active:scale-[0.97]"
                       >
                         {music.isPlaying ? (
                           <Pause className="h-3.5 w-3.5" strokeWidth={2} />
@@ -903,62 +1078,47 @@ function ActiveFocusOverlay({
                       >
                         <SkipForward className="h-3.5 w-3.5" strokeWidth={1.75} />
                       </button>
+                    </div>
+
+                    <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
                       <button
                         type="button"
-                        data-testid="focus-mini-close-btn"
-                        aria-label="Đóng trình phát nhạc"
-                        title="Tạm dừng và ẩn trình phát nhạc"
-                        onClick={() => {
-                          music.pause();
-                          setMiniPlayerHidden(true);
-                          requestAnimationFrame(() =>
-                            reopenMusicBtnRef.current?.focus(),
-                          );
-                        }}
-                        className="ml-0.5 inline-flex h-6 w-6 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/10 hover:text-white active:scale-[0.97]"
+                        onClick={music.toggleMute}
+                        aria-label={
+                          music.isMuted || music.config.volume === 0
+                            ? 'Bật tiếng (Focus Mini Player)'
+                            : 'Tắt tiếng (Focus Mini Player)'
+                        }
+                        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-zinc-300 transition-colors hover:bg-white/10 hover:text-white"
                       >
-                        <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        {music.isMuted || music.config.volume === 0 ? (
+                          <VolumeX className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        ) : (
+                          <Volume2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        )}
                       </button>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={music.isMuted ? 0 : music.config.volume}
+                        aria-label="Âm lượng nhạc (Focus Mini Player)"
+                        aria-valuetext={`${music.isMuted ? 0 : music.config.volume}%`}
+                        onChange={(event) => music.setVolume(Number(event.target.value))}
+                        className="min-h-[24px] w-full max-w-[96px] flex-1"
+                      />
+                      <span className="tabular-nums w-7 shrink-0 text-right text-[10px] text-zinc-300">
+                        {music.isMuted ? 0 : music.config.volume}%
+                      </span>
                     </div>
                   </div>
 
-                  {/* Slim Volume + Playback Progress Row */}
-                  <div className="flex items-center gap-2 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={music.toggleMute}
-                      aria-label={
-                        music.isMuted || music.config.volume === 0
-                          ? 'Bật tiếng (Focus Mini Player)'
-                          : 'Tắt tiếng (Focus Mini Player)'
-                      }
-                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-zinc-300 transition-colors hover:bg-white/10 hover:text-white"
-                    >
-                      {music.isMuted || music.config.volume === 0 ? (
-                        <VolumeX className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      ) : (
-                        <Volume2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      )}
-                    </button>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={music.isMuted ? 0 : music.config.volume}
-                      aria-label="Âm lượng nhạc (Focus Mini Player)"
-                      aria-valuetext={`${music.isMuted ? 0 : music.config.volume}%`}
-                      onChange={(event) => music.setVolume(Number(event.target.value))}
-                      className="min-h-[24px] !w-24 shrink-0"
+                  {/* Slim Bottom Edge Progress Bar */}
+                  <div className="h-[3px] w-full overflow-hidden rounded-full bg-white/12">
+                    <div
+                      className="h-full bg-[var(--accent)] transition-[width] duration-300"
+                      style={{ width: `${trackPct}%` }}
                     />
-                    <span className="tabular-nums w-7 shrink-0 text-[10px] text-zinc-300">
-                      {music.isMuted ? 0 : music.config.volume}%
-                    </span>
-                    <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-white/12">
-                      <div
-                        className="h-full bg-[var(--accent)] transition-[width] duration-300"
-                        style={{ width: `${trackPct}%` }}
-                      />
-                    </div>
                   </div>
                 </div>
               ) : (
@@ -973,7 +1133,6 @@ function ActiveFocusOverlay({
                       aria-label="Đóng trình phát nhạc"
                       title="Ẩn thanh nhạc"
                       onClick={() => {
-                        music.pause();
                         setMiniPlayerHidden(true);
                         requestAnimationFrame(() =>
                           reopenMusicBtnRef.current?.focus(),
@@ -984,22 +1143,23 @@ function ActiveFocusOverlay({
                       <X className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </button>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="text"
+                  <div className="flex items-stretch gap-1.5">
+                    <textarea
+                      rows={2}
                       aria-label="Dán nhanh link YouTube trong Focus Mode"
                       value={quickUrl}
+                      onKeyDown={handleQuickInputKeyDown}
                       onChange={(event) => {
                         setQuickUrl(event.target.value);
                         if (quickError) setQuickError(null);
                       }}
                       placeholder="Dán 1 hoặc nhiều link YouTube..."
-                      className="h-7 min-w-0 flex-1 rounded border border-white/18 bg-black/40 px-2 text-xs text-white placeholder:text-zinc-400"
+                      className="min-h-[38px] min-w-0 flex-1 resize-none rounded border border-white/18 bg-black/40 px-2 py-1 text-xs leading-snug text-white placeholder:text-zinc-400"
                     />
                     <button
                       type="submit"
                       disabled={music.isAddingTrack}
-                      className="inline-flex h-7 shrink-0 items-center rounded bg-[var(--accent)] px-2.5 text-xs font-semibold text-[var(--accent-fg)] disabled:opacity-50"
+                      className="inline-flex shrink-0 items-center rounded bg-[var(--accent)] px-2.5 text-xs font-semibold text-[var(--accent-fg)] disabled:opacity-50"
                     >
                       {music.isAddingTrack ? 'Đang thêm...' : 'Thêm'}
                     </button>

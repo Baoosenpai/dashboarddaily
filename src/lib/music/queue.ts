@@ -257,3 +257,21 @@ export function reorderQueueTrack(
     currentIndex: nextCurrentIndex,
   };
 }
+
+export function setTrackPlayable(
+  state: YoutubeMusicQueueConfig,
+  index: number,
+  playable: boolean,
+): YoutubeMusicQueueConfig {
+  const normalized = normalizeQueueState(state);
+  if (index < 0 || index >= normalized.queue.length) {
+    return normalized;
+  }
+
+  return {
+    ...normalized,
+    queue: normalized.queue.map((item, idx) =>
+      idx === index ? { ...item, playable } : item,
+    ),
+  };
+}

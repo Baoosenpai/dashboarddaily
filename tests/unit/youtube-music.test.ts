@@ -21,6 +21,7 @@ import {
   getPrevTrackIndex,
   removeQueueTrack,
   reorderQueueTrack,
+  setTrackPlayable,
 } from '@/lib/music/queue';
 import {
   parseMultipleYouTubeUrls,
@@ -293,6 +294,14 @@ describe('YouTube URL parser, Discord-style queue logic & /api/music/oembed', ()
     expect(getNextTrackIndex(allBlocked, { reason: 'error' })).toEqual({
       nextIndex: null,
       shouldPlay: false,
+    });
+
+    // Resetting playable via setTrackPlayable unlocks the manually retried track cleanly
+    const retriedState = setTrackPlayable(blockedMiddleQueue, 1, true);
+    expect(retriedState.queue[1]?.playable).toBe(true);
+    expect(getNextTrackIndex(retriedState, { reason: 'manual' })).toEqual({
+      nextIndex: 1,
+      shouldPlay: true,
     });
   });
 });
