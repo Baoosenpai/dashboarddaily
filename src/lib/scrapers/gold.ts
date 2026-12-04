@@ -1,4 +1,8 @@
 import * as cheerio from 'cheerio';
+import {
+  CircuitBreakerOpenError,
+  upstreamCircuitBreaker,
+} from '@/lib/http/circuit-breaker';
 import { SafeFetchError, safeFetchText } from '@/lib/http/safe-fetch';
 import {
   GoldBrandPricesSchema,
@@ -10,6 +14,7 @@ import {
   type GoldPriceRow,
   type WorldGold,
 } from '@/lib/schemas/api';
+import { sanitizeScrapedText } from '@/lib/security/validators';
 
 export const GOLD_SOURCE_URLS = {
   world: 'https://webgia.com/gia-vang/the-gioi/',
@@ -127,7 +132,7 @@ type DetectedGoldUnit =
   | 'unknown';
 
 function normalizeWhitespace(value: string): string {
-  return value.replace(/\s+/g, ' ').trim();
+  return sanitizeScrapedText(value, 500);
 }
 
 function stripVietnameseAccents(value: string): string {
@@ -907,11 +912,25 @@ export function parseGoldBrandHtml(
     sourceUrl,
     unit: 'đ/chỉ',
     updatedLabel: extractUpdatedLabel($),
-    items: sortedRows,
+    items: sortedRows.map((row) => ({
+      ...row,
+      name: sanitizeScrapedText(row.name, 160),
+    })),
   });
 }
 
 async function fetchBrandLive(brandId: GoldBrandId): Promise<GoldBrandPrices> {
+  const circuitKey = `gold:${brandId}`;
+  const circuitCheck = upstreamCircuitBreaker.canRequest(circuitKey);
+  if (!circuitCheck.allowed) {
+    console.warn('[circuit-breaker]', {
+      source: circuitKey,
+      state: circuitCheck.state,
+      retryAfterMs: circuitCheck.retryAfterMs,
+    });
+    throw new CircuitBreakerOpenError(circuitKey, circuitCheck.retryAfterMs);
+  }
+
   const meta = BRAND_META[brandId];
   const candidates = meta.fallbackUrl
     ? [meta.primaryUrl, meta.fallbackUrl]
@@ -928,32 +947,54 @@ async function fetchBrandLive(brandId: GoldBrandId): Promise<GoldBrandPrices> {
           response.status,
         );
       }
-      return parseGoldBrandHtml(response.text, brandId, url);
+      const parsed = parseGoldBrandHtml(response.text, brandId, url);
+      upstreamCircuitBreaker.recordSuccess(circuitKey);
+      return parsed;
     } catch (error) {
       lastError = error;
     }
   }
 
+  upstreamCircuitBreaker.recordFailure(circuitKey);
   throw lastError instanceof Error
     ? lastError
     : new SafeFetchError('UPSTREAM_ERROR', `Không thể tải giá vàng ${meta.brandName}.`);
 }
 
 async function fetchWorldLive(): Promise<WorldGold> {
-  const response = await safeFetchText(GOLD_SOURCE_URLS.world, { timeoutMs: 8000 });
-  if (!response.ok) {
-    throw new SafeFetchError(
-      'UPSTREAM_ERROR',
-      `Nguồn vàng thế giới trả về HTTP ${response.status}.`,
-      response.status,
-    );
+  const circuitKey = 'gold:world';
+  const circuitCheck = upstreamCircuitBreaker.canRequest(circuitKey);
+  if (!circuitCheck.allowed) {
+    console.warn('[circuit-breaker]', {
+      source: circuitKey,
+      state: circuitCheck.state,
+      retryAfterMs: circuitCheck.retryAfterMs,
+    });
+    throw new CircuitBreakerOpenError(circuitKey, circuitCheck.retryAfterMs);
   }
-  return parseWorldGoldHtml(response.text);
+
+  try {
+    const response = await safeFetchText(GOLD_SOURCE_URLS.world, { timeoutMs: 8000 });
+    if (!response.ok) {
+      throw new SafeFetchError(
+        'UPSTREAM_ERROR',
+        `Nguồn vàng thế giới trả về HTTP ${response.status}.`,
+        response.status,
+      );
+    }
+    const parsed = parseWorldGoldHtml(response.text);
+    upstreamCircuitBreaker.recordSuccess(circuitKey);
+    return parsed;
+  } catch (error) {
+    upstreamCircuitBreaker.recordFailure(circuitKey);
+    throw error;
+  }
 }
 
 export interface LiveGoldFetchResult {
   payload: GoldPayload;
   allFresh: boolean;
+  circuitOpen?: boolean;
   warning?: string;
 }
 
@@ -973,7 +1014,18 @@ export async function fetchLiveGold(
     btmcRes.status === 'fulfilled' ||
     sjcRes.status === 'fulfilled';
 
+  const anyCircuitOpen = [worldRes, btmhRes, btmcRes, sjcRes].some(
+    (res) => res.status === 'rejected' && res.reason instanceof CircuitBreakerOpenError,
+  );
+
   if (!anyLiveSuccess) {
+    if (anyCircuitOpen) {
+      const firstOpen = [worldRes, btmhRes, btmcRes, sjcRes].find(
+        (res): res is PromiseRejectedResult & { reason: CircuitBreakerOpenError } =>
+          res.status === 'rejected' && res.reason instanceof CircuitBreakerOpenError,
+      );
+      throw new CircuitBreakerOpenError('gold', firstOpen?.reason.retryAfterMs ?? 60_000);
+    }
     throw new SafeFetchError(
       'UPSTREAM_ERROR',
       'Không thể tải dữ liệu giá vàng từ bất kỳ nguồn nào.',
@@ -1020,6 +1072,7 @@ export async function fetchLiveGold(
   return {
     payload,
     allFresh,
+    ...(anyCircuitOpen ? { circuitOpen: true } : {}),
     ...(allFresh
       ? {}
       : {

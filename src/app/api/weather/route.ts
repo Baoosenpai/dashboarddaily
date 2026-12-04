@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { weatherCache } from '@/lib/cache/ttl-cache';
+import {
+  CircuitBreakerOpenError,
+  upstreamCircuitBreaker,
+} from '@/lib/http/circuit-breaker';
 import { SafeFetchError, safeFetchText } from '@/lib/http/safe-fetch';
 import {
   WeatherPayloadSchema,
@@ -10,6 +14,7 @@ import {
   type WeatherPayload,
 } from '@/lib/schemas/api';
 import {
+  FORCE_REFRESH_COOLDOWN_MS,
   apiErrorResponse,
   cdnCacheHeaders,
   enforceApiRateLimit,
@@ -86,14 +91,18 @@ export async function GET(
   const requestedRefresh = request.nextUrl.searchParams.get('refresh') === '1';
 
   const cached = weatherCache.getEntry(cacheKey);
-  if (cached && cached.fresh && !requestedRefresh) {
+  const allowForceRefresh =
+    requestedRefresh &&
+    (!cached || Date.now() - cached.createdAt >= FORCE_REFRESH_COOLDOWN_MS);
+
+  if (cached && cached.fresh && !allowForceRefresh) {
     return NextResponse.json(
       {
         data: cached.value,
         updatedAt: new Date(cached.createdAt).toISOString(),
         source: 'cache',
       },
-      { headers: cdnCacheHeaders(900) },
+      { headers: cdnCacheHeaders(900, { forceRefresh: requestedRefresh }) },
     );
   }
 
@@ -111,7 +120,22 @@ export async function GET(
   openMeteoUrl.searchParams.set('forecast_days', String(days));
   openMeteoUrl.searchParams.set('timezone', 'Asia/Ho_Chi_Minh');
 
+  const WEATHER_CIRCUIT_KEY = 'open-meteo';
+
   try {
+    const circuitCheck = upstreamCircuitBreaker.canRequest(WEATHER_CIRCUIT_KEY);
+    if (!circuitCheck.allowed) {
+      console.warn('[circuit-breaker]', {
+        source: WEATHER_CIRCUIT_KEY,
+        state: circuitCheck.state,
+        retryAfterMs: circuitCheck.retryAfterMs,
+      });
+      throw new CircuitBreakerOpenError(
+        WEATHER_CIRCUIT_KEY,
+        circuitCheck.retryAfterMs,
+      );
+    }
+
     const response = await safeFetchText(openMeteoUrl.toString(), {
       timeoutMs: 8000,
       headers: {
@@ -185,6 +209,8 @@ export async function GET(
       daily: dailyItems,
     });
 
+    upstreamCircuitBreaker.recordSuccess(WEATHER_CIRCUIT_KEY);
+
     const entry = weatherCache.set(cacheKey, payload);
     return NextResponse.json(
       {
@@ -195,6 +221,11 @@ export async function GET(
       { headers: cdnCacheHeaders(900, { forceRefresh: requestedRefresh }) },
     );
   } catch (error) {
+    const circuitOpen = error instanceof CircuitBreakerOpenError;
+    if (!circuitOpen) {
+      upstreamCircuitBreaker.recordFailure(WEATHER_CIRCUIT_KEY);
+    }
+
     if (cached) {
       return NextResponse.json(
         {
@@ -202,6 +233,7 @@ export async function GET(
           updatedAt: new Date(cached.createdAt).toISOString(),
           source: 'stale-cache',
           stale: true,
+          ...(circuitOpen ? { circuitOpen: true } : {}),
           warning:
             'Không thể kết nối Open-Meteo lúc này; đang hiển thị dữ liệu thời tiết đã lưu gần nhất.',
         },
@@ -211,6 +243,14 @@ export async function GET(
             stale: true,
           }),
         },
+      );
+    }
+
+    if (circuitOpen) {
+      return apiErrorResponse(
+        'UPSTREAM_ERROR',
+        'Nguồn Open-Meteo đang tạm ngưng tự động (circuit breaker mở).',
+        503,
       );
     }
 

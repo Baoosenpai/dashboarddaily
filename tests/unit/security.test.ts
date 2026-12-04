@@ -16,9 +16,14 @@ import {
   goldCache,
   petrolimexCache,
   stockCache,
+  weatherCache,
 } from '@/lib/cache/ttl-cache';
 import { parseDashboardImport, serializeDashboardExport } from '@/lib/domain/export-import';
 import { createDashboardFromTemplate } from '@/lib/domain/templates';
+import {
+  UpstreamCircuitBreaker,
+  resetUpstreamCircuitBreakers,
+} from '@/lib/http/circuit-breaker';
 import { buildPinnedDnsLookup, safeFetchText } from '@/lib/http/safe-fetch';
 import { validateWidgetConfig } from '@/lib/registry/widget-registry';
 import { PcPriceRequestSchema } from '@/lib/schemas/api';
@@ -26,17 +31,26 @@ import { DashboardAppearanceSchema } from '@/lib/schemas/dashboard';
 import { PcPartItemSchema } from '@/lib/schemas/widgets';
 import {
   BoundedMemoryRateLimiter,
+  enforceApiRateLimit,
   extractClientIp,
   resetApiRateLimiters,
 } from '@/lib/security/api-guards';
 import {
   hasForbiddenObjectKeys,
   hasValidRasterImageMagicBytes,
+  isSafeRasterDataUrl,
+  sanitizeScrapedText,
 } from '@/lib/security/validators';
 import {
   SEED_GOLD_SNAPSHOT,
+  parseGoldBrandHtml,
 } from '@/lib/scrapers/gold';
-import { SEED_PETROLIMEX_SNAPSHOT } from '@/lib/scrapers/petrolimex';
+import {
+  SEED_PETROLIMEX_SNAPSHOT,
+  parsePetrolimexHtml,
+} from '@/lib/scrapers/petrolimex';
+import { parsePcPriceHtml } from '@/lib/scrapers/pc-price';
+import { normalizeYahooStockSymbol } from '@/lib/scrapers/stocks';
 import {
   DASHBOARD_CORRUPTED_BACKUP_KEY,
   DASHBOARD_STORAGE_KEY,
@@ -47,6 +61,8 @@ import { proxy } from '@/proxy';
 describe('Security hardening verification', () => {
   beforeEach(() => {
     resetApiRateLimiters();
+    resetUpstreamCircuitBreakers();
+    weatherCache.clear();
     goldCache.clear();
     petrolimexCache.clear();
     stockCache.clear();
@@ -524,24 +540,55 @@ describe('Security hardening verification', () => {
     );
     expect(sidepanelHtml).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/i);
     expect(sidepanelHtml).not.toMatch(/\son[a-z]+\s*=/i);
+    expect(sidepanelHtml).not.toContain('allow="clipboard-write"');
+    expect(sidepanelHtml).toContain(
+      'sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"',
+    );
     expect(sidepanelHtml).toContain('config.js');
     expect(sidepanelHtml).toContain('sidepanel.js');
   });
 
-  it('extracts client IP safely based on VERCEL and TRUST_PROXY environment flags', () => {
+  it('extracts client IP safely based on VERCEL and TRUST_PROXY, falls back to subnet + UA hash, and audits safely', () => {
     const spoofedReq = new NextRequest('http://localhost/api/gold', {
       headers: {
         'x-vercel-forwarded-for': '198.51.100.10',
         'cf-connecting-ip': '198.51.100.20',
         'x-real-ip': '198.51.100.30',
         'x-forwarded-for': '198.51.100.40, 10.0.0.1',
+        'user-agent': 'Mozilla/5.0 VitestBrowser/1.0',
       },
     });
 
-    // Without VERCEL=1 or TRUST_PROXY=true, ignore all proxy headers
+    // Without VERCEL=1 or TRUST_PROXY=true, produce semi-anonymous /24 subnet + ua hash (never full IP or shared bare 'local')
     vi.stubEnv('VERCEL', '');
     vi.stubEnv('TRUST_PROXY', '');
-    expect(extractClientIp(spoofedReq)).toBe('local');
+    const fallbackWithIp = extractClientIp(spoofedReq);
+    expect(fallbackWithIp).toMatch(/^subnet:198\.51\.100\.0\/24:ua_[a-f0-9]{8}$/);
+
+    // IPv6 fallback masks to /48 + ua hash
+    const ipv6FallbackReq = new NextRequest('http://localhost/api/gold', {
+      headers: {
+        'x-forwarded-for': '2001:db8:85a3:9999::42',
+        'user-agent': 'Mozilla/5.0 VitestBrowser/1.0',
+      },
+    });
+    expect(extractClientIp(ipv6FallbackReq)).toMatch(
+      /^subnet:2001:db8:85a3::\/48:ua_[a-f0-9]{8}$/,
+    );
+
+    // Local requests without proxy IP headers distinguish clients by User-Agent hash
+    const localReqA = new NextRequest('http://localhost/api/gold', {
+      headers: { 'user-agent': 'AgentA/1.0' },
+    });
+    const localReqB = new NextRequest('http://localhost/api/gold', {
+      headers: { 'user-agent': 'AgentB/2.0' },
+    });
+    const localKeyA = extractClientIp(localReqA);
+    const localKeyB = extractClientIp(localReqB);
+    expect(localKeyA).toMatch(/^local:ua_[a-f0-9]{8}$/);
+    expect(localKeyB).toMatch(/^local:ua_[a-f0-9]{8}$/);
+    expect(localKeyA).not.toBe('local');
+    expect(localKeyA).not.toBe(localKeyB);
 
     // On Vercel (VERCEL=1), trust x-vercel-forwarded-for exclusively over unverified headers
     vi.stubEnv('VERCEL', '1');
@@ -549,9 +596,14 @@ describe('Security hardening verification', () => {
     expect(extractClientIp(spoofedReq)).toBe('198.51.100.10');
 
     const forwardedOnlyReq = new NextRequest('http://localhost/api/gold', {
-      headers: { 'x-forwarded-for': '203.0.113.99' },
+      headers: {
+        'x-forwarded-for': '203.0.113.99',
+        'user-agent': 'Mozilla/5.0',
+      },
     });
-    expect(extractClientIp(forwardedOnlyReq)).toBe('local');
+    expect(extractClientIp(forwardedOnlyReq)).toMatch(
+      /^subnet:203\.0\.113\.0\/24:ua_[a-f0-9]{8}$/,
+    );
 
     // When TRUST_PROXY=true (outside Vercel), trust proxy chain headers in priority order
     vi.stubEnv('VERCEL', '');
@@ -566,10 +618,30 @@ describe('Security hardening verification', () => {
       },
     });
     expect(extractClientIp(realIpReq)).toBe('203.0.113.88');
+
+    // ENABLE_IP_AUDIT_LOG masks IP to /24 and never logs full IP, cookies, or auth tokens
+    vi.stubEnv('VERCEL', '1');
+    vi.stubEnv('ENABLE_IP_AUDIT_LOG', 'true');
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const sensitiveReq = new NextRequest('http://localhost/api/gold', {
+      headers: {
+        'x-vercel-forwarded-for': '198.51.100.42',
+        cookie: 'session=super-secret-cookie-value',
+        authorization: 'Bearer secret-jwt-token',
+      },
+    });
+    expect(enforceApiRateLimit(sensitiveReq, 'gold')).toBeNull();
+    expect(infoSpy).toHaveBeenCalledTimes(1);
+    const loggedPayload = JSON.stringify(infoSpy.mock.calls[0]);
+    expect(loggedPayload).toContain('[ip-audit]');
+    expect(loggedPayload).toContain('198.51.100.0/24');
+    expect(loggedPayload).not.toContain('198.51.100.42');
+    expect(loggedPayload).not.toContain('super-secret-cookie-value');
+    expect(loggedPayload).not.toContain('secret-jwt-token');
   });
 
-  it('validates PNG, JPEG, GIF, WebP, and AVIF magic bytes strictly', () => {
-    // Valid headers
+  it('validates PNG, JPEG, and WebP magic bytes + Data URLs strictly (rejecting GIF, AVIF, and SVG)', () => {
+    // Valid headers (PNG, JPEG, WebP only)
     expect(
       hasValidRasterImageMagicBytes(
         Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 1]),
@@ -579,23 +651,23 @@ describe('Security hardening verification', () => {
       hasValidRasterImageMagicBytes(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0])),
     ).toBe(true); // JPEG
     expect(
-      hasValidRasterImageMagicBytes(Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61])),
-    ).toBe(true); // GIF89a
-    expect(
-      hasValidRasterImageMagicBytes(Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x37, 0x61])),
-    ).toBe(true); // GIF87a
-    expect(
       hasValidRasterImageMagicBytes(
         Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50]),
       ),
     ).toBe(true); // WebP
+
+    // Disallowed formats (GIF, AVIF, SVG) & spoofed headers
+    expect(
+      hasValidRasterImageMagicBytes(Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61])),
+    ).toBe(false); // GIF89a
+    expect(
+      hasValidRasterImageMagicBytes(Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x37, 0x61])),
+    ).toBe(false); // GIF87a
     expect(
       hasValidRasterImageMagicBytes(
         Uint8Array.from([0x00, 0x00, 0x00, 0x1c, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66]),
       ),
-    ).toBe(true); // AVIF
-
-    // Spoofed or invalid headers
+    ).toBe(false); // AVIF
     expect(
       hasValidRasterImageMagicBytes(new TextEncoder().encode('<svg onload=x>')),
     ).toBe(false);
@@ -613,6 +685,213 @@ describe('Security hardening verification', () => {
       ),
     ).toBe(false); // MP4 isom
     expect(hasValidRasterImageMagicBytes(Uint8Array.from([0xff, 0xd8]))).toBe(false);
+
+    // Data URL allowlist rejects gif, avif, svg+xml
+    expect(isSafeRasterDataUrl('data:image/png;base64,iVBORw0KGgo=')).toBe(true);
+    expect(isSafeRasterDataUrl('data:image/jpeg;base64,/9j/4AAQ')).toBe(true);
+    expect(isSafeRasterDataUrl('data:image/webp;base64,UklGRh4AAABXRUJQ')).toBe(true);
+    expect(isSafeRasterDataUrl('data:image/gif;base64,R0lGODlh')).toBe(false);
+    expect(isSafeRasterDataUrl('data:image/avif;base64,AAAAIGZ0eXBhdmlm')).toBe(false);
+    expect(isSafeRasterDataUrl('data:image/svg+xml;base64,PHN2Zz4=')).toBe(false);
+  });
+
+  it('enforces 60s refresh cooldown on /api/weather?refresh=1', async () => {
+    const now = Date.now();
+    weatherCache.set(
+      '21.03,105.85,days=5',
+      {
+        latitude: 21.03,
+        longitude: 105.85,
+        timezone: 'Asia/Ho_Chi_Minh',
+        current: {
+          temperature: 26,
+          apparentTemperature: 28,
+          humidity: 72,
+          windSpeed: 10,
+          weatherCode: 2,
+          observedAt: '2026-12-04T09:00',
+        },
+        daily: [
+          {
+            date: '2026-12-04',
+            weatherCode: 2,
+            tempMax: 28,
+            tempMin: 21,
+            precipitationProbabilityMax: 15,
+          },
+        ],
+      },
+      { now },
+    );
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const res = await getWeather(
+      new NextRequest('http://localhost/api/weather?lat=21.03&lon=105.85&refresh=1'),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.source).toBe('cache');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('blocks SSRF/traversal characters in stock symbols via allowlist and /api/stocks returns 400', async () => {
+    const invalidSymbols = [
+      '../etc/passwd',
+      'https://evil.com/FPT',
+      'http://127.0.0.1/FPT',
+      'FPT?foo=bar',
+      'FPT#frag',
+      'FPT@evil',
+      'FPT VCB',
+      'A',
+      'TOOLONGSYMBOL',
+    ];
+
+    for (const bad of invalidSymbols) {
+      expect(() => normalizeYahooStockSymbol(bad)).toThrow();
+      const res = await getStocks(
+        new NextRequest(
+          `http://localhost/api/stocks?symbols=${encodeURIComponent(bad)}`,
+        ),
+      );
+      expect(res.status).toBe(400);
+      const json = await res.json();
+      expect(json.error.code).toBe('VALIDATION_ERROR');
+    }
+
+    // Valid allowlisted symbols continue to normalize cleanly
+    expect(normalizeYahooStockSymbol('fpt')).toEqual({
+      displaySymbol: 'FPT',
+      yahooSymbol: 'FPT.VN',
+    });
+    expect(normalizeYahooStockSymbol('^vnindex')).toEqual({
+      displaySymbol: '^VNINDEX',
+      yahooSymbol: '^VNINDEX.VN',
+    });
+  });
+
+  it('opens circuit breaker after 5 consecutive failures, returns cached/fallback with circuitOpen: true, and recovers via HALF_OPEN', async () => {
+    let fakeNow = 1_700_000_000_000;
+    const breaker = new UpstreamCircuitBreaker({
+      failureThreshold: 5,
+      failureWindowMs: 5 * 60_000,
+      openDurationMs: 10 * 60_000,
+      now: () => fakeNow,
+    });
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    for (let i = 0; i < 4; i += 1) {
+      expect(breaker.recordFailure('test-upstream')).toBe('CLOSED');
+      expect(breaker.canRequest('test-upstream').allowed).toBe(true);
+    }
+    expect(breaker.recordFailure('test-upstream')).toBe('OPEN');
+    expect(breaker.getState('test-upstream')).toBe('OPEN');
+    expect(breaker.canRequest('test-upstream')).toMatchObject({
+      allowed: false,
+      state: 'OPEN',
+    });
+    expect(warnSpy).toHaveBeenCalled();
+
+    // Advance 10 minutes -> HALF_OPEN allows 1 recovery probe
+    fakeNow += 10 * 60_000;
+    expect(breaker.getState('test-upstream')).toBe('HALF_OPEN');
+    expect(breaker.canRequest('test-upstream')).toMatchObject({
+      allowed: true,
+      state: 'HALF_OPEN',
+    });
+    expect(breaker.canRequest('test-upstream').allowed).toBe(false); // Concurrent extra calls blocked while probe runs
+
+    // Probe failure re-opens circuit; another 10 min + success closes it
+    expect(breaker.recordFailure('test-upstream')).toBe('OPEN');
+    fakeNow += 10 * 60_000;
+    expect(breaker.canRequest('test-upstream')).toMatchObject({
+      allowed: true,
+      state: 'HALF_OPEN',
+    });
+    breaker.recordSuccess('test-upstream');
+    expect(breaker.getState('test-upstream')).toBe('CLOSED');
+    expect(breaker.canRequest('test-upstream').allowed).toBe(true);
+
+    // End-to-end check on /api/petrolimex: 5 failures open circuit; 6th request skips fetch and returns circuitOpen: true
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new Error('Upstream down'));
+
+    for (let i = 0; i < 5; i += 1) {
+      const res = await getPetrolimex(
+        new NextRequest('http://localhost/api/petrolimex', {
+          headers: { 'user-agent': `cb-probe-${i}` },
+        }),
+      );
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.source).toBe('seed-fallback');
+      expect(body.circuitOpen).toBeUndefined();
+    }
+
+    const callsBeforeOpen = fetchSpy.mock.calls.length;
+    const circuitOpenRes = await getPetrolimex(
+      new NextRequest('http://localhost/api/petrolimex', {
+        headers: { 'user-agent': 'cb-probe-open' },
+      }),
+    );
+    expect(circuitOpenRes.status).toBe(200);
+    const circuitOpenBody = await circuitOpenRes.json();
+    expect(circuitOpenBody.source).toBe('seed-fallback');
+    expect(circuitOpenBody.stale).toBe(true);
+    expect(circuitOpenBody.circuitOpen).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(callsBeforeOpen);
+  });
+
+  it('sanitizes HTML tags and control characters from scraped upstream text', () => {
+    const cleaned = sanitizeScrapedText(
+      'Xăng <script>alert(1)</script><img src=x onerror=alert(1)> RON   95\u0000\u0007',
+      180,
+    );
+    expect(cleaned).toBe('Xăng alert(1) RON 95');
+    expect(cleaned).not.toContain('<');
+    expect(cleaned).not.toContain('>');
+    expect(cleaned).not.toMatch(/[\u0000-\u001F\u007F]/);
+
+    // Parser defense-in-depth against decoded HTML entities (&lt;script&gt; / &lt;img&gt;)
+    const injectedPetrolHtml = `
+      <html><body>
+        <table>
+          <thead><tr><th>Mặt hàng</th><th>Vùng 1</th><th>Vùng 2</th></tr></thead>
+          <tbody>
+            <tr><td>Xăng E10 &lt;script&gt;xss()&lt;/script&gt; RON 95-V</td><td>21.350</td><td>21.770</td></tr>
+          </tbody>
+        </table>
+      </body></html>
+    `;
+    const petrolParsed = parsePetrolimexHtml(injectedPetrolHtml);
+    expect(petrolParsed.items[0]?.name).toBe('Xăng E10 xss() RON 95-V');
+    expect(petrolParsed.items[0]?.name).not.toContain('<');
+
+    const injectedGoldHtml = `
+      <html><body>
+        <table>
+          <thead><tr><th>Loại vàng</th><th>Mua vào</th><th>Bán ra</th></tr></thead>
+          <tbody>
+            <tr><td>SJC &lt;img onerror=alert(1)&gt; 1L</td><td>12.800.000</td><td>13.100.000</td></tr>
+          </tbody>
+        </table>
+      </body></html>
+    `;
+    const goldParsed = parseGoldBrandHtml(injectedGoldHtml, 'sjc');
+    expect(goldParsed.items[0]?.name).toBe('SJC 1L');
+    expect(goldParsed.items[0]?.name).not.toContain('<');
+
+    const injectedPcHtml = `
+      <html><body>
+        <h1>RAM DDR5 &lt;script&gt;pwn()&lt;/script&gt; 32GB</h1>
+        <div class="pro-price">3.290.000₫</div>
+      </body></html>
+    `;
+    const pcParsed = parsePcPriceHtml(injectedPcHtml, 'https://gearvn.com/products/ram');
+    expect(pcParsed.productTitle).toBe('RAM DDR5 pwn() 32GB');
+    expect(pcParsed.productTitle).not.toContain('<');
   });
 
   it('hardens supabase/schema.sql with size constraint, search_path lock, and authenticated RLS policies', () => {

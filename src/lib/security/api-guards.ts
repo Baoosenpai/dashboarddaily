@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { isIP } from 'node:net';
 import { NextRequest, NextResponse } from 'next/server';
 import type { ApiErrorCode, ApiErrorResponse } from '@/lib/schemas/api';
 import { hasForbiddenObjectKeys } from '@/lib/security/validators';
@@ -147,6 +149,69 @@ function normalizeIpCandidate(raw: string | null): string | null {
   return first.slice(0, 64);
 }
 
+function stripIpPortAndZone(raw: string): string {
+  let clean = raw.trim();
+  const percentIdx = clean.indexOf('%');
+  if (percentIdx !== -1) {
+    clean = clean.slice(0, percentIdx);
+  }
+  if (clean.startsWith('[')) {
+    const closeIdx = clean.indexOf(']');
+    if (closeIdx !== -1) {
+      clean = clean.slice(1, closeIdx);
+    }
+  } else if (/^\d{1,3}(?:\.\d{1,3}){3}:\d+$/.test(clean)) {
+    clean = clean.slice(0, clean.lastIndexOf(':'));
+  }
+  return clean;
+}
+
+export function maskIpToSubnet(rawIp: string): string | null {
+  const clean = stripIpPortAndZone(rawIp);
+  if (!clean) return null;
+
+  const lower = clean.toLowerCase();
+  const mappedV4Match = /^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/i.exec(lower);
+  const v4Candidate = mappedV4Match?.[1] ?? clean;
+
+  if (isIP(v4Candidate) === 4) {
+    const octets = v4Candidate.split('.');
+    return `${octets[0]}.${octets[1]}.${octets[2]}.0/24`;
+  }
+
+  if (isIP(clean) === 6) {
+    const [leftRaw, rightRaw] = lower.split('::');
+    const left = leftRaw ? leftRaw.split(':').filter(Boolean) : [];
+    const right =
+      rightRaw !== undefined && rightRaw !== ''
+        ? rightRaw.split(':').filter(Boolean)
+        : [];
+    const missing = Math.max(0, 8 - (left.length + right.length));
+    const expanded = [
+      ...left,
+      ...Array.from({ length: missing }, () => '0'),
+      ...right,
+    ];
+    if (expanded.length >= 3) {
+      return `${expanded[0]}:${expanded[1]}:${expanded[2]}::/48`;
+    }
+  }
+
+  return null;
+}
+
+function hashUserAgentShort(request: NextRequest): string {
+  const ua = (request.headers.get('user-agent') ?? '').trim().slice(0, 512);
+  return createHash('sha256').update(ua).digest('hex').slice(0, 8);
+}
+
+function formatAuditClientKey(clientKey: string): string {
+  if (clientKey.startsWith('subnet:') || clientKey.startsWith('local:')) {
+    return clientKey;
+  }
+  return maskIpToSubnet(clientKey) ?? 'masked';
+}
+
 export function extractClientIp(request: NextRequest): string {
   // Prefer Vercel's platform-verified header when running on Vercel.
   if (process.env.VERCEL === '1') {
@@ -178,7 +243,20 @@ export function extractClientIp(request: NextRequest): string {
     }
   }
 
-  return 'local';
+  // Fallback for local dev or unconfigured reverse proxy: semi-anonymous /24 (or /48) subnet + short UA hash
+  const fallbackIpCandidate =
+    normalizeIpCandidate(request.headers.get('cf-connecting-ip')) ??
+    normalizeIpCandidate(request.headers.get('x-real-ip')) ??
+    normalizeIpCandidate(request.headers.get('x-forwarded-for')) ??
+    normalizeIpCandidate(request.headers.get('x-vercel-forwarded-for'));
+  const subnet = fallbackIpCandidate ? maskIpToSubnet(fallbackIpCandidate) : null;
+  const uaHash = hashUserAgentShort(request);
+
+  if (subnet) {
+    return `subnet:${subnet}:ua_${uaHash}`;
+  }
+
+  return `local:ua_${uaHash}`;
 }
 
 export function apiErrorResponse(
@@ -215,11 +293,29 @@ export function enforceApiRateLimit(
   request: NextRequest,
   bucket: ApiRateLimitBucket,
 ): NextResponse<ApiErrorResponse> | null {
-  const clientIp = extractClientIp(request);
-  const result = getLimiter(bucket).check(`${bucket}:${clientIp}`);
+  const clientKey = extractClientIp(request);
+  const result = getLimiter(bucket).check(`${bucket}:${clientKey}`);
+  const maskedAuditKey = formatAuditClientKey(clientKey);
+
+  if (process.env.ENABLE_IP_AUDIT_LOG === 'true') {
+    console.info('[ip-audit]', {
+      bucket,
+      clientKey: maskedAuditKey,
+      allowed: result.allowed,
+      ts: new Date().toISOString(),
+    });
+  }
+
   if (result.allowed) {
     return null;
   }
+
+  console.warn('[rate-limit]', {
+    bucket,
+    clientKey: maskedAuditKey,
+    retryAfterSec: result.retryAfterSeconds,
+    ts: new Date().toISOString(),
+  });
 
   return apiErrorResponse(
     'RATE_LIMITED',

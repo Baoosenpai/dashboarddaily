@@ -248,9 +248,15 @@ export function useDashboard(options?: UseDashboardOptions) {
 
   const setCustomWallpaperFile = useCallback(
     async (file: File) => {
-      if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') {
+      const allowedMimeTypes = new Set([
+        'image/png',
+        'image/jpeg',
+        'image/jpg',
+        'image/webp',
+      ]);
+      if (!allowedMimeTypes.has(file.type.toLowerCase())) {
         setNotice({
-          message: 'Vui lòng chọn tệp ảnh hợp lệ (PNG, JPG, WebP, AVIF hoặc GIF).',
+          message: 'Vui lòng chọn tệp ảnh hợp lệ (PNG, JPEG hoặc WebP).',
           tone: 'error',
         });
         return;
@@ -271,7 +277,7 @@ export function useDashboard(options?: UseDashboardOptions) {
       if (!magicBuffer || !hasValidRasterImageMagicBytes(magicBuffer)) {
         setNotice({
           message:
-            'Tệp không khớp chữ ký ảnh raster hợp lệ (PNG, JPG, WebP, GIF hoặc AVIF).',
+            'Tệp không khớp chữ ký ảnh raster hợp lệ (PNG, JPEG hoặc WebP).',
           tone: 'error',
         });
         return;

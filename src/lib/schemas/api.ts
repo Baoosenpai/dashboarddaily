@@ -27,6 +27,7 @@ export interface ApiSuccessResponse<T> {
   updatedAt: string; // ISO-8601
   source: ApiSource;
   stale?: boolean;
+  circuitOpen?: boolean;
   warning?: string;
 }
 
@@ -260,12 +261,14 @@ export const GoldPayloadSchema = z.object({
 export type GoldPayload = z.infer<typeof GoldPayloadSchema>;
 
 // --- 5. Stocks API (/api/stocks?symbols=...) ---
+export const VALID_STOCK_SYMBOL_REGEX = /^(?:\^?VNINDEX(?:\.VN)?|[A-Z]{2,5}(?:\.VN)?)$/;
+
 export const StockSymbolSchema = z
   .string()
   .trim()
   .toUpperCase()
-  .regex(/^[A-Z0-9^.=_-]{1,16}$/)
-  .max(16);
+  .regex(VALID_STOCK_SYMBOL_REGEX, 'Mã chứng khoán không hợp lệ.')
+  .max(11);
 
 export const StocksQuerySchema = z.object({
   symbols: z.array(StockSymbolSchema).min(1).max(3),

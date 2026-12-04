@@ -15,7 +15,7 @@ import type {
   PcSearchSourceId,
   PcSearchSummary,
 } from '@/lib/schemas/api';
-import { isHttpsUrl } from '@/lib/security/validators';
+import { isHttpsUrl, sanitizeScrapedText } from '@/lib/security/validators';
 
 export const PC_SEARCH_SHOP_TIMEOUT_MS = 5500;
 export const PC_SEARCH_MAX_RESPONSE_BYTES = 1_500_000;
@@ -336,7 +336,7 @@ const SSD_VARIANT_SUFFIXES = ['evo', 'pro', 'plus'] as const;
 const NON_PRODUCT_LINK_TEXT = /^(?:xem\s*thêm|chi\s*tiết|mua\s*ngay|so\s*sánh|thêm\s*vào\s*giỏ|\s*)$/i;
 
 function normalizeWhitespace(value: string): string {
-  return value.replace(/\s+/g, ' ').trim();
+  return sanitizeScrapedText(value, 500);
 }
 
 function stripVietnameseAccents(value: string): string {
@@ -790,7 +790,7 @@ export function parseShopSearchHtmlDetailed(
     ) {
       bestCandidate = {
         score,
-        matchedTitle: title.slice(0, 240),
+        matchedTitle: sanitizeScrapedText(title, 180),
         priceVnd,
         url: resolvedUrl,
       };

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { goldCache } from '@/lib/cache/ttl-cache';
+import { CircuitBreakerOpenError } from '@/lib/http/circuit-breaker';
 import type {
   ApiErrorResponse,
   ApiSuccessResponse,
@@ -61,6 +62,7 @@ export async function GET(
         updatedAt: new Date().toISOString(),
         source: 'live',
         stale: true,
+        ...(liveResult.circuitOpen ? { circuitOpen: true } : {}),
         warning: liveResult.warning,
       },
       {
@@ -70,7 +72,9 @@ export async function GET(
         }),
       },
     );
-  } catch {
+  } catch (error) {
+    const circuitOpen = error instanceof CircuitBreakerOpenError;
+
     if (cached) {
       return NextResponse.json(
         {
@@ -81,6 +85,7 @@ export async function GET(
           updatedAt: new Date(cached.createdAt).toISOString(),
           source: 'stale-cache',
           stale: true,
+          ...(circuitOpen ? { circuitOpen: true } : {}),
           warning:
             'Không thể cập nhật giá vàng trực tiếp; đang hiển thị dữ liệu đã lưu gần nhất.',
         },
@@ -99,6 +104,7 @@ export async function GET(
         updatedAt: new Date().toISOString(),
         source: 'seed-fallback',
         stale: true,
+        ...(circuitOpen ? { circuitOpen: true } : {}),
         warning:
           'Nguồn giá vàng không phản hồi hoặc thay đổi cấu trúc; đang hiển thị bảng giá tham chiếu.',
       },

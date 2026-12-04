@@ -1,10 +1,15 @@
 import * as cheerio from 'cheerio';
+import {
+  CircuitBreakerOpenError,
+  upstreamCircuitBreaker,
+} from '@/lib/http/circuit-breaker';
 import { SafeFetchError, safeFetchText } from '@/lib/http/safe-fetch';
 import {
   PetrolimexPayloadSchema,
   type FuelPriceItem,
   type PetrolimexPayload,
 } from '@/lib/schemas/api';
+import { sanitizeScrapedText } from '@/lib/security/validators';
 
 export const WEBGIA_PETROLIMEX_SOURCE_URL =
   'https://webgia.com/gia-xang-dau/petrolimex/';
@@ -59,7 +64,7 @@ export const SEED_PETROLIMEX_SNAPSHOT: PetrolimexPayload = {
 };
 
 function normalizeWhitespace(value: string): string {
-  return value.replace(/\s+/g, ' ').trim();
+  return sanitizeScrapedText(value, 500);
 }
 
 function stripVietnameseAccents(value: string): string {
@@ -316,14 +321,32 @@ export function parsePetrolimexHtml(html: string): PetrolimexPayload {
   }
 
   return PetrolimexPayloadSchema.parse({
-    effectiveFrom: extractEffectiveFrom($),
+    effectiveFrom: sanitizeScrapedText(extractEffectiveFrom($), 120) || 'Kỳ điều hành mới nhất',
     currency: 'VND',
     unit: 'lít',
-    items,
+    items: items.map((item) => ({
+      ...item,
+      name: sanitizeScrapedText(item.name, 160),
+    })),
   });
 }
 
+const PETROLIMEX_CIRCUIT_KEY = 'petrolimex';
+
 export async function fetchLivePetrolimex(): Promise<PetrolimexPayload> {
+  const circuitCheck = upstreamCircuitBreaker.canRequest(PETROLIMEX_CIRCUIT_KEY);
+  if (!circuitCheck.allowed) {
+    console.warn('[circuit-breaker]', {
+      source: PETROLIMEX_CIRCUIT_KEY,
+      state: circuitCheck.state,
+      retryAfterMs: circuitCheck.retryAfterMs,
+    });
+    throw new CircuitBreakerOpenError(
+      PETROLIMEX_CIRCUIT_KEY,
+      circuitCheck.retryAfterMs,
+    );
+  }
+
   let lastError: unknown;
 
   for (const sourceUrl of PETROLIMEX_SOURCE_URLS) {
@@ -340,12 +363,15 @@ export async function fetchLivePetrolimex(): Promise<PetrolimexPayload> {
         );
       }
 
-      return parsePetrolimexHtml(response.text);
+      const parsed = parsePetrolimexHtml(response.text);
+      upstreamCircuitBreaker.recordSuccess(PETROLIMEX_CIRCUIT_KEY);
+      return parsed;
     } catch (error) {
       lastError = error;
     }
   }
 
+  upstreamCircuitBreaker.recordFailure(PETROLIMEX_CIRCUIT_KEY);
   throw lastError instanceof Error
     ? lastError
     : new SafeFetchError(

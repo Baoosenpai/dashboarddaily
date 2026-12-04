@@ -4,7 +4,23 @@ export const MAX_HTTPS_URL_LENGTH = 2048;
 export const MAX_WALLPAPER_FILE_BYTES = 5 * 1024 * 1024;
 
 const SAFE_RASTER_DATA_URL_REGEX =
-  /^data:image\/(?:png|jpeg|jpg|webp|gif|avif);base64,[A-Za-z0-9+/]+={0,2}$/i;
+  /^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/]+={0,2}$/i;
+
+/**
+ * Strips residual HTML tags and ASCII control characters from scraped upstream text
+ * (e.g., HTML entities decoded by Cheerio), collapses whitespace, and caps length.
+ */
+export function sanitizeScrapedText(raw: string, maxLen = 180): string {
+  if (typeof raw !== 'string') {
+    return '';
+  }
+  return raw
+    .replace(/<[^>]*>/g, '')
+    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, Math.max(0, maxLen));
+}
 
 const FORBIDDEN_OBJECT_KEYS: ReadonlySet<string> = new Set([
   '__proto__',
@@ -52,7 +68,7 @@ export function isSafeRasterDataUrl(value: string): boolean {
 }
 
 /**
- * Verifies the leading 12 magic bytes of an image file match PNG, JPEG, WebP, GIF, or AVIF.
+ * Verifies the leading 12 magic bytes of an image file match PNG, JPEG, or WebP.
  */
 export function hasValidRasterImageMagicBytes(
   header: ArrayBuffer | Uint8Array,
@@ -84,19 +100,6 @@ export function hasValidRasterImageMagicBytes(
     return true;
   }
 
-  // GIF: GIF87a / GIF89a
-  if (
-    bytes.length >= 6 &&
-    bytes[0] === 0x47 &&
-    bytes[1] === 0x49 &&
-    bytes[2] === 0x46 &&
-    bytes[3] === 0x38 &&
-    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
-    bytes[5] === 0x61
-  ) {
-    return true;
-  }
-
   // WebP: RIFF....WEBP
   if (
     bytes.length >= 12 &&
@@ -108,21 +111,6 @@ export function hasValidRasterImageMagicBytes(
     bytes[9] === 0x45 &&
     bytes[10] === 0x42 &&
     bytes[11] === 0x50
-  ) {
-    return true;
-  }
-
-  // AVIF: ....ftypavif / ....ftypavis
-  if (
-    bytes.length >= 12 &&
-    bytes[4] === 0x66 &&
-    bytes[5] === 0x74 &&
-    bytes[6] === 0x79 &&
-    bytes[7] === 0x70 &&
-    bytes[8] === 0x61 &&
-    bytes[9] === 0x76 &&
-    bytes[10] === 0x69 &&
-    (bytes[11] === 0x66 || bytes[11] === 0x73)
   ) {
     return true;
   }

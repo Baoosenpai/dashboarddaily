@@ -102,7 +102,7 @@ export const DashboardAppearanceSchema = z.object({
     .max(MAX_WALLPAPER_STORAGE_CHARS)
     .refine((val) => isSafeRasterDataUrl(val), {
       message:
-        'Ảnh nền phải là Data URL ảnh raster hợp lệ (PNG, JPG, WebP, GIF hoặc AVIF).',
+        'Ảnh nền phải là Data URL ảnh raster hợp lệ (PNG, JPEG hoặc WebP).',
     })
     .nullable()
     .default(null),
@@ -116,7 +116,7 @@ export const DashboardAppearanceSchema = z.object({
     .max(MAX_WALLPAPER_STORAGE_CHARS)
     .refine((val) => isSafeRasterDataUrl(val), {
       message:
-        'Ảnh khung phải là Data URL ảnh raster hợp lệ (PNG, JPG, WebP, GIF hoặc AVIF).',
+        'Ảnh khung phải là Data URL ảnh raster hợp lệ (PNG, JPEG hoặc WebP).',
     })
     .nullable()
     .default(null),

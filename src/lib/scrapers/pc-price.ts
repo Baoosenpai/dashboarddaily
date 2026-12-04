@@ -4,6 +4,7 @@ import {
   PcPricePayloadSchema,
   type PcPricePayload,
 } from '@/lib/schemas/api';
+import { sanitizeScrapedText } from '@/lib/security/validators';
 
 interface ShopAdapter {
   domain: string;
@@ -116,7 +117,7 @@ const MIN_VALID_VND_PRICE = 10_000;
 const MAX_VALID_VND_PRICE = 500_000_000;
 
 function normalizeWhitespace(value: string): string {
-  return value.replace(/\s+/g, ' ').trim();
+  return sanitizeScrapedText(value, 500);
 }
 
 export function parseVndPrice(raw: unknown): number | null {
@@ -261,7 +262,7 @@ function tryShopAdapter(
   return PcPricePayloadSchema.parse({
     url: pageUrl,
     shop: adapter.shopName,
-    productTitle: title,
+    productTitle: title ? sanitizeScrapedText(title, 180) || null : null,
     price: matchedPrice,
     currency: 'VND',
     inStock: detectStockFromText(stockAreaText),
@@ -359,10 +360,11 @@ function tryJsonLd(
         continue;
       }
 
-      const productName =
+      const rawProductName =
         typeof product['name'] === 'string' && product['name'].trim() !== ''
-          ? normalizeWhitespace(product['name'])
+          ? sanitizeScrapedText(product['name'], 180)
           : extractFallbackTitle($);
+      const productName = rawProductName ? sanitizeScrapedText(rawProductName, 180) || null : null;
 
       return PcPricePayloadSchema.parse({
         url: pageUrl,
@@ -422,10 +424,11 @@ function tryMetaTags(
     $('meta[property="product:availability"]').attr('content') ??
     $('meta[property="og:availability"]').attr('content');
 
+  const fallbackTitle = extractFallbackTitle($);
   return PcPricePayloadSchema.parse({
     url: pageUrl,
     shop: shopHost,
-    productTitle: extractFallbackTitle($),
+    productTitle: fallbackTitle ? sanitizeScrapedText(fallbackTitle, 180) || null : null,
     price: matchedPrice,
     currency: 'VND',
     inStock: parseAvailabilityUrl(availabilityMeta) ?? detectStockFromText(availabilityMeta ?? ''),

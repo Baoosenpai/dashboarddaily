@@ -1,7 +1,16 @@
 import { z } from 'zod';
+import {
+  CircuitBreakerOpenError,
+  upstreamCircuitBreaker,
+} from '@/lib/http/circuit-breaker';
 import { SafeFetchError, safeFetchText } from '@/lib/http/safe-fetch';
-import { StockQuoteItemSchema, type StockQuoteItem } from '@/lib/schemas/api';
+import {
+  StockQuoteItemSchema,
+  VALID_STOCK_SYMBOL_REGEX,
+  type StockQuoteItem,
+} from '@/lib/schemas/api';
 import { STOCK_PRESETS } from '@/lib/schemas/widgets';
+import { sanitizeScrapedText } from '@/lib/security/validators';
 
 export { STOCK_PRESETS };
 
@@ -99,6 +108,13 @@ export interface NormalizedStockSymbol {
 export function normalizeYahooStockSymbol(rawSymbol: string): NormalizedStockSymbol {
   const clean = rawSymbol.trim().toUpperCase();
 
+  if (!VALID_STOCK_SYMBOL_REGEX.test(clean)) {
+    throw new SafeFetchError(
+      'VALIDATION_ERROR',
+      'Mã chứng khoán không hợp lệ.',
+    );
+  }
+
   if (clean === '^VNINDEX' || clean === 'VNINDEX' || clean === '^VNINDEX.VN') {
     return {
       displaySymbol: '^VNINDEX',
@@ -109,13 +125,6 @@ export function normalizeYahooStockSymbol(rawSymbol: string): NormalizedStockSym
   if (clean.endsWith('.VN')) {
     return {
       displaySymbol: clean.slice(0, -3),
-      yahooSymbol: clean,
-    };
-  }
-
-  if (clean.includes('.') || clean.startsWith('^')) {
-    return {
-      displaySymbol: clean,
       yahooSymbol: clean,
     };
   }
@@ -235,10 +244,17 @@ export function parseYahooChartResponse(
 
   return StockQuoteItemSchema.parse({
     symbol: displaySymbol,
-    yahooSymbol: meta.symbol ?? yahooSymbol,
-    shortName: meta.shortName ?? meta.longName ?? displaySymbol,
-    currency: meta.currency ?? (yahooSymbol.endsWith('.VN') ? 'VND' : 'USD'),
-    exchangeName: meta.exchangeName,
+    yahooSymbol: sanitizeScrapedText(meta.symbol ?? yahooSymbol, 32) || yahooSymbol,
+    shortName:
+      sanitizeScrapedText(meta.shortName ?? meta.longName ?? displaySymbol, 120) ||
+      displaySymbol,
+    currency: sanitizeScrapedText(
+      meta.currency ?? (yahooSymbol.endsWith('.VN') ? 'VND' : 'USD'),
+      16,
+    ),
+    exchangeName: meta.exchangeName
+      ? sanitizeScrapedText(meta.exchangeName, 40) || undefined
+      : undefined,
     price,
     previousClose,
     change,
@@ -250,36 +266,62 @@ export function parseYahooChartResponse(
   });
 }
 
+const YAHOO_CIRCUIT_KEY = 'yahoo-finance';
+
 export async function fetchYahooStockQuote(rawSymbol: string): Promise<StockQuoteItem> {
   const { displaySymbol, yahooSymbol } = normalizeYahooStockSymbol(rawSymbol);
+
+  const circuitCheck = upstreamCircuitBreaker.canRequest(YAHOO_CIRCUIT_KEY);
+  if (!circuitCheck.allowed) {
+    console.warn('[circuit-breaker]', {
+      source: YAHOO_CIRCUIT_KEY,
+      state: circuitCheck.state,
+      retryAfterMs: circuitCheck.retryAfterMs,
+    });
+    throw new CircuitBreakerOpenError(YAHOO_CIRCUIT_KEY, circuitCheck.retryAfterMs);
+  }
+
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
     yahooSymbol,
   )}?interval=1d&range=5d`;
 
-  const response = await safeFetchText(url, {
-    timeoutMs: 8000,
-    headers: {
-      Accept: 'application/json',
-    },
-  });
-
-  if (!response.ok) {
-    throw new SafeFetchError(
-      'UPSTREAM_ERROR',
-      `Yahoo Finance trả về mã lỗi HTTP ${response.status} cho ${displaySymbol}.`,
-      response.status,
-    );
-  }
-
-  let json: unknown;
   try {
-    json = JSON.parse(response.text);
-  } catch {
-    throw new SafeFetchError(
-      'PARSE_FAILED',
-      `Phản hồi từ Yahoo Finance cho mã ${displaySymbol} không phải JSON hợp lệ.`,
-    );
-  }
+    const response = await safeFetchText(url, {
+      timeoutMs: 8000,
+      headers: {
+        Accept: 'application/json',
+      },
+    });
 
-  return parseYahooChartResponse(json, displaySymbol, yahooSymbol);
+    if (!response.ok) {
+      throw new SafeFetchError(
+        'UPSTREAM_ERROR',
+        `Yahoo Finance trả về mã lỗi HTTP ${response.status} cho ${displaySymbol}.`,
+        response.status,
+      );
+    }
+
+    let json: unknown;
+    try {
+      json = JSON.parse(response.text);
+    } catch {
+      throw new SafeFetchError(
+        'PARSE_FAILED',
+        `Phản hồi từ Yahoo Finance cho mã ${displaySymbol} không phải JSON hợp lệ.`,
+      );
+    }
+
+    const parsed = parseYahooChartResponse(json, displaySymbol, yahooSymbol);
+    upstreamCircuitBreaker.recordSuccess(YAHOO_CIRCUIT_KEY);
+    return parsed;
+  } catch (error) {
+    const isUnknownTicker404 =
+      error instanceof SafeFetchError &&
+      error.code === 'UPSTREAM_ERROR' &&
+      error.status === 404;
+    if (!isUnknownTicker404 && !(error instanceof CircuitBreakerOpenError)) {
+      upstreamCircuitBreaker.recordFailure(YAHOO_CIRCUIT_KEY);
+    }
+    throw error;
+  }
 }

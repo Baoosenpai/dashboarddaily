@@ -53,14 +53,21 @@ export function computeCoverCropPlacement(
   };
 }
 
+const ALLOWED_RASTER_MIME_TYPES: ReadonlySet<string> = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/webp',
+]);
+
 export async function validateRasterImageFile(
   file: File,
   maxBytes = MAX_WALLPAPER_FILE_BYTES,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') {
+  if (!ALLOWED_RASTER_MIME_TYPES.has(file.type.toLowerCase())) {
     return {
       ok: false,
-      error: 'Vui lòng chọn tệp ảnh hợp lệ (PNG, JPG, WebP, AVIF hoặc GIF).',
+      error: 'Vui lòng chọn tệp ảnh hợp lệ (PNG, JPEG hoặc WebP).',
     };
   }
 
@@ -79,7 +86,7 @@ export async function validateRasterImageFile(
     return {
       ok: false,
       error:
-        'Tệp không khớp chữ ký ảnh raster hợp lệ (PNG, JPG, WebP, GIF hoặc AVIF).',
+        'Tệp không khớp chữ ký ảnh raster hợp lệ (PNG, JPEG hoặc WebP).',
     };
   }
 

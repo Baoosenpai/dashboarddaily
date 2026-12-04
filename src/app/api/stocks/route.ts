@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { stockCache } from '@/lib/cache/ttl-cache';
+import { CircuitBreakerOpenError } from '@/lib/http/circuit-breaker';
 import { SafeFetchError } from '@/lib/http/safe-fetch';
 import {
   StocksPayloadSchema,
@@ -57,6 +58,7 @@ export async function GET(
   let anyLive = false;
   let anyCached = false;
   let anyStale = false;
+  let anyCircuitOpen = false;
   let oldestTimestampMs = Date.now();
   let lastError: unknown = null;
 
@@ -83,6 +85,9 @@ export async function GET(
         items.push(quote);
       } catch (err) {
         lastError = err;
+        if (err instanceof CircuitBreakerOpenError) {
+          anyCircuitOpen = true;
+        }
         if (cached) {
           anyStale = true;
           oldestTimestampMs = Math.min(oldestTimestampMs, cached.createdAt);
@@ -109,6 +114,13 @@ export async function GET(
   );
 
   if (items.length === 0) {
+    if (lastError instanceof CircuitBreakerOpenError) {
+      return apiErrorResponse(
+        'UPSTREAM_ERROR',
+        'Nguồn Yahoo Finance đang tạm ngưng kiểm tra tự động do lỗi liên tiếp.',
+        503,
+      );
+    }
     if (lastError instanceof SafeFetchError) {
       const status = lastError.code === 'UPSTREAM_TIMEOUT' ? 504 : 502;
       return apiErrorResponse(lastError.code, lastError.message, status);
@@ -134,7 +146,9 @@ export async function GET(
         : 'live';
 
   const warnings: string[] = [];
-  if (anyStale) {
+  if (anyCircuitOpen) {
+    warnings.push('Nguồn chứng khoán đang tạm mở circuit breaker; dùng cache gần nhất.');
+  } else if (anyStale) {
     warnings.push('Một số mã chứng khoán đang hiển thị dữ liệu cache cũ.');
   }
   if (unavailableSymbols.length > 0) {
@@ -149,6 +163,7 @@ export async function GET(
       updatedAt: new Date(oldestTimestampMs).toISOString(),
       source,
       ...(anyStale ? { stale: true } : {}),
+      ...(anyCircuitOpen ? { circuitOpen: true } : {}),
       ...(warnings.length > 0 ? { warning: warnings.join(' ') } : {}),
     },
     {

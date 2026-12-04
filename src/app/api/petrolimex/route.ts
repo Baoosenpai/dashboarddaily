@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { petrolimexCache } from '@/lib/cache/ttl-cache';
+import { CircuitBreakerOpenError } from '@/lib/http/circuit-breaker';
 import type {
   ApiErrorResponse,
   ApiSuccessResponse,
@@ -56,7 +57,9 @@ export async function GET(
       },
       { headers: cdnCacheHeaders(7200, { forceRefresh: requestedRefresh }) },
     );
-  } catch {
+  } catch (error) {
+    const circuitOpen = error instanceof CircuitBreakerOpenError;
+
     if (cached) {
       return NextResponse.json(
         {
@@ -64,6 +67,7 @@ export async function GET(
           updatedAt: new Date(cached.createdAt).toISOString(),
           source: 'stale-cache',
           stale: true,
+          ...(circuitOpen ? { circuitOpen: true } : {}),
           warning:
             'Không thể cập nhật bảng giá trực tiếp từ Petrolimex; đang hiển thị dữ liệu đã lưu gần nhất.',
         },
@@ -82,6 +86,7 @@ export async function GET(
         updatedAt: new Date().toISOString(),
         source: 'seed-fallback',
         stale: true,
+        ...(circuitOpen ? { circuitOpen: true } : {}),
         warning:
           'Trang Petrolimex không phản hồi hoặc thay đổi cấu trúc; đang hiển thị bảng giá tham chiếu gần nhất.',
       },

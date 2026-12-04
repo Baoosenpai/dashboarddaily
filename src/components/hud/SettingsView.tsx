@@ -719,7 +719,7 @@ export function SettingsView({
                     <input
                       ref={wallpaperInputRef}
                       type="file"
-                      accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+                      accept="image/png,image/jpeg,image/webp"
                       onChange={handleWallpaperFileChange}
                       aria-label="Tải ảnh nền riêng"
                       className="sr-only"
@@ -1020,7 +1020,7 @@ export function SettingsView({
                 <input
                   ref={frameInputRef}
                   type="file"
-                  accept="image/png,image/webp,image/gif,image/avif"
+                  accept="image/png,image/jpeg,image/webp"
                   onChange={handleFrameFileChange}
                   aria-label="Tải khung trang trí riêng"
                   className="sr-only"

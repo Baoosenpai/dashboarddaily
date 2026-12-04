@@ -44,6 +44,7 @@ import { GET as getPetrolimex } from '@/app/api/petrolimex/route';
 import { GET as getStocks } from '@/app/api/stocks/route';
 import { GET as getWeather } from '@/app/api/weather/route';
 import { POST as postPcPrice } from '@/app/api/pc-price/route';
+import { resetUpstreamCircuitBreakers } from '@/lib/http/circuit-breaker';
 import { resetApiRateLimiters } from '@/lib/security/api-guards';
 
 const PETROLIMEX_HTML_FIXTURE = `
@@ -71,6 +72,7 @@ const PETROLIMEX_HTML_FIXTURE = `
 describe('Petrolimex, Gold, Stocks, PC Price scrapers, domain helpers, and API routes', () => {
   beforeEach(() => {
     resetApiRateLimiters();
+    resetUpstreamCircuitBreakers();
     weatherCache.clear();
     petrolimexCache.clear();
     pcPriceCache.clear();
