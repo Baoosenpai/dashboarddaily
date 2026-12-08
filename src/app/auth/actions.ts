@@ -1,12 +1,12 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { hasDashboardPilotList } from '@/lib/auth/config';
+import { isDashboardGoogleSignInEnabled } from '@/lib/auth/config';
 import { createDashboardAuth } from '@/lib/auth/server';
 
 export async function signInWithGoogle() {
   const auth = await createDashboardAuth(true);
-  if (!auth || !hasDashboardPilotList()) redirect('/?auth=unavailable');
+  if (!auth || !isDashboardGoogleSignInEnabled()) redirect('/?auth=unavailable');
 
   const { data, error } = await auth.client.auth.signInWithOAuth({
     provider: 'google',

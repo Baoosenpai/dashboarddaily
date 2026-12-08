@@ -50,3 +50,11 @@ và [Next.js SSR](https://supabase.com/docs/guides/auth/server-side/creating-a-c
 - Mở lại panel và web trong cùng hồ sơ Chrome, kiểm tra cùng một phiên. Đăng xuất ở một nơi và quay lại nơi kia; giao diện cập nhật theo lần kiểm tra lại.
 - Thử hủy, người ngoài danh sách, thiếu bảng hồ sơ, và trình duyệt chặn cookie bên thứ ba. Trường hợp nhận phiên thất bại chỉ hiện lý do và Thử lại, không đóng tab hoàn tất.
 - Kiểm tra dòng hồ sơ trong `public.dashboard_user_profiles`. Không có wallpaper, lịch sử Focus hoặc thông tin cấu hình trong bảng. Email chỉ nằm trong Supabase Auth.
+
+## Mở đăng nhập công khai
+
+1. Triển khai code mới nhưng giữ cấu hình pilot cho tới khi sẵn sàng. Trang quyền riêng tư: `https://dashboarddaily.vercel.app/privacy`.
+2. Trong Google Auth Platform, xem **Audience** và đặt **External / In production** bằng **Publish app**. Chỉ yêu cầu các quyền cơ bản `openid`, `email` và `profile`; hoàn tất xác minh nếu Console yêu cầu. Dùng URL chính sách quyền riêng tư của Dashboard trong **Branding**.
+3. Trong Vercel → **Settings → Environment Variables**, tạo biến chỉ ở máy chủ `DASHBOARD_AUTH_MODE=public` cho **Production** và tạo deployment mới. Biến email thử không còn giới hạn tài khoản lúc chế độ public bật; có thể giữ để quay lại pilot. Nếu cần quay lại pilot, bỏ biến chế độ public rồi triển khai lại, không cần sửa bảng hồ sơ.
+4. Quyền đăng nhập công khai không cấp quyền cho mọi extension: tiếp tục giới hạn `DASHBOARD_EXTENSION_IDS` theo ID bản phát hành chính thức của từng trình duyệt. Không dùng wildcard và không yêu cầu người dùng gửi ID của bản phát hành chính thức.
+5. Xác nhận một tài khoản Google không nằm trong danh sách cũ đăng nhập được, đúng hồ sơ Supabase, và đăng xuất được. Bản khách vẫn phải chạy khi chưa đăng nhập.

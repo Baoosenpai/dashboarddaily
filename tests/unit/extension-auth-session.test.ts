@@ -30,6 +30,7 @@ describe('Side Panel shared auth session', () => {
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_example');
     vi.stubEnv('DASHBOARD_AUTH_ORIGIN', 'https://dashboarddaily.vercel.app');
     vi.stubEnv('DASHBOARD_EXTENSION_IDS', id + ',' + 'b'.repeat(32));
+    vi.stubEnv('DASHBOARD_AUTH_MODE', undefined);
     vi.stubEnv('DASHBOARD_AUTH_TEST_EMAILS', user.email);
     vi.clearAllMocks();
     createClient.mockResolvedValue({ client: { auth: { getUser, signOut } } });
@@ -64,6 +65,21 @@ describe('Side Panel shared auth session', () => {
     expect(canUseDashboardAccount(user)).toBe(false);
     expect(canUseDashboardAccount({ ...user, email_confirmed_at: undefined }, user.email)).toBe(false);
     await expect((await GET(request())).json()).resolves.toMatchObject({ account: null });
+  });
+
+  it('accepts confirmed Google accounts in public mode without an email list', async () => {
+    vi.stubEnv('DASHBOARD_AUTH_MODE', 'public');
+    vi.stubEnv('DASHBOARD_AUTH_TEST_EMAILS', undefined);
+    expect(canUseDashboardAccount(user)).toBe(true);
+    expect(canUseDashboardAccount({ ...user, email_confirmed_at: undefined })).toBe(false);
+    expect(canUseDashboardAccount({ ...user, app_metadata: { provider: 'email' }, user_metadata: { provider: 'google' } })).toBe(false);
+    await expect((await POST(request(origin, 'session'))).json()).resolves.toMatchObject({ available: true, account: { name: 'Test User' } });
+  });
+
+  it('still denies a browser extension with an unknown ID in public mode', async () => {
+    vi.stubEnv('DASHBOARD_AUTH_MODE', 'public');
+    expect((await POST(request('chrome-extension://' + 'c'.repeat(32), 'session'))).status).toBe(403);
+    expect(createClient).not.toHaveBeenCalled();
   });
 
   it('does not render a photo from a service other than Google', () => {

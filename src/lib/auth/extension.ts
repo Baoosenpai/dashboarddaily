@@ -1,4 +1,4 @@
-import { getAuthConfig, hasDashboardPilotList } from './config';
+import { getAuthConfig, isDashboardGoogleSignInEnabled } from './config';
 
 export const EXTENSION_ATTEMPT_COOKIE = 'dashboard-extension-attempt';
 
@@ -16,5 +16,5 @@ export function getExtensionAuthConfig() {
   const auth = getAuthConfig();
   const configured = process.env.DASHBOARD_EXTENSION_IDS ?? process.env.DASHBOARD_EXTENSION_ID;
   const origins = (configured ?? '').split(',').map(id => extensionOrigin(id)).filter((origin): origin is string => origin !== null);
-  return auth && origins.length && hasDashboardPilotList() ? { ...auth, origins } : null;
+  return auth && origins.length && isDashboardGoogleSignInEnabled() ? { ...auth, origins } : null;
 }

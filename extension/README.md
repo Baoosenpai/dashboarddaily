@@ -24,3 +24,15 @@ Tiện ích mở thanh phụ **Corner HUD** ngay bên cạnh trình duyệt Chro
 Bản Opera dùng cùng trang sidebar, quyền truy cập Vercel và luồng đăng nhập
 như Chrome. Nếu không nhận được phiên web, sidebar hiện lý do và nút **Thử lại**.
 Xem [hướng dẫn cấu hình Google](../docs/google-auth.md) trước khi thử với tài khoản thật.
+
+## Phát hành cho người dùng bên ngoài
+
+- Chrome: đóng gói nội dung thư mục `extension/`. Opera GX: chạy
+  `npm run build:extension:opera`, đóng gói nội dung `build/extension-opera/`.
+  File `manifest.json` phải ở ngay gốc ZIP. Không đưa file môi trường hoặc khóa
+  riêng vào ZIP.
+- Dùng [chính sách quyền riêng tư](https://dashboarddaily.vercel.app/privacy)
+  cho bản phát hành sau khi trang đã lên production.
+- Thêm ID **của bản phát hành** vào `DASHBOARD_EXTENSION_IDS` và redeploy.
+  Những người cài cùng bản phát hành không cần thêm ID hoặc email riêng khi
+  Google và Dashboard đã chuyển sang chế độ công khai.
