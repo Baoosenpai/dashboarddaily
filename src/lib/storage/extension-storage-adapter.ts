@@ -1,3 +1,4 @@
+import { DashboardSizeError, fitsDashboardDocument } from '@/lib/domain/dashboard-size';
 import { createDashboardFromTemplate } from '@/lib/domain/templates';
 import {
   DashboardDocumentSchema,
@@ -11,12 +12,18 @@ import {
 } from '@/lib/storage/local-storage-adapter';
 import type {
   DashboardRepository,
+  DashboardSaveStatus,
   LoadDashboardResult,
   TemplateId,
 } from '@/lib/storage/repository';
 
 export const EXTENSION_BRIDGE_TIMEOUT_MS = 1500;
 const PENDING_EXTENSION_DOCUMENT_KEY = 'vn_dashboard_extension_pending_v1';
+// Older installed panels may still reject writes below the current cap.
+// Keep their unsynced copy available to edit/export, not in an endless retry.
+const REJECTED_PENDING_KEY = 'vn_dashboard_extension_pending_rejected_v1';
+const PANEL_REJECTION_MESSAGE =
+  'Bản extension đang dùng đã từ chối cấu hình này. Hãy cập nhật extension hoặc giảm kích thước rồi lưu lại.';
 
 function readPendingDocument(): string | null {
   try {
@@ -31,6 +38,7 @@ function clearPendingDocument(serialized: string): void {
     // An older acknowledgement must not clear a newer save.
     if (readPendingDocument() === serialized) {
       window.localStorage.removeItem(PENDING_EXTENSION_DOCUMENT_KEY);
+      window.localStorage.removeItem(REJECTED_PENDING_KEY);
     }
   } catch {
     // Retry reconciliation on the next load if storage becomes available.
@@ -40,7 +48,7 @@ function clearPendingDocument(serialized: string): void {
 interface BridgeResponse {
   ok: boolean;
   value?: unknown;
-  reason?: 'timeout' | 'unavailable' | 'error';
+  reason?: 'timeout' | 'unavailable' | 'error' | 'too-large';
 }
 
 type BridgeRequestPayload =
@@ -158,7 +166,11 @@ function sendExtensionBridgeRequest(
       if (data.ok === true) {
         resolve({ ok: true, value: data.value ?? null });
       } else {
-        resolve({ ok: false, reason: 'error' });
+        // Older panels reported INVALID_PAYLOAD for oversized SETs. This
+        // adapter only sends validated strings and allowlisted storage keys.
+        const permanent = payload.type === 'HUD_STORAGE_SET' &&
+          (data.error === 'PAYLOAD_TOO_LARGE' || data.error === 'INVALID_PAYLOAD');
+        resolve({ ok: false, reason: permanent ? 'too-large' : 'error' });
       }
     };
 
@@ -220,6 +232,15 @@ export function createExtensionStorageRepository(options?: {
     );
     if (res.ok) {
       clearPendingDocument(serialized);
+    } else if (res.reason === 'too-large') {
+      try {
+        if (readPendingDocument() === serialized) {
+          window.localStorage.setItem(REJECTED_PENDING_KEY, '1');
+        }
+      } catch {
+        // If browser storage is full, still report the actual bridge refusal.
+      }
+      throw new DashboardSizeError(PANEL_REJECTION_MESSAGE);
     } else if (res.reason === 'timeout' || res.reason === 'unavailable') {
       bridgeUnavailable = true;
     }
@@ -233,15 +254,28 @@ export function createExtensionStorageRepository(options?: {
           const pending = readPendingDocument();
           if (pending === null) return null;
           const document = parseStoredDashboard(pending);
-          if (document) await writeToExtension(pending);
-          return document;
+          if (!document) return null;
+          try {
+            if (!fitsDashboardDocument(pending)) throw new DashboardSizeError();
+            if (window.localStorage.getItem(REJECTED_PENDING_KEY)) {
+              throw new DashboardSizeError(PANEL_REJECTION_MESSAGE);
+            }
+            await writeToExtension(pending);
+            return { document };
+          } catch (error) {
+            if (!(error instanceof DashboardSizeError)) throw error;
+            // Keep the user's old local copy recoverable, but never send an
+            // oversized pending value to the extension on every reopen.
+            return { document, notice: error.message };
+          }
         });
         if (pendingDoc) {
           return {
             document: {
-              ...pendingDoc,
-              hasCompletedOnboarding: pendingDoc.hasCompletedOnboarding ?? true,
+              ...pendingDoc.document,
+              hasCompletedOnboarding: pendingDoc.document.hasCompletedOnboarding ?? true,
             },
+            notice: pendingDoc.notice,
           };
         }
       }
@@ -286,15 +320,12 @@ export function createExtensionStorageRepository(options?: {
               hasCompletedOnboarding: false,
             };
 
-        await sendExtensionBridgeRequest(
-          {
-            type: 'HUD_STORAGE_SET',
-            key: DASHBOARD_STORAGE_KEY,
-            value: JSON.stringify(initialDoc),
-          },
-          timeoutMs,
-          env,
-        );
+        try {
+          await this.saveDocument(initialDoc);
+        } catch (error) {
+          if (!(error instanceof DashboardSizeError)) throw error;
+          return { document: initialDoc, notice: error.message };
+        }
         return { document: initialDoc };
       }
 
@@ -338,7 +369,7 @@ export function createExtensionStorageRepository(options?: {
       };
     },
 
-    async saveDocument(doc: DashboardDocument): Promise<void> {
+    async saveDocument(doc: DashboardDocument): Promise<DashboardSaveStatus> {
       const validated = DashboardDocumentSchema.parse(doc);
       if (!env.isIframe()) {
         await localDashboardRepository.saveDocument(validated);
@@ -346,22 +377,25 @@ export function createExtensionStorageRepository(options?: {
       }
 
       const serialized = JSON.stringify(validated);
+      if (!fitsDashboardDocument(serialized)) throw new DashboardSizeError();
       const previousPending = readPendingDocument();
       let localSave: { ok: true } | { ok: false; error: unknown };
       try {
         // Keep the latest save even if the panel closes before the bridge replies.
+        window.localStorage.removeItem(REJECTED_PENDING_KEY);
         window.localStorage.setItem(PENDING_EXTENSION_DOCUMENT_KEY, serialized);
         localSave = { ok: true };
       } catch (error) {
         localSave = { ok: false, error };
       }
 
-      await queueWrite(async () => {
+      return queueWrite(async () => {
         const savedInExtension = await writeToExtension(serialized);
         if (!localSave.ok) {
           if (!savedInExtension) throw localSave.error;
           if (previousPending !== null) clearPendingDocument(previousPending);
         }
+        if (!savedInExtension) return 'pending' as const;
       });
     },
 

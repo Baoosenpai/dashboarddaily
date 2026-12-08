@@ -8,6 +8,8 @@ const retryButton = document.getElementById('retry-btn');
 const targetUrlLabel = document.getElementById('target-url');
 
 const DEFAULT_DASHBOARD_STORAGE_KEY = 'vn_dashboard_doc_v1';
+// Match the dashboard importer's normalized document cap (UTF-8 bytes).
+const MAX_STORAGE_UTF8_BYTES = 2 * 1024 * 1024;
 const ALLOWED_STORAGE_KEYS = new Set([
   DEFAULT_DASHBOARD_STORAGE_KEY,
   'vn_dashboard_corrupted_backup',
@@ -94,12 +96,22 @@ async function handleFrameMessage(event) {
         typeof data.key === 'string' && ALLOWED_STORAGE_KEYS.has(data.key)
           ? data.key
           : null;
-      if (!key || typeof data.value !== 'string' || data.value.length > 1_048_576) {
+      if (!key || typeof data.value !== 'string') {
         sendStorageReply(event.source, event.origin, {
           type: 'HUD_STORAGE_RESULT',
           requestId,
           ok: false,
           error: 'INVALID_PAYLOAD',
+        });
+        return;
+      }
+      if (data.value.length > MAX_STORAGE_UTF8_BYTES ||
+          new TextEncoder().encode(data.value).byteLength > MAX_STORAGE_UTF8_BYTES) {
+        sendStorageReply(event.source, event.origin, {
+          type: 'HUD_STORAGE_RESULT',
+          requestId,
+          ok: false,
+          error: 'PAYLOAD_TOO_LARGE',
         });
         return;
       }

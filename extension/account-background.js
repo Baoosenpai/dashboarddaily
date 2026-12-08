@@ -19,10 +19,16 @@
   async function readSession() {
     try {
       const response = await request('session');
-      if (!response.ok) return { available: false, account: null, checkFailed: response.status >= 500 };
+      if (!response.ok) return {
+        available: false, account: null,
+        checkFailed: response.status === 429 || response.status >= 500,
+      };
       const data = await response.json();
-      const account = data?.account;
-      return { available: data?.available === true, account: account && typeof account.name === 'string'
+      if (data?.available !== true || !(data.account === null || typeof data.account?.name === 'string')) {
+        return { available: false, account: null, checkFailed: true };
+      }
+      const account = data.account;
+      return { available: true, account: account
         ? { name: account.name.slice(0, 100), avatarUrl: account.avatarUrl } : null };
     } catch {
       return { available: false, account: null, checkFailed: true };
@@ -87,6 +93,7 @@
       const session = await readSession();
       const current = await readPending();
       if (!current || current.attempt !== pending.attempt) return;
+      if (session.checkFailed) return; // Keep the attempt so a later status refresh can finish it.
       await chrome.storage.session.remove(key);
       if (!session.account) {
         lastResult = 'session-unavailable';

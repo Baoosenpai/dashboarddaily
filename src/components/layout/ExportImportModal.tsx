@@ -1,5 +1,6 @@
 'use client';
 
+import type { ImportSaveResult } from '@/lib/domain/contracts';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Check, Copy, Download, Upload, X } from 'lucide-react';
 import {
@@ -15,7 +16,7 @@ export interface ExportImportModalProps {
   open: boolean;
   document: DashboardDocument | null;
   onClose: () => void;
-  onImportDocument: (doc: DashboardDocument) => void;
+  onImportDocument: (doc: DashboardDocument) => Promise<ImportSaveResult>;
 }
 
 function ExportImportModalBody({
@@ -29,6 +30,7 @@ function ExportImportModalBody({
   const [downloaded, setDownloaded] = useState(false);
 
   const [importText, setImportText] = useState('');
+  const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [importWarnings, setImportWarnings] = useState<string[]>([]);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
@@ -110,7 +112,7 @@ function ExportImportModalBody({
 
     if (file.size > MAX_DASHBOARD_IMPORT_BYTES) {
       setImportError(
-        `Dung lượng tệp (${Math.ceil(file.size / 1024)} KB) vượt quá giới hạn tối đa ${MAX_DASHBOARD_IMPORT_KIB} KB.`,
+        `Dung lượng tệp (${Math.ceil(file.size / 1024)} KiB) vượt quá giới hạn tối đa ${MAX_DASHBOARD_IMPORT_KIB} KiB.`,
       );
       return;
     }
@@ -140,7 +142,8 @@ function ExportImportModalBody({
     }
   };
 
-  const handleImportSubmit = () => {
+  const handleImportSubmit = async () => {
+    if (importing) return;
     setImportError(null);
     setImportWarnings([]);
 
@@ -154,7 +157,7 @@ function ExportImportModalBody({
     const byteSize = new TextEncoder().encode(trimmed).length;
     if (byteSize > MAX_DASHBOARD_IMPORT_BYTES) {
       setImportError(
-        `Dữ liệu JSON (${Math.ceil(byteSize / 1024)} KB) vượt quá giới hạn ${MAX_DASHBOARD_IMPORT_KIB} KB.`,
+        `Dữ liệu JSON (${Math.ceil(byteSize / 1024)} KiB) vượt quá giới hạn ${MAX_DASHBOARD_IMPORT_KIB} KiB.`,
       );
       textareaRef.current?.focus();
       return;
@@ -170,8 +173,19 @@ function ExportImportModalBody({
     if (result.warnings.length > 0) {
       setImportWarnings(result.warnings);
     }
-    onImportDocument(result.document);
-    onClose();
+    setImporting(true);
+    try {
+      const saved = await onImportDocument(result.document);
+      if (!saved.ok) {
+        setImportError(saved.error);
+        return;
+      }
+      onClose();
+    } catch {
+      setImportError('Không thể lưu cấu hình dashboard vào bộ nhớ trình duyệt.');
+    } finally {
+      setImporting(false);
+    }
   };
 
   return (
@@ -389,10 +403,11 @@ function ExportImportModalBody({
                 </button>
                 <button
                   type="button"
-                  onClick={handleImportSubmit}
+                  onClick={() => void handleImportSubmit()}
+                  disabled={importing}
                   className="inline-flex h-8 items-center rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-fg)] transition-transform active:scale-[0.97]"
                 >
-                  Kiểm tra &amp; Nhập
+                  {importing ? 'Đang lưu…' : 'Kiểm tra & Nhập'}
                 </button>
               </div>
             </div>

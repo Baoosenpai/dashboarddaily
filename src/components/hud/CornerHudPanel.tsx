@@ -1,5 +1,6 @@
 'use client';
 
+import type { ImportSaveResult } from '@/lib/domain/contracts';
 import dynamic from 'next/dynamic';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -275,7 +276,7 @@ export interface CornerHudPanelProps {
   onToggleVisibility: (instanceId: string) => void;
   onEnableCatalogWidget: (type: WidgetType) => void;
   onCompleteOnboarding: (selectedTypes: WidgetType[]) => void;
-  onImportDocument: (doc: DashboardDocument) => void;
+  onImportDocument: (doc: DashboardDocument) => Promise<ImportSaveResult>;
   onReopenOnboarding: () => void;
   onResetToDefault: () => Promise<void> | void;
 }

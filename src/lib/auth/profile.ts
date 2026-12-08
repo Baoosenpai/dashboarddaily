@@ -1,4 +1,4 @@
-import type { SupabaseClient, User } from '@supabase/supabase-js';
+import type { User } from '@supabase/supabase-js';
 import { isDashboardPublicAuth } from './config';
 
 export function googleAvatar(value: unknown): string | null {
@@ -33,13 +33,4 @@ export function presentDashboardAccount(user: User) {
     name: typeof name === 'string' ? name.trim().slice(0, 100) : '',
     avatarUrl: googleAvatar(meta?.avatar_url ?? meta?.picture),
   };
-}
-
-export async function ensureDashboardProfile(client: SupabaseClient, user: User) {
-  const { name, avatarUrl } = presentDashboardAccount(user);
-  // Insert only when a profile is missing. This does not touch Auth records or local Dashboard data.
-  return client.from('dashboard_user_profiles').upsert(
-    { user_id: user.id, display_name: name, avatar_url: avatarUrl },
-    { onConflict: 'user_id', ignoreDuplicates: true },
-  );
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import type { ImportSaveResult } from '@/lib/domain/contracts';
 import {
   useCallback,
   useEffect,
@@ -77,7 +78,7 @@ export interface SettingsViewProps {
   onMoveWidget: (instanceId: string, direction: 'up' | 'down') => void;
   onToggleVisibility: (instanceId: string) => void;
   onEnableCatalogWidget: (type: WidgetType) => void;
-  onImportDocument: (doc: DashboardDocument) => void;
+  onImportDocument: (doc: DashboardDocument) => Promise<ImportSaveResult>;
   onReopenOnboarding: () => void;
   onResetToDefault: () => Promise<void> | void;
 }
@@ -251,6 +252,7 @@ export function SettingsView({
   const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab);
   const [isSaving, setIsSaving] = useState(false);
   const [exportSaved, setExportSaved] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
@@ -383,15 +385,17 @@ export function SettingsView({
   ) => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (!file) return;
+    if (!file || importing) return;
 
     if (file.size > MAX_DASHBOARD_IMPORT_BYTES) {
       setImportError(
-        `Tệp quá lớn (${Math.ceil(file.size / 1024)} KB). Giới hạn tối đa ${MAX_DASHBOARD_IMPORT_KIB} KB.`,
+        `Tệp quá lớn (${Math.ceil(file.size / 1024)} KiB). Giới hạn tối đa ${MAX_DASHBOARD_IMPORT_KIB} KiB.`,
       );
       return;
     }
 
+    setImporting(true);
+    setImportError(null);
     try {
       const content = await file.text();
       const parsed = parseDashboardImport(content, validateWidgetConfig);
@@ -399,14 +403,19 @@ export function SettingsView({
         setImportError(parsed.error);
         return;
       }
-      setImportError(null);
-      markSavedSoon();
-      onImportDocument(parsed.document);
-      if (parsed.warnings.length > 0) {
-        onNotify?.(parsed.warnings[0]!);
+      const saved = await onImportDocument(parsed.document);
+      if (!saved.ok) {
+        setImportError(saved.error);
+        return;
+      }
+      if (!saved.pending) {
+        markSavedSoon();
+        if (parsed.warnings.length > 0) onNotify?.(parsed.warnings[0]!);
       }
     } catch {
-      setImportError('Không thể đọc tệp JSON đã chọn.');
+      setImportError('Không thể đọc hoặc lưu tệp JSON đã chọn.');
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -1344,7 +1353,7 @@ export function SettingsView({
                         Nhập cấu hình JSON
                       </p>
                       <p className="truncate text-[11px] text-white/45">
-                        Khôi phục từ tệp sao lưu (.json tối đa {MAX_DASHBOARD_IMPORT_KIB} KB)
+                        Khôi phục từ tệp sao lưu (.json tối đa {MAX_DASHBOARD_IMPORT_KIB} KiB)
                       </p>
                     </div>
                     <input
@@ -1352,15 +1361,17 @@ export function SettingsView({
                       type="file"
                       accept=".json,application/json"
                       aria-label="Nhập tệp cấu hình JSON"
+                      disabled={importing}
                       onChange={(event) => void handleImportFileChange(event)}
                       className="sr-only"
                     />
                     <button
                       type="button"
                       onClick={() => importInputRef.current?.click()}
+                      disabled={importing}
                       className="inline-flex h-7 shrink-0 items-center rounded-md border border-white/15 bg-white/[0.06] px-2.5 text-[11px] font-medium text-white transition-[transform,background-color] duration-[150ms] active:scale-[0.97] hover:border-[#F5C24E]/50 hover:text-[#F5C24E] focus-visible:outline-2 focus-visible:outline-[#F5C24E]"
                     >
-                      Chọn file
+                      {importing ? 'Đang lưu…' : 'Chọn file'}
                     </button>
                   </div>
 

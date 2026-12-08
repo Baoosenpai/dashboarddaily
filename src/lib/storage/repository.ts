@@ -8,9 +8,12 @@ export interface LoadDashboardResult {
   notice?: string;
 }
 
+// A pending save has a recovery copy on this device but no extension acknowledgement.
+export type DashboardSaveStatus = 'pending' | void;
+
 export interface DashboardRepository {
   loadDocument(): Promise<LoadDashboardResult>;
-  saveDocument(doc: DashboardDocument): Promise<void>;
+  saveDocument(doc: DashboardDocument): Promise<DashboardSaveStatus>;
   resetToTemplate(templateId: TemplateId): Promise<DashboardDocument>;
   clearAll(): Promise<void>;
 }

@@ -10,6 +10,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:csp": "node scripts/test-csp-nonces.mjs",
     "test:pc-sources": "node --import ./scripts/ts-loader.mjs scripts/probe-pc-sources.ts"
   },
   "dependencies": {

@@ -11,6 +11,8 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      // Next resolves this marker to an empty module on the server.
+      'server-only': 'next/dist/compiled/server-only/empty.js',
       '@': path.resolve(__dirname, './src'),
     },
   },

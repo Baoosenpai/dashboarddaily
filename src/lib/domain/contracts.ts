@@ -75,3 +75,7 @@ export type ImportValidationResult =
       ok: false;
       error: string;
     };
+
+export type ImportSaveResult =
+  | { ok: true; pending: boolean }
+  | { ok: false; error: string };

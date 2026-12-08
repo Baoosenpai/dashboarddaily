@@ -36,3 +36,13 @@ Xem [hướng dẫn cấu hình Google](../docs/google-auth.md) trước khi th�
 - Thêm ID **của bản phát hành** vào `DASHBOARD_EXTENSION_IDS` và redeploy.
   Những người cài cùng bản phát hành không cần thêm ID hoặc email riêng khi
   Google và Dashboard đã chuyển sang chế độ công khai.
+
+## Sao lưu và khôi phục ở Side Panel
+
+Tệp nhập và tài liệu JSON sau khi chuẩn hóa đều có giới hạn **2 MiB
+(2.097.152 byte UTF-8)**. Dấu tiếng Việt và emoji có thể chiếm nhiều byte;
+không tính theo số ký tự. Khi ảnh hoặc lịch sử Focus quá lớn, hãy giảm bớt
+trước khi nhập/lưu. Khi mất kết nối tạm thời, bản đang chờ lưu vẫn ở máy và
+được gửi lại khi mở panel. Giao diện báo đang chờ đồng bộ thay vì báo đã lưu.
+Nếu bản extension cũ từ chối, hãy cập nhật extension
+(với Opera GX: build lại và tải lại extension), mở panel và lưu lại cấu hình.

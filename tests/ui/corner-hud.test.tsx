@@ -905,7 +905,7 @@ describe('Glassy Corner HUD (432px)', () => {
         open={true}
         document={doc}
         onClose={() => {}}
-        onImportDocument={() => {}}
+        onImportDocument={async () => ({ ok: true, pending: false })}
       />,
     );
 

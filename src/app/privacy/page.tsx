@@ -1,9 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { connection } from 'next/server';
 
 export const metadata: Metadata = { title: 'Quyền riêng tư | VN Life Dashboard' };
 
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
+  // Render with the CSP nonce generated for this request by the proxy.
+  await connection();
   return (
     <main lang="vi" className="mx-auto max-w-2xl space-y-6 px-6 py-12">
       <h1 className="text-3xl font-semibold">Quyền riêng tư của VN Life Dashboard</h1>

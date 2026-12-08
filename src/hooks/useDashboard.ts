@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ImportSaveResult } from '@/lib/domain/contracts';
+import { DashboardSizeError } from '@/lib/domain/dashboard-size';
 import { applyPomodoroFocusToMetrics } from '@/lib/domain/metrics';
 import {
   normalizePersonalMetricsConfig,
@@ -35,6 +37,12 @@ import {
 import { extensionDashboardRepository } from '@/lib/storage/extension-storage-adapter';
 import { localDashboardRepository } from '@/lib/storage/local-storage-adapter';
 import type { TemplateId } from '@/lib/storage/repository';
+
+function dashboardSaveErrorMessage(error: unknown): string {
+  return error instanceof DashboardSizeError
+    ? error.message
+    : 'Không thể lưu cấu hình dashboard vào bộ nhớ trình duyệt.';
+}
 
 export interface UseDashboardOptions {
   mode?: 'standalone' | 'embed';
@@ -133,9 +141,9 @@ export function useDashboard(options?: UseDashboardOptions) {
         const toPersist = pendingDocRef.current;
         pendingDocRef.current = null;
         if (toPersist) {
-          void repository.saveDocument(toPersist).catch(() => {
+          void repository.saveDocument(toPersist).catch((error) => {
             setNotice({
-              message: 'Không thể lưu cấu hình dashboard vào bộ nhớ trình duyệt.',
+              message: dashboardSaveErrorMessage(error),
               tone: 'error',
             });
           });
@@ -155,9 +163,9 @@ export function useDashboard(options?: UseDashboardOptions) {
           saveTimerRef.current = null;
         }
         pendingDocRef.current = null;
-        void repository.saveDocument(nextDoc).catch(() => {
+        void repository.saveDocument(nextDoc).catch((error) => {
           setNotice({
-            message: 'Không thể lưu cấu hình dashboard vào bộ nhớ trình duyệt.',
+            message: dashboardSaveErrorMessage(error),
             tone: 'error',
           });
         });
@@ -820,27 +828,34 @@ export function useDashboard(options?: UseDashboardOptions) {
   }, [pushNotice, repository]);
 
   const importDocument = useCallback(
-    (nextDoc: DashboardDocument) => {
+    async (nextDoc: DashboardDocument): Promise<ImportSaveResult> => {
       const current = docRef.current;
-      if (current) {
+      const imported = {
+        ...nextDoc,
+        hasCompletedOnboarding: nextDoc.hasCompletedOnboarding ?? true,
+        updatedAt: new Date().toISOString(),
+      };
+      // Preserve an earlier debounced edit before attempting the replacement.
+      flushPendingSave();
+      try {
+        const pending = (await repository.saveDocument(imported)) === 'pending';
         undoSnapshotRef.current = current;
+        docRef.current = imported;
+        setDocument(imported);
+        setSessionWallpaperDataUrl(null);
+        setNotice({
+          message: pending
+            ? 'Đã giữ bản nhập trên máy, đang chờ lưu vào Side Panel. Mở lại panel để thử đồng bộ.'
+            : `Đã nhập cấu hình "${nextDoc.name}".`,
+          tone: pending ? 'warning' : 'info',
+          canUndo: Boolean(current),
+        });
+        return { ok: true, pending };
+      } catch (error) {
+        return { ok: false, error: dashboardSaveErrorMessage(error) };
       }
-      setSessionWallpaperDataUrl(null);
-      commitDocument(
-        {
-          ...nextDoc,
-          hasCompletedOnboarding: nextDoc.hasCompletedOnboarding ?? true,
-          updatedAt: new Date().toISOString(),
-        },
-        true,
-      );
-      setNotice({
-        message: `Đã nhập cấu hình "${nextDoc.name}".`,
-        tone: 'info',
-        canUndo: Boolean(current),
-      });
     },
-    [commitDocument],
+    [flushPendingSave, repository],
   );
 
   const undoLastAction = useCallback(() => {

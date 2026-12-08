@@ -1,3 +1,8 @@
+import {
+  DASHBOARD_SIZE_MESSAGE,
+  fitsDashboardDocument,
+  MAX_DASHBOARD_DOCUMENT_BYTES,
+} from '@/lib/domain/dashboard-size';
 import type { ImportValidationResult } from '@/lib/domain/contracts';
 import {
   BreakpointSchema,
@@ -12,8 +17,8 @@ import type { WidgetType } from '@/lib/schemas/widgets';
 import { hasForbiddenObjectKeys } from '@/lib/security/validators';
 
 // Leave room for both custom images plus widget data and JSON formatting.
-export const MAX_DASHBOARD_IMPORT_KIB = 2048;
-export const MAX_DASHBOARD_IMPORT_BYTES = MAX_DASHBOARD_IMPORT_KIB * 1024;
+export const MAX_DASHBOARD_IMPORT_BYTES = MAX_DASHBOARD_DOCUMENT_BYTES;
+export const MAX_DASHBOARD_IMPORT_KIB = MAX_DASHBOARD_IMPORT_BYTES / 1024;
 
 export function serializeDashboardExport(doc: DashboardDocument): string {
   const envelope: DashboardExportEnvelope = {
@@ -22,7 +27,11 @@ export function serializeDashboardExport(doc: DashboardDocument): string {
     app: 'vn-life-dashboard',
     document: doc,
   };
-  return JSON.stringify(envelope, null, 2);
+  const pretty = JSON.stringify(envelope, null, 2);
+  if (fitsDashboardDocument(pretty)) return pretty;
+  const compact = JSON.stringify(envelope);
+  // The importer also accepts a bare document if the wrapper itself won't fit.
+  return fitsDashboardDocument(compact) ? compact : JSON.stringify(doc);
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -94,7 +103,7 @@ export function parseDashboardImport(
   if (byteSize > MAX_DASHBOARD_IMPORT_BYTES) {
     return {
       ok: false,
-      error: `Kích thước tệp vượt quá giới hạn ${MAX_DASHBOARD_IMPORT_KIB} KB (hiện tại ${Math.ceil(byteSize / 1024)} KB).`,
+      error: `Kích thước tệp vượt quá giới hạn ${MAX_DASHBOARD_IMPORT_KIB} KiB (hiện tại ${Math.ceil(byteSize / 1024)} KiB).`,
     };
   }
 
@@ -167,12 +176,17 @@ export function parseDashboardImport(
     }
   }
 
-  return {
-    ok: true,
-    document: {
-      ...doc,
-      layouts: sanitizedLayouts,
-    },
-    warnings,
+  const document = { ...doc, layouts: sanitizedLayouts };
+  // Zod can add defaults to a compact source file. The import UI also stamps
+  // the saved document; include that overhead before claiming import success.
+  const forStorage = {
+    ...document,
+    hasCompletedOnboarding: document.hasCompletedOnboarding ?? true,
+    updatedAt: new Date().toISOString(),
   };
+  if (!fitsDashboardDocument(JSON.stringify(document)) ||
+      !fitsDashboardDocument(JSON.stringify(forStorage))) {
+    return { ok: false, error: DASHBOARD_SIZE_MESSAGE };
+  }
+  return { ok: true, document, warnings };
 }

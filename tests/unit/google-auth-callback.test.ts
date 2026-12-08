@@ -1,25 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET } from '@/app/auth/callback/route';
 
-const { createAuth, exchange, user, ensure } = vi.hoisted(() => ({
+const { createAuth, exchange, ensure } = vi.hoisted(() => ({
   createAuth: vi.fn(),
   exchange: vi.fn(),
-  user: vi.fn(),
   ensure: vi.fn(),
 }));
 vi.mock('@/lib/auth/server', () => ({ createDashboardAuth: createAuth }));
-vi.mock('@/lib/auth/profile', () => ({
-  canUseDashboardAccount: () => true,
-  ensureDashboardProfile: ensure,
-}));
+vi.mock('@/lib/auth/profile-writer', () => ({ provisionDashboardProfile: ensure }));
 
 describe('Google auth callback', () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    user.mockResolvedValue({ data: { user: { id: "demo-user" } } });
-    ensure.mockResolvedValue({ error: null });
+    ensure.mockResolvedValue('success');
     createAuth.mockResolvedValue({
-      client: { auth: { exchangeCodeForSession: exchange, getUser: user } },
+      client: { auth: { exchangeCodeForSession: exchange } },
       config: { siteOrigin: 'https://dashboard.example' },
     });
   });
