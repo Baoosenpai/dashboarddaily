@@ -42,3 +42,18 @@ jobs:
 
       - name: Run Next.js production build
         run: npm run build
+
+      - name: Verify CSP nonces against the production server
+        run: |
+          node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 4161 > /tmp/dashboard-next.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4161/api/health >/dev/null 2>&1; then
+              npm run test:csp -- http://127.0.0.1:4161
+              exit $?
+            fi
+            sleep 1
+          done
+          cat /tmp/dashboard-next.log
+          exit 1

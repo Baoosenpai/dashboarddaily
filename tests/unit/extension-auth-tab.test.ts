@@ -17,9 +17,11 @@ function harness() {
   const open = vi.fn(async ({ url }: { url: string }) => { tab.url = url; return tab; });
   const close = vi.fn(async (_id: number) => {});
   let signedIn = false;
+  let unavailable = false;
   vm.runInNewContext(worker, {
     URL, AbortSignal, crypto,
     fetch: vi.fn(async (_url: URL, options: { headers: Record<string, string> }) => {
+      if (unavailable) return { ok: false, status: 503 };
       if (options.headers['X-Dashboard-Intent'] === 'sign-out') signedIn = false;
       return { ok: true, json: async () => ({ available: true, account: signedIn ? { name: 'Test User' } : null }) };
     }),
@@ -54,7 +56,11 @@ function harness() {
   }
   return {
     close, open, send, finishUrl, signedIn: () => { signedIn = true; },
-    event: (id: number, url: string) => callback?.(id, { url }),
+    event: (id: number, url: string) => {
+      if (id === tab.id) tab.url = url;
+      callback?.(id, { url });
+    },
+    setUnavailable: (value: boolean) => { unavailable = value; },
   };
 }
 
@@ -70,6 +76,24 @@ describe('native login tab lifecycle', () => {
     expect(h.close).not.toHaveBeenCalled();
     h.event(14, done);
     await vi.waitFor(() => expect(h.close).toHaveBeenCalledExactlyOnceWith(14));
+  });
+
+  it('keeps the pending login through a transient outage and closes the tab after recovery', async () => {
+    const h = harness();
+    await h.send('account-login');
+    h.signedIn();
+    h.setUnavailable(true);
+    h.event(14, h.finishUrl());
+    await expect(h.send('account-status')).resolves.toMatchObject({
+      pending: true, checkFailed: true, account: null,
+    });
+    expect(h.close).not.toHaveBeenCalled();
+
+    h.setUnavailable(false);
+    await expect(h.send('account-status')).resolves.toMatchObject({
+      pending: false, account: { name: 'Test User' }, result: 'success',
+    });
+    expect(h.close).toHaveBeenCalledExactlyOnceWith(14);
   });
 
   it('keeps the login tab available if the shared session cannot be read', async () => {

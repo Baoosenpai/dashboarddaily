@@ -11,6 +11,7 @@
   let busy = false;
   let refreshing = false;
   let waiting = false;
+  let refreshGeneration = 0;
 
   const messages = {
     'not-configured': 'Đăng nhập chưa bật cho bản extension này.',
@@ -69,10 +70,16 @@
   async function refresh() {
     if (refreshing || busy) return;
     refreshing = true;
+    const generation = refreshGeneration;
     try {
       const info = await chrome.runtime.sendMessage({ type: 'account-status' });
-      if (info?.available === false || info?.checkFailed) {
-        if (!current) message(info?.checkFailed ? messages.network : messages['not-configured'], true);
+      if (generation !== refreshGeneration) return;
+      if (info?.checkFailed || !info || typeof info.available !== 'boolean') {
+        message(messages.network, true);
+        return;
+      }
+      if (!info.available) {
+        message(messages['not-configured'], true);
         return;
       }
       waiting = Boolean(info?.pending);
@@ -82,7 +89,7 @@
       else if (info?.result && messages[info.result]) message(messages[info.result], info.result === 'session-unavailable');
       else message();
     } catch {
-      if (!current) message(messages.network, true);
+      if (generation === refreshGeneration) message(messages.network, true);
     } finally { refreshing = false; }
   }
 
@@ -105,6 +112,8 @@
 
   get('panel-account-sign-out').addEventListener('click', async () => {
     busy = true;
+    ++refreshGeneration; // Ignore a refresh that started before this logout.
+
     try {
       const result = await chrome.runtime.sendMessage({ type: 'account-logout' });
       if (result?.ok) { renderAccount(null); message('Đã đăng xuất.'); button.focus(); }
