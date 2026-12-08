@@ -1,4 +1,6 @@
-/* global chrome */
+/* global chrome, importScripts */
+
+importScripts("account-background.js");
 
 async function configureSidePanel() {
   try {

@@ -1,6 +1,8 @@
+import { createServerClient } from '@supabase/ssr';
 import { NextRequest, NextResponse } from 'next/server';
+import { getAuthConfig, hasSessionCookie } from './lib/auth/config';
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const nonceBytes = new Uint8Array(16);
   crypto.getRandomValues(nonceBytes);
   const nonce = Buffer.from(nonceBytes).toString('base64');
@@ -34,13 +36,29 @@ export function proxy(request: NextRequest) {
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set('Content-Security-Policy', cspHeaderValue);
 
-  const response = NextResponse.next({
-    request: {
-      headers: requestHeaders,
-    },
-  });
+  const makeResponse = () => NextResponse.next({ request: { headers: requestHeaders } });
+  let response = makeResponse();
+  const auth = pathname === '/' ? getAuthConfig() : null;
+  if (auth && hasSessionCookie(request.cookies.getAll())) {
+    const client = createServerClient(auth.url, auth.key, {
+      cookieOptions: auth.cookieOptions,
+      cookies: {
+        getAll: () => request.cookies.getAll(),
+        setAll: (updates, authHeaders) => {
+          for (const { name, value } of updates) request.cookies.set(name, value);
+          requestHeaders.set('cookie', request.cookies.toString());
+          const nextResponse = makeResponse();
+          for (const cookie of response.cookies.getAll()) nextResponse.cookies.set(cookie);
+          for (const { name, value, options } of updates) nextResponse.cookies.set(name, value, options);
+          for (const [name, value] of Object.entries(authHeaders ?? {})) nextResponse.headers.set(name, value);
+          response = nextResponse;
+        },
+      },
+    });
+    await client.auth.getClaims();
+  }
+  if (auth) response.headers.set('Cache-Control', 'private, no-store');
   response.headers.set('Content-Security-Policy', cspHeaderValue);
-
   return response;
 }
 
