@@ -8,3 +8,19 @@ Tiện ích mở thanh phụ **Corner HUD** ngay bên cạnh trình duyệt Chro
 2. **Mở trang tiện ích Chrome:** Truy cập `chrome://extensions/` trên thanh địa chỉ Chrome.
 3. **Bật Developer mode:** Gạt bật công tắc **Developer mode** (Chế độ dành cho nhà phát triển) ở góc trên bên phải.
 4. **Nạp thư mục `extension/`:** Bấm **Load unpacked** (Tải tiện ích đã giải nén) và chọn thư mục `extension/` trong repo -> bấm biểu tượng **VN Life Dashboard** trên thanh công cụ hoặc nhấn `Alt + D` để mở/đóng nhanh Side Panel.
+
+## Opera GX
+
+1. Từ thư mục dự án, chạy `npm run build:extension:opera`. Thư mục
+   `build/extension-opera` là bản dành cho Opera, không phải `extension/`.
+2. Mở `opera://extensions` → **Developer mode** → **Load unpacked** và chọn
+   `build/extension-opera`.
+3. Bật sidebar Opera GX nếu đang ẩn; mở **VN Life Dashboard** từ thanh bên.
+4. Sao chép **ID** của bản vừa nạp và đối chiếu với `DASHBOARD_EXTENSION_IDS`
+   trên Vercel. Với bản unpacked, ID có thể đổi nếu nạp từ đường dẫn khác.
+   Nếu đổi trình duyệt hoặc đường dẫn, hãy kiểm tra lại ID, không xóa ID cũ
+   nếu vẫn có tester đang dùng.
+
+Bản Opera dùng cùng trang sidebar, quyền truy cập Vercel và luồng đăng nhập
+như Chrome. Nếu không nhận được phiên web, sidebar hiện lý do và nút **Thử lại**.
+Xem [hướng dẫn cấu hình Google](../docs/google-auth.md) trước khi thử với tài khoản thật.

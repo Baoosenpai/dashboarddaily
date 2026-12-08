@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>VN Life Dashboard</title>
+    <link rel="stylesheet" href="account-controls.css" />
     <style>
       :root {
         color-scheme: dark;
@@ -129,6 +130,17 @@
     </style>
   </head>
   <body>
+    <aside id="panel-account" aria-label="Tài khoản Dashboard" hidden>
+      <button id="panel-account-button" type="button" aria-controls="panel-account-menu"
+        aria-label="Đăng nhập bằng Google trong tab mới">Đăng nhập <span aria-hidden="true">↗</span></button>
+      <p id="panel-account-status" role="status" hidden></p>
+      <button id="panel-account-retry" type="button" hidden>Thử lại</button>
+      <section id="panel-account-menu" hidden aria-label="Tùy chọn tài khoản">
+        <strong id="panel-account-name"></strong>
+
+        <button id="panel-account-sign-out" type="button">Đăng xuất</button>
+      </section>
+    </aside>
     <div id="status-overlay" data-state="loading" role="status" aria-live="polite">
       <span class="badge">
         <span class="dot" aria-hidden="true"></span>
@@ -151,5 +163,6 @@
 
     <script src="config.js"></script>
     <script src="sidepanel.js"></script>
+    <script src="account-panel.js"></script>
   </body>
 </html>

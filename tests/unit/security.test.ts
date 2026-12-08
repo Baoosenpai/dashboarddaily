@@ -427,10 +427,10 @@ describe('Security hardening verification', () => {
     expect(embedHeaders.get('x-frame-options')).toBeUndefined();
     expect(embedHeaders.get('x-content-type-options')).toBe('nosniff');
 
-    const res1 = proxy(new NextRequest('http://localhost/'));
-    const res2 = proxy(new NextRequest('http://localhost/'));
-    const resEmbed = proxy(new NextRequest('http://localhost/embed'));
-    const resEmbeddedOther = proxy(new NextRequest('http://localhost/embedded-other'));
+    const res1 = await proxy(new NextRequest('http://localhost/'));
+    const res2 = await proxy(new NextRequest('http://localhost/'));
+    const resEmbed = await proxy(new NextRequest('http://localhost/embed'));
+    const resEmbeddedOther = await proxy(new NextRequest('http://localhost/embedded-other'));
     const csp1 = res1.headers.get('content-security-policy') ?? '';
     const csp2 = res2.headers.get('content-security-policy') ?? '';
     const cspEmbed = resEmbed.headers.get('content-security-policy') ?? '';
@@ -504,7 +504,7 @@ describe('Security hardening verification', () => {
 
     expect(manifest.manifest_version).toBe(3);
     expect(manifest.permissions).toEqual(['sidePanel', 'storage']);
-    expect(manifest.host_permissions).toBeUndefined();
+    expect(manifest.host_permissions).toEqual(['https://dashboarddaily.vercel.app/*']);
     expect(manifest.action?.default_popup).toBeUndefined();
     expect(manifest.background?.service_worker).toBe('background.js');
     expect(manifest.side_panel?.default_path).toBe('sidepanel.html');

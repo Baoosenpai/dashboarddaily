@@ -6,13 +6,15 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "build:extension:opera": "node scripts/build-opera-extension.mjs",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:pc-sources": "node --import ./scripts/ts-loader.mjs scripts/probe-pc-sources.ts",
     "test:pc-sources": "node --import ./scripts/ts-loader.mjs scripts/probe-pc-sources.ts"
   },
   "dependencies": {
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
     "cheerio": "^1.2.0",
     "lucide-react": "^1.82.0",
     "next": "^16.4.6",

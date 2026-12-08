@@ -1,0 +1,88 @@
+/* Native Side Panel chrome; the remote HUD keeps its existing layout. */
+#panel-account[hidden],
+#panel-account [hidden] {
+  display: none;
+}
+
+#panel-account {
+  position: fixed;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  max-width: calc(100vw - 16px);
+  text-align: right;
+}
+
+#panel-account button {
+  color: #fafafa;
+  background: #1e2025;
+  border: 1px solid #4b515b;
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-weight: 600;
+  line-height: 1.4;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#panel-account button:focus-visible {
+  outline: 2px solid #84ccff;
+  outline-offset: 2px;
+}
+
+#panel-account button:disabled {
+  opacity: .68;
+  cursor: wait;
+}
+
+#panel-account-menu,
+#panel-account-status {
+  margin: 6px 0 0 auto;
+  padding: 9px 11px;
+  border: 1px solid #3f444e;
+  border-radius: 9px;
+  background: #18191d;
+  color: #e3e5eb;
+  max-width: min(230px, calc(100vw - 16px));
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+#panel-account-menu strong,
+#panel-account-menu span {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 5px;
+}
+
+#panel-account-email {
+  color: #c1c4ce;
+}
+
+#panel-account-retry {
+  display: inline-block;
+  margin-top: 4px;
+  color: #d7ebff;
+  font-size: 11px;
+}
+
+.panel-account-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  overflow: hidden;
+  flex: none;
+  vertical-align: middle;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: #35482d;
+  color: #e0f6ce;
+  font-size: 10px;
+}
+.panel-account-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
