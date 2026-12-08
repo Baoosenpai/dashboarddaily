@@ -11,7 +11,9 @@ import {
 import type { WidgetType } from '@/lib/schemas/widgets';
 import { hasForbiddenObjectKeys } from '@/lib/security/validators';
 
-export const MAX_DASHBOARD_IMPORT_BYTES = 512 * 1024;
+// Leave room for both custom images plus widget data and JSON formatting.
+export const MAX_DASHBOARD_IMPORT_KIB = 2048;
+export const MAX_DASHBOARD_IMPORT_BYTES = MAX_DASHBOARD_IMPORT_KIB * 1024;
 
 export function serializeDashboardExport(doc: DashboardDocument): string {
   const envelope: DashboardExportEnvelope = {
@@ -92,7 +94,7 @@ export function parseDashboardImport(
   if (byteSize > MAX_DASHBOARD_IMPORT_BYTES) {
     return {
       ok: false,
-      error: `Kích thước tệp vượt quá giới hạn 512 KB (hiện tại ${Math.ceil(byteSize / 1024)} KB).`,
+      error: `Kích thước tệp vượt quá giới hạn ${MAX_DASHBOARD_IMPORT_KIB} KB (hiện tại ${Math.ceil(byteSize / 1024)} KB).`,
     };
   }
 

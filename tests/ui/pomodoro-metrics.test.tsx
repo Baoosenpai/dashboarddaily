@@ -4,6 +4,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from '@testing-library/react';
@@ -13,6 +14,7 @@ import {
   type WidgetShellContextValue,
 } from '@/components/grid/WidgetShell';
 import { CornerHudRoot } from '@/components/hud/CornerHudRoot';
+import { usePomodoro } from '@/hooks/usePomodoro';
 import { clearWidgetQueryClientCache } from '@/hooks/useWidgetQuery';
 import { getTodayVnDate } from '@/lib/domain/metrics';
 import { createDashboardFromTemplate } from '@/lib/domain/templates';
@@ -161,6 +163,30 @@ describe('Pomodoro -> Deep Work & Water Cup Volume Flow', () => {
     cleanup();
     vi.restoreAllMocks();
     clearWidgetQueryClientCache();
+  });
+
+  it('catches up after a suspended tab and completes only once', () => {
+    vi.useFakeTimers();
+    const onComplete = vi.fn();
+    const { result } = renderHook(() => usePomodoro({ onComplete }));
+    const startedAt = Date.now();
+    act(() => result.current.startFocus());
+
+    // Move wall-clock time without running the interval callbacks.
+    act(() => {
+      vi.setSystemTime(startedAt + 60_000);
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(result.current.formattedTime).toBe('24:00');
+
+    act(() => {
+      vi.setSystemTime(startedAt + 25 * 60_000);
+      vi.advanceTimersByTime(1000);
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(result.current.formattedTime).toBe('00:00');
+    expect(result.current.isRunning).toBe(false);
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith(25);
   });
 
   it('tự động cộng thời gian Pomodoro Focus về 00:00 vào Deep Work (đơn vị giờ), cập nhật history và hiện thông báo', async () => {

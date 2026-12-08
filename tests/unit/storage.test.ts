@@ -364,13 +364,53 @@ describe('ExtensionStorageAdapter (chrome.storage.local postMessage bridge & fal
     expect(silentParent.postMessage).toHaveBeenCalledTimes(1);
     expect(iframeLoaded.document.name).toBe('Local Fallback Study');
 
-    // Subsequent save immediately uses localDashboardRepository without re-waiting 1500ms
+    // Subsequent saves and reads use the pending iframe document without another timeout.
     await iframeRepo.saveDocument({
       ...iframeLoaded.document,
       name: 'Persisted Locally After Fallback',
     });
-    expect(
-      JSON.parse(window.localStorage.getItem(DASHBOARD_STORAGE_KEY)!).name,
-    ).toBe('Persisted Locally After Fallback');
+    expect((await iframeRepo.loadDocument()).document.name).toBe('Persisted Locally After Fallback');
+    expect(silentParent.postMessage).toHaveBeenCalledTimes(1);
+    expect((await topLevelRepo.loadDocument()).document.name).toBe('Local Fallback Study');
+  });
+
+  it('restores a pending save on reopen and retries until extension storage acknowledges it', async () => {
+    const old = { ...createDashboardFromTemplate('student-study'), name: 'Old extension copy' };
+    let extensionValue = JSON.stringify(old);
+    let failWrites = true;
+    const parent = {
+      postMessage(message: { type: string; requestId: string; value?: string }) {
+        const isWrite = message.type === 'HUD_STORAGE_SET';
+        if (isWrite && !failWrites) extensionValue = message.value!;
+        window.dispatchEvent(new MessageEvent('message', {
+          origin: 'chrome-extension://testextensionid1234567890abcdef',
+          source: parent,
+          data: {
+            type: 'HUD_STORAGE_RESULT',
+            requestId: message.requestId,
+            ok: !isWrite || !failWrites,
+            value: isWrite ? null : extensionValue,
+          },
+        }));
+      },
+    } as unknown as Window;
+    const reopen = () => createExtensionStorageRepository({
+      isIframe: () => true,
+      getParentWindow: () => parent,
+    });
+    const repo = reopen();
+    const loaded = await repo.loadDocument();
+    expect(loaded.document.name).toBe(old.name);
+
+    await repo.saveDocument({ ...loaded.document, name: 'New pending copy' });
+    expect(JSON.parse(extensionValue).name).toBe(old.name);
+    expect((await reopen().loadDocument()).document.name).toBe('New pending copy');
+
+    failWrites = false;
+    expect((await reopen().loadDocument()).document.name).toBe('New pending copy');
+    expect(JSON.parse(extensionValue).name).toBe('New pending copy');
+
+    extensionValue = JSON.stringify({ ...old, name: 'Later extension copy' });
+    expect((await reopen().loadDocument()).document.name).toBe('Later extension copy');
   });
 });

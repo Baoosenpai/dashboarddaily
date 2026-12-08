@@ -11,6 +11,7 @@ import {
 import {
   BreakpointSchema,
   DashboardDocumentSchema,
+  MAX_WALLPAPER_STORAGE_CHARS,
   type GridLayoutItem,
 } from '@/lib/schemas/dashboard';
 import {
@@ -113,6 +114,26 @@ describe('Templates & Export/Import validation', () => {
     }
   });
 
+  it('round-trips a backup with both custom images at the schema limit', () => {
+    const original = createDashboardFromTemplate('it-life');
+    const prefix = 'data:image/png;base64,';
+    const image = prefix + 'A'.repeat(MAX_WALLPAPER_STORAGE_CHARS - prefix.length);
+    const document = DashboardDocumentSchema.parse({
+      ...original,
+      appearance: {
+        ...original.appearance,
+        customWallpaperDataUrl: image,
+        customFrameDataUrl: image,
+      },
+    });
+    const serialized = serializeDashboardExport(document);
+    expect(new TextEncoder().encode(serialized).byteLength).toBeGreaterThan(512 * 1024);
+    expect(parseDashboardImport(serialized, validateWidgetConfigStrict)).toMatchObject({
+      ok: true,
+      document,
+    });
+  });
+
   it('supports direct DashboardDocument JSON fallback without envelope', () => {
     const doc = createDashboardFromTemplate('it-life');
     const result = parseDashboardImport(
@@ -122,7 +143,7 @@ describe('Templates & Export/Import validation', () => {
     expect(result.ok).toBe(true);
   });
 
-  it('rejects files larger than 512 KB, malformed JSON, wrong schemaVersion, and invalid widget configs', () => {
+  it('rejects oversized files, malformed JSON, wrong schemaVersion, and invalid widget configs', () => {
     const oversized = JSON.stringify({
       schemaVersion: 1,
       padding: 'x'.repeat(MAX_DASHBOARD_IMPORT_BYTES + 100),

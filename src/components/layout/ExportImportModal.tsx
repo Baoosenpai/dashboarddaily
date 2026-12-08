@@ -2,7 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Check, Copy, Download, Upload, X } from 'lucide-react';
-import { parseDashboardImport, serializeDashboardExport } from '@/lib/domain/export-import';
+import {
+  MAX_DASHBOARD_IMPORT_BYTES,
+  MAX_DASHBOARD_IMPORT_KIB,
+  parseDashboardImport,
+  serializeDashboardExport,
+} from '@/lib/domain/export-import';
 import { validateWidgetConfig } from '@/lib/registry/widget-registry';
 import type { DashboardDocument } from '@/lib/schemas/dashboard';
 
@@ -12,8 +17,6 @@ export interface ExportImportModalProps {
   onClose: () => void;
   onImportDocument: (doc: DashboardDocument) => void;
 }
-
-const MAX_IMPORT_BYTES = 512 * 1024;
 
 function ExportImportModalBody({
   document,
@@ -105,9 +108,9 @@ function ExportImportModalBody({
     setImportError(null);
     setImportWarnings([]);
 
-    if (file.size > MAX_IMPORT_BYTES) {
+    if (file.size > MAX_DASHBOARD_IMPORT_BYTES) {
       setImportError(
-        `Dung lượng tệp (${Math.ceil(file.size / 1024)} KB) vượt quá giới hạn tối đa 512 KB.`,
+        `Dung lượng tệp (${Math.ceil(file.size / 1024)} KB) vượt quá giới hạn tối đa ${MAX_DASHBOARD_IMPORT_KIB} KB.`,
       );
       return;
     }
@@ -149,9 +152,9 @@ function ExportImportModalBody({
     }
 
     const byteSize = new TextEncoder().encode(trimmed).length;
-    if (byteSize > MAX_IMPORT_BYTES) {
+    if (byteSize > MAX_DASHBOARD_IMPORT_BYTES) {
       setImportError(
-        `Dữ liệu JSON (${Math.ceil(byteSize / 1024)} KB) vượt quá giới hạn 512 KB.`,
+        `Dữ liệu JSON (${Math.ceil(byteSize / 1024)} KB) vượt quá giới hạn ${MAX_DASHBOARD_IMPORT_KIB} KB.`,
       );
       textareaRef.current?.focus();
       return;
@@ -200,7 +203,7 @@ function ExportImportModalBody({
               Sao lưu &amp; Khôi phục JSON
             </h2>
             <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-              Xuất hoặc nhập cấu hình dashboard (tối đa 512 KB, schemaVersion 1).
+              Xuất hoặc nhập cấu hình dashboard (tối đa {MAX_DASHBOARD_IMPORT_KIB} KB, schemaVersion 1).
             </p>
           </div>
           <button

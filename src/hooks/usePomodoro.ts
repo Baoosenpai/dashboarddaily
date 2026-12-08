@@ -24,48 +24,40 @@ export function usePomodoro(options?: UsePomodoroOptions) {
   const [isRunning, setIsRunning] = useState(false);
   const [completedCycleCount, setCompletedCycleCount] = useState(0);
 
-  const secondsLeftRef = useRef(secondsLeft);
-  const durationMinutesRef = useRef(durationMinutes);
-  const isRunningRef = useRef(isRunning);
+  const remainingMsRef = useRef(POMODORO_DEFAULT_MINUTES * 60_000);
+  const durationMinutesRef = useRef(POMODORO_DEFAULT_MINUTES);
+  const deadlineRef = useRef<number | null>(null);
   const onCompleteRef = useRef(options?.onComplete);
-
-  useEffect(() => {
-    secondsLeftRef.current = secondsLeft;
-  }, [secondsLeft]);
-
-  useEffect(() => {
-    durationMinutesRef.current = durationMinutes;
-  }, [durationMinutes]);
-
-  useEffect(() => {
-    isRunningRef.current = isRunning;
-  }, [isRunning]);
 
   useEffect(() => {
     onCompleteRef.current = options?.onComplete;
   }, [options?.onComplete]);
 
+  const syncRemainingTime = useCallback(() => {
+    const deadline = deadlineRef.current;
+    if (deadline === null) return;
+
+    const remainingMs = Math.max(0, deadline - Date.now());
+    remainingMsRef.current = remainingMs;
+    setSecondsLeft(Math.ceil(remainingMs / 1000));
+    if (remainingMs === 0) {
+      deadlineRef.current = null;
+      setIsRunning(false);
+      setCompletedCycleCount((prev) => prev + 1);
+      onCompleteRef.current?.(durationMinutesRef.current);
+    }
+  }, []);
+
   useEffect(() => {
     if (!isRunning) return;
 
-    const timer = setInterval(() => {
-      const next = secondsLeftRef.current - 1;
-      if (next <= 0) {
-        clearInterval(timer);
-        secondsLeftRef.current = 0;
-        isRunningRef.current = false;
-        setSecondsLeft(0);
-        setIsRunning(false);
-        setCompletedCycleCount((prev) => prev + 1);
-        onCompleteRef.current?.(durationMinutesRef.current);
-        return;
-      }
-      secondsLeftRef.current = next;
-      setSecondsLeft(next);
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [isRunning]);
+    const timer = setInterval(syncRemainingTime, 1000);
+    document.addEventListener('visibilitychange', syncRemainingTime);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', syncRemainingTime);
+    };
+  }, [isRunning, syncRemainingTime]);
 
   const adjustDuration = useCallback((deltaMinutes: number) => {
     const prevDuration = durationMinutesRef.current;
@@ -74,22 +66,26 @@ export function usePomodoro(options?: UsePomodoroOptions) {
       Math.min(POMODORO_MAX_MINUTES, prevDuration + deltaMinutes),
     );
     if (nextDuration !== prevDuration) {
+      syncRemainingTime();
       durationMinutesRef.current = nextDuration;
-      const nextSeconds =
-        secondsLeftRef.current === 0
-          ? nextDuration * 60
+      const nextRemainingMs =
+        remainingMsRef.current === 0
+          ? nextDuration * 60_000
           : Math.max(
-              60,
+              60_000,
               Math.min(
-                POMODORO_MAX_MINUTES * 60,
-                secondsLeftRef.current + deltaMinutes * 60,
+                POMODORO_MAX_MINUTES * 60_000,
+                remainingMsRef.current + (nextDuration - prevDuration) * 60_000,
               ),
             );
-      secondsLeftRef.current = nextSeconds;
+      remainingMsRef.current = nextRemainingMs;
+      if (deadlineRef.current !== null) {
+        deadlineRef.current = Date.now() + nextRemainingMs;
+      }
       setDurationMinutes(nextDuration);
-      setSecondsLeft(nextSeconds);
+      setSecondsLeft(Math.ceil(nextRemainingMs / 1000));
     }
-  }, []);
+  }, [syncRemainingTime]);
 
   const decreaseDuration = useCallback(() => {
     adjustDuration(-POMODORO_STEP_MINUTES);
@@ -99,39 +95,35 @@ export function usePomodoro(options?: UsePomodoroOptions) {
     adjustDuration(POMODORO_STEP_MINUTES);
   }, [adjustDuration]);
 
-  const toggleRun = useCallback(() => {
-    const nextRunning = !isRunningRef.current;
-    if (nextRunning && secondsLeftRef.current === 0) {
-      const restartedSeconds = durationMinutesRef.current * 60;
-      secondsLeftRef.current = restartedSeconds;
-      setSecondsLeft(restartedSeconds);
-    }
-    isRunningRef.current = nextRunning;
-    setIsRunning(nextRunning);
-  }, []);
-
   const startFocus = useCallback(() => {
-    if (isRunningRef.current) return;
-    if (secondsLeftRef.current === 0) {
-      const restartedSeconds = durationMinutesRef.current * 60;
-      secondsLeftRef.current = restartedSeconds;
-      setSecondsLeft(restartedSeconds);
+    if (deadlineRef.current !== null) return;
+    if (remainingMsRef.current === 0) {
+      remainingMsRef.current = durationMinutesRef.current * 60_000;
+      setSecondsLeft(remainingMsRef.current / 1000);
     }
-    isRunningRef.current = true;
+    deadlineRef.current = Date.now() + remainingMsRef.current;
     setIsRunning(true);
   }, []);
 
   const pause = useCallback(() => {
-    isRunningRef.current = false;
+    syncRemainingTime();
+    deadlineRef.current = null;
     setIsRunning(false);
-  }, []);
+  }, [syncRemainingTime]);
+
+  const toggleRun = useCallback(() => {
+    if (deadlineRef.current === null) {
+      startFocus();
+    } else {
+      pause();
+    }
+  }, [pause, startFocus]);
 
   const reset = useCallback(() => {
-    const resetSeconds = durationMinutesRef.current * 60;
-    secondsLeftRef.current = resetSeconds;
-    isRunningRef.current = false;
+    remainingMsRef.current = durationMinutesRef.current * 60_000;
+    deadlineRef.current = null;
     setIsRunning(false);
-    setSecondsLeft(resetSeconds);
+    setSecondsLeft(remainingMsRef.current / 1000);
   }, []);
 
   const totalSeconds = durationMinutes * 60;

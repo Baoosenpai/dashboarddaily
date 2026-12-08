@@ -17,6 +17,7 @@ import {
 } from '@/components/hud/frames/frame-catalog';
 import {
   MAX_DASHBOARD_IMPORT_BYTES,
+  MAX_DASHBOARD_IMPORT_KIB,
   parseDashboardImport,
   serializeDashboardExport,
 } from '@/lib/domain/export-import';
@@ -386,7 +387,7 @@ export function SettingsView({
 
     if (file.size > MAX_DASHBOARD_IMPORT_BYTES) {
       setImportError(
-        `Tệp quá lớn (${Math.ceil(file.size / 1024)} KB). Giới hạn tối đa 512 KB.`,
+        `Tệp quá lớn (${Math.ceil(file.size / 1024)} KB). Giới hạn tối đa ${MAX_DASHBOARD_IMPORT_KIB} KB.`,
       );
       return;
     }
@@ -1343,7 +1344,7 @@ export function SettingsView({
                         Nhập cấu hình JSON
                       </p>
                       <p className="truncate text-[11px] text-white/45">
-                        Khôi phục từ tệp sao lưu (.json tối đa 512 KB)
+                        Khôi phục từ tệp sao lưu (.json tối đa {MAX_DASHBOARD_IMPORT_KIB} KB)
                       </p>
                     </div>
                     <input

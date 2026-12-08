@@ -16,6 +16,26 @@ import type {
 } from '@/lib/storage/repository';
 
 export const EXTENSION_BRIDGE_TIMEOUT_MS = 1500;
+const PENDING_EXTENSION_DOCUMENT_KEY = 'vn_dashboard_extension_pending_v1';
+
+function readPendingDocument(): string | null {
+  try {
+    return window.localStorage.getItem(PENDING_EXTENSION_DOCUMENT_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function clearPendingDocument(serialized: string): void {
+  try {
+    // An older acknowledgement must not clear a newer save.
+    if (readPendingDocument() === serialized) {
+      window.localStorage.removeItem(PENDING_EXTENSION_DOCUMENT_KEY);
+    }
+  } catch {
+    // Retry reconciliation on the next load if storage becomes available.
+  }
+}
 
 interface BridgeResponse {
   ok: boolean;
@@ -181,11 +201,51 @@ export function createExtensionStorageRepository(options?: {
       (() => (typeof window !== 'undefined' ? window.parent : null)),
   };
   let bridgeUnavailable = false;
+  let lastWrite = Promise.resolve();
 
   const canUseBridge = () => env.isIframe() && !bridgeUnavailable;
 
+  function queueWrite<T>(operation: () => Promise<T>): Promise<T> {
+    const result = lastWrite.then(operation);
+    lastWrite = result.then(() => {}, () => {});
+    return result;
+  }
+
+  async function writeToExtension(serialized: string): Promise<boolean> {
+    if (!canUseBridge()) return false;
+    const res = await sendExtensionBridgeRequest(
+      { type: 'HUD_STORAGE_SET', key: DASHBOARD_STORAGE_KEY, value: serialized },
+      timeoutMs,
+      env,
+    );
+    if (res.ok) {
+      clearPendingDocument(serialized);
+    } else if (res.reason === 'timeout' || res.reason === 'unavailable') {
+      bridgeUnavailable = true;
+    }
+    return res.ok;
+  }
+
   return {
     async loadDocument(): Promise<LoadDashboardResult> {
+      if (env.isIframe()) {
+        const pendingDoc = await queueWrite(async () => {
+          const pending = readPendingDocument();
+          if (pending === null) return null;
+          const document = parseStoredDashboard(pending);
+          if (document) await writeToExtension(pending);
+          return document;
+        });
+        if (pendingDoc) {
+          return {
+            document: {
+              ...pendingDoc,
+              hasCompletedOnboarding: pendingDoc.hasCompletedOnboarding ?? true,
+            },
+          };
+        }
+      }
+
       if (!canUseBridge()) {
         return localDashboardRepository.loadDocument();
       }
@@ -280,28 +340,29 @@ export function createExtensionStorageRepository(options?: {
 
     async saveDocument(doc: DashboardDocument): Promise<void> {
       const validated = DashboardDocumentSchema.parse(doc);
-      if (!canUseBridge()) {
+      if (!env.isIframe()) {
         await localDashboardRepository.saveDocument(validated);
         return;
       }
 
       const serialized = JSON.stringify(validated);
-      const res = await sendExtensionBridgeRequest(
-        {
-          type: 'HUD_STORAGE_SET',
-          key: DASHBOARD_STORAGE_KEY,
-          value: serialized,
-        },
-        timeoutMs,
-        env,
-      );
-
-      if (!res.ok) {
-        if (res.reason === 'timeout' || res.reason === 'unavailable') {
-          bridgeUnavailable = true;
-        }
-        await localDashboardRepository.saveDocument(validated);
+      const previousPending = readPendingDocument();
+      let localSave: { ok: true } | { ok: false; error: unknown };
+      try {
+        // Keep the latest save even if the panel closes before the bridge replies.
+        window.localStorage.setItem(PENDING_EXTENSION_DOCUMENT_KEY, serialized);
+        localSave = { ok: true };
+      } catch (error) {
+        localSave = { ok: false, error };
       }
+
+      await queueWrite(async () => {
+        const savedInExtension = await writeToExtension(serialized);
+        if (!localSave.ok) {
+          if (!savedInExtension) throw localSave.error;
+          if (previousPending !== null) clearPendingDocument(previousPending);
+        }
+      });
     },
 
     async resetToTemplate(templateId: TemplateId): Promise<DashboardDocument> {
@@ -311,6 +372,11 @@ export function createExtensionStorageRepository(options?: {
     },
 
     async clearAll(): Promise<void> {
+      await lastWrite;
+      if (env.isIframe()) {
+        const pending = readPendingDocument();
+        if (pending !== null) clearPendingDocument(pending);
+      }
       if (canUseBridge()) {
         await sendExtensionBridgeRequest(
           {
