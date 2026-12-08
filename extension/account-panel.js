@@ -14,7 +14,7 @@
 
   const messages = {
     'not-configured': 'Đăng nhập chưa bật cho bản extension này.',
-    'not-allowed': 'Tài khoản chưa được thêm vào đợt thử.',
+    'not-allowed': 'Tài khoản Google này chưa được phép đăng nhập.',
     'profile-unavailable': 'Chưa tạo được hồ sơ. Vui lòng thử lại sau.',
     'session-unavailable': 'Web đã đăng nhập nhưng Side Panel chưa nhận được phiên.',
     'failed': 'Đăng nhập chưa hoàn tất. Bạn có thể thử lại.',

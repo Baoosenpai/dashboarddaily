@@ -1,4 +1,5 @@
 import type { SupabaseClient, User } from '@supabase/supabase-js';
+import { isDashboardPublicAuth } from './config';
 
 export function googleAvatar(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 500) return null;
@@ -13,7 +14,13 @@ export function googleAvatar(value: unknown): string | null {
 }
 
 export function canUseDashboardAccount(user: User | null, pilot = process.env.DASHBOARD_AUTH_TEST_EMAILS) {
-  if (!user || !user.email || !user.email_confirmed_at) return false;
+  if (!user || !user.email?.trim() || !user.email_confirmed_at) return false;
+  if (isDashboardPublicAuth()) {
+    // Only trust provider information from Supabase Auth, not editable user metadata.
+    const providers: unknown = user.app_metadata.providers;
+    return user.app_metadata.provider === 'google' ||
+      (Array.isArray(providers) && providers.includes('google'));
+  }
   if (!pilot?.trim()) return false;
   const emails = new Set(pilot.split(',').map(email => email.trim().toLowerCase()).filter(Boolean));
   return emails.has(user.email.trim().toLowerCase());

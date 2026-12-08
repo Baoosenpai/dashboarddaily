@@ -1,6 +1,7 @@
+import Link from 'next/link';
 import { connection } from 'next/server';
 import { CornerHudRoot } from '@/components/hud/CornerHudRoot';
-import { hasDashboardPilotList } from '@/lib/auth/config';
+import { isDashboardGoogleSignInEnabled } from '@/lib/auth/config';
 import { RefreshAccountSession } from './auth/refresh-session';
 import { canUseDashboardAccount } from '@/lib/auth/profile';
 import { createDashboardAuth, hasDashboardSession } from '@/lib/auth/server';
@@ -9,7 +10,7 @@ import { signInWithGoogle, signOutDashboard } from './auth/actions';
 const AUTH_MESSAGES = {
   failed: 'Không đăng nhập được. Bạn có thể thử lại hoặc tiếp tục dùng với tư cách khách.',
   unavailable: 'Đăng nhập Google chưa được bật. Dashboard vẫn dùng được với tư cách khách.',
-  'not-allowed': 'Tài khoản này chưa có quyền tham gia đợt dùng thử.',
+  'not-allowed': 'Tài khoản Google này chưa được phép đăng nhập.',
   'profile-unavailable': 'Chưa thể tạo hồ sơ. Vui lòng liên hệ người quản lý Dashboard.',
   'signout-failed': 'Chưa đăng xuất được. Vui lòng thử lại.',
 } as const;
@@ -18,7 +19,7 @@ export default async function HomePage({
   searchParams,
 }: { searchParams: Promise<{ auth?: string | string[] }> }) {
   await connection();
-  const auth = hasDashboardPilotList() ? await createDashboardAuth(false) : null;
+  const auth = isDashboardGoogleSignInEnabled() ? await createDashboardAuth(false) : null;
   const issue = (await searchParams).auth;
   const message =
     typeof issue === 'string' && Object.hasOwn(AUTH_MESSAGES, issue)
@@ -54,6 +55,7 @@ export default async function HomePage({
               <button className="rounded-md border border-white/20 px-2.5 py-1.5 hover:bg-white/10">Đăng nhập bằng Google</button>
             </form>
           ) : null}
+          {auth && <Link href="/privacy" className="mt-1 inline-block text-xs text-neutral-300 underline">Quyền riêng tư</Link>}
           {message && <p role="status" className="mt-1 max-w-xs text-xs text-amber-200">{message}</p>}
         </aside>
       )}

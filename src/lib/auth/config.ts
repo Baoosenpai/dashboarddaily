@@ -36,6 +36,11 @@ export function hasSessionCookie(cookies: ReadonlyArray<{ name: string }>) {
   return cookies.some(({ name }) => /^sb-.+-auth-token(?:\.\d+)?$/.test(name));
 }
 
-export function hasDashboardPilotList() {
-  return Boolean(process.env.DASHBOARD_AUTH_TEST_EMAILS?.split(',').some(email => email.trim()));
+export function isDashboardPublicAuth(mode = process.env.DASHBOARD_AUTH_MODE) {
+  return mode?.trim() === 'public';
+}
+
+export function isDashboardGoogleSignInEnabled() {
+  return isDashboardPublicAuth() ||
+    Boolean(process.env.DASHBOARD_AUTH_TEST_EMAILS?.split(',').some(email => email.trim()));
 }
